@@ -93,6 +93,8 @@ def select(item, phase, guest, action="default", *, defaults):
     else:
         topic = f"after {name} ({action})" if action != "default" else f"after {name}"
     key = ":".join(("library", item["entity_id"], phase, mode, action))
-    return line_freshness.pick(key, lines, topic=topic, polite=mode == "guest")
+    # Built-in routine lines such as Good Morning's use {pet_dog}; never say the token itself.
+    from declan.ha import household_language
+    return household_language.render(line_freshness.pick(key, lines, topic=topic, polite=mode == "guest"))
 
 

@@ -28,7 +28,7 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_CHRISTMAS_MODE` | Also in Settings → Household; a saved value (or "Christmas mode on/off") wins. `auto` (default: 1 December to 2 January), `on` or `off` (FUT-59) | Leave unset |
 | `DECLAN_WIFI_NAME` | Also in Settings → Household. The guest Wi-Fi network name read out for "what's the Wi-Fi password?" (FUT-59) | Set in Settings instead |
 | `DECLAN_WIFI_PASSWORD` | Also in Settings → Household. The guest Wi-Fi password read out (and spelled) for "what's the Wi-Fi password?"; empty keeps it secret. Plain text, so use a guest network (FUT-59) | Set in Settings instead |
-| `DECLAN_REMINDER_NOTIFY` | Comma-separated notify services (`notify.mobile_app_jaco,notify.mobile_app_edd`) that also receive a reminder's first ring (FUT-26). Unset: reminders only ring on the satellite | Optional |
+| `DECLAN_REMINDER_NOTIFY` | Also in Settings → Household → Guests and home; a value saved there wins. Comma-separated notify services (`notify.mobile_app_jaco,notify.mobile_app_edd`) that also receive a reminder's first ring (FUT-26). Unset: reminders only ring on the satellite | Optional |
 | `DECLAN_CAR_NAME` | Also in Settings → Household → Car; a value saved there wins. What Declan calls the car, e.g. `the Peugeot` (FUT-31). Default `the car` | Set in Settings instead |
 | `DECLAN_CAR_BATTERY_ENTITY` | Also in Settings → Household → Car. The car's battery `sensor` entity for "is the car charged?" (FUT-31). Unset: answers come from the Pod Point alone | Set in Settings instead |
 | `DECLAN_CAR_IN_SUNRISE` | Also in Settings → Household → Car. `off` stops the sunrise wake-up mentioning the car (FUT-31/FUT-45). Default on | Set in Settings instead |
@@ -50,14 +50,15 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_WEB_TTS_ENTITY` | Home Assistant TTS entity for browser voice | `tts.example` |
 | `DECLAN_MEDIA_SEARCH_AGENT` | Home Assistant conversation agent for media search | `conversation.example` |
 | `DECLAN_WEB_ASSIST_PIPELINE` | Home Assistant Assist pipeline identifier for browser voice | Set to your configured pipeline ID |
-| `DECLAN_VISITORS_ENTITY` | Home Assistant visitor-presence input boolean | `input_boolean.example_visitors` |
-| `DECLAN_GUEST_MODE_ENTITY` | Guest authority helper, with saved-setting precedence | `input_boolean.guest_mode` |
-| `DECLAN_GUEST_REGISTER_ENTITY` | Guest names helper, with saved-setting precedence | `input_text.guests_in_charge` |
+| `DECLAN_VISITORS_ENTITY` | Also in Settings → Household → Guests and home; a value saved there wins. Home Assistant visitor-presence input boolean | `input_boolean.example_visitors` |
+| `DECLAN_GUEST_MODE_ENTITY` | Also in Settings → Household → Guests and home; a value saved there wins. Guest authority helper | `input_boolean.guest_mode` |
+| `DECLAN_GUEST_REGISTER_ENTITY` | Also in Settings → Household → Guests and home; a value saved there wins. Guest names helper | `input_text.guests_in_charge` |
 | `DECLAN_PROJECTOR_POWER_ENTITY` | Projector power helper, with saved-setting precedence | `switch.projector_power_socket` |
-| `DECLAN_RESIDENT_ONE_NAME` | Optional first resident display name | Leave empty for generic wording |
-| `DECLAN_RESIDENT_TWO_NAME` | Optional second resident display name | Leave empty for generic wording |
-| `DECLAN_DOG_NAME` | Optional dog display name | Leave empty for generic wording |
-| `DECLAN_CAT_NAME` | Optional cat display name | Leave empty for generic wording |
+| `DECLAN_RESIDENT_ONE_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional first resident display name (`{resident_one}`) | Leave empty for generic wording |
+| `DECLAN_RESIDENT_TWO_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional second resident display name (`{resident_two}`) | Leave empty for generic wording |
+| `DECLAN_DOG_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional dog names, up to 8 separated by commas; `{pet_dog}` says one of them | `Scout, Rex` |
+| `DECLAN_CAT_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional cat names, up to 8 separated by commas; `{pet_cat}` says one of them | Leave empty for generic wording |
+| `DECLAN_CHICKEN_NAMES` | Also in Settings → Household → People and pets; a value saved there wins. Optional chicken names, up to 8 separated by commas; `{chickens}` says them all, `{chicken}` one | `Henrietta, Mabel, Doris` |
 | `DECLAN_TRUSTED_RELEASES` | Path to updater allow-list for pinned release mode | `/etc/declan/trusted-releases.json` |
 | `DECLAN_UPDATE_SOURCE` | Release trust source; `github` (default) or `pinned` | `github` |
 | `DECLAN_UPDATE_ROOT` | Optional updater installation root override | Leave unset |
@@ -67,9 +68,9 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_HISTORY_RETENTION_DAYS` | Voice and transcript history retention in days; accepts 1–30 | `30` |
 | `DECLAN_BROWSER_TIMER_SATELLITE` | Optional satellite identifier for browser timer announcements | Leave empty |
 | `DECLAN_TIMER_ALARM_MEDIA_ID` | Optional media identifier used for timer alarm playback | Leave empty |
-| `DECLAN_WEATHER_ENTITY` | Home Assistant weather entity for contextual conditions | `weather.forecast_home` |
-| `DECLAN_INDOOR_TEMPERATURE_ENTITY` | Home Assistant indoor temperature/climate entity | `climate.home` |
-| `DECLAN_DEFAULT_COUNTRY` | Default country for contextual information lookups | `GB` |
+| `DECLAN_WEATHER_ENTITY` | Also in Settings → Household → Guests and home; a value saved there wins. Home Assistant weather entity for forecasts, washing weather and the briefing | `weather.forecast_home` |
+| `DECLAN_INDOOR_TEMPERATURE_ENTITY` | Also in Settings → Household → Guests and home; a value saved there wins. Home Assistant indoor temperature/climate entity | `climate.home` |
+| `DECLAN_DEFAULT_COUNTRY` | Also in Settings → Household → Guests and home; a value saved there wins. Default country for contextual information lookups | `GB` |
 | `DECLAN_APPROVED_MEDIA_PLAYERS_FILE` | Optional path for per-area approved media player configuration; defaults to `.data/approved-media-players.json` beside `approved_media_players.py` | Leave unset |
 | `DECLAN_SPOTIFY_PLAYLISTS_FILE` | Optional path for Spotify playlist catalogue; defaults to `.data/spotify-playlists.json` beside `spotify_playlists.py` | Leave unset |
 | `DECLAN_OPENAI_MODEL` | Legacy direct-Python planner default only; never overrides the live native AI settings | Configure the live model, pricing and lifecycle in native Settings |
@@ -96,7 +97,7 @@ describe runtime behaviour, not merely the presence of an inventory entry.
 | Setting | Unset or empty | Override and invalid handling | Test |
 | --- | --- | --- | --- |
 | DECLAN_GUEST_MODE_ENTITY, DECLAN_GUEST_REGISTER_ENTITY, DECLAN_PROJECTOR_POWER_ENTITY | Missing uses the corresponding legacy helper default; explicitly blank is invalid | Saved nonempty values override environment; correct entity domain and lowercase ID required before dispatch | `tests/test_household_entities.py`, `tests/test_settings_precedence.py` |
-| DECLAN_RESIDENT_ONE_NAME, DECLAN_RESIDENT_TWO_NAME, DECLAN_DOG_NAME, DECLAN_CAT_NAME | Missing, blank or invalid names render generic wording | Saved nonempty values override environment; safe names are trimmed at rendering and substituted only where referenced | `tests/test_household_language.py`, `tests/test_settings_precedence.py` |
+| DECLAN_RESIDENT_ONE_NAME, DECLAN_RESIDENT_TWO_NAME, DECLAN_DOG_NAME, DECLAN_CAT_NAME, DECLAN_CHICKEN_NAMES | Missing, blank or invalid names render generic wording | Saved nonempty values override environment; safe names are trimmed at rendering and substituted only where referenced | `tests/test_household_language.py`, `tests/test_settings_precedence.py` |
 | DECLAN_APPROVED_MEDIA_PLAYERS_FILE, DECLAN_SPOTIFY_PLAYLISTS_FILE | Missing or blank uses the corresponding module-local `.data` JSON file | Nonempty paths override the default without trimming or absolute-path validation; protect the deployment environment | `tests/test_environment_file_path_defaults.py` |
 | DECLAN_ASSIST_TOKEN | Missing or short token prevents Assist LAN startup | Requires at least 32 characters at startup; request authorization uses the exact token. Ingress must use a different token | `tests/test_bind_address_environment_defaults.py`, `tests/test_http.py` |
 | DECLAN_DEFAULT_COUNTRY | Missing defaults to `GB`; blank supplies no country preference | Uppercases without trimming. Unique matching country is used only without usable HA coordinates; ambiguous matches stay unresolved | `tests/test_country_environment_defaults.py` |

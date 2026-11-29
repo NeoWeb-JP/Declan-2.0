@@ -40,6 +40,12 @@ TARGET = r"(?P<target>.*?\btimers?)(?: in (?:the )?(?P<room>.+))?"
 SCHEMA_STATE = timer_schema_state.TimerSchemaState()
 
 
+def _saved_home(key):
+    """Settings -> Household wins over declan.env for this home detail."""
+    from declan.turn import household_settings
+    return household_settings.home(key)
+
+
 def duration_seconds(text):
     total = 0
     units = set()
@@ -411,7 +417,7 @@ def stop_due(satellite):
 
 def _notify_phones(opener, message):
     """Optional: DECLAN_REMINDER_NOTIFY lists notify services (notify.mobile_app_x, ...)."""
-    for service in os.environ.get("DECLAN_REMINDER_NOTIFY", "").split(","):
+    for service in (_saved_home("reminder_notify") or os.environ.get("DECLAN_REMINDER_NOTIFY", "")).split(","):
         service = service.strip()
         if re.fullmatch(r"notify\.[a-z0-9_]{1,80}", service):
             try:

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from declan.core import history
 from declan.turn import routine_responses as responses
 from declan.turn import personality_policy
-from declan.ha import script_discovery
+from declan.ha import household_language, script_discovery
 from declan.core.execution_results import Outcome, parse_outcome
 
 
@@ -60,7 +60,9 @@ class RoutineResponsesTests(TestCase):
         state = responses.snapshot(self.item)
         for mode, lines in [('sass', personality_policy._MORNING_HOME), ('guest', personality_policy._MORNING_GUEST)]:
             self.assertEqual(state['profile']['requested'][mode]['default'], ['Good morning. ' + line for line in lines])
-            self.assertIn(responses.select(self.item, 'requested', mode == 'guest'), state['profile']['requested'][mode]['default'])
+            # Names are filled in when a line is picked ({chickens} becomes "the chickens").
+            self.assertIn(responses.select(self.item, 'requested', mode == 'guest'),
+                          [household_language.render(line) for line in state['profile']['requested'][mode]['default']])
 
     # Pinned to the optional polite guest tone (FUT-60).
     @patch("declan.turn.household_settings.guest_tone", new=lambda path=None: "polite")

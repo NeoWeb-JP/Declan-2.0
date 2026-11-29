@@ -24,11 +24,29 @@ wifi_name / wifi_password: the guest Wi-Fi Declan reads out when asked
 (empty until set; the password is stored here in plain text, so use a guest
 network).
 
+People and pets: resident_one_name (the cook) and resident_two_name fill
+{resident_one} and {resident_two}. dogs, cats and chickens each list names
+separated by commas ("Scout, Rex"): {pet_dog}, {pet_cat} and {chicken} say one
+of them, {chickens} says them all. Empty uses generic wording ("the dog").
+
+Guests: guest_mode_entity, guest_register_entity and visitors_entity are the
+Home Assistant helpers for Guest Mode, the guest names and "visitors present".
+
+These eight are kept with Declan's other saved server settings (so settings
+export and import carry them); saving one empty goes back to the environment
+variable or the built-in default.
+
+Home: weather_entity and indoor_entity are the weather and indoor temperature
+entities; reminder_notify lists the notify services that also get reminders on
+phones; default_country is the two-letter country used when a place name is
+ambiguous.
+
 A value saved in Settings wins, then the environment variable, then the default.
 """
 import json
 import os
 import re
+import sqlite3
 from pathlib import Path
 
 GUEST_TONES = ("home", "polite")
@@ -36,11 +54,29 @@ CHRISTMAS = ("auto", "on", "off")
 ENVIRONMENT = {"guest_tone": "DECLAN_GUEST_TONE", "shelve_days": "DECLAN_SHELVE_DAYS",
                "fresh_lines": "DECLAN_FRESH_LINES", "christmas": "DECLAN_CHRISTMAS_MODE",
                "wifi_name": "DECLAN_WIFI_NAME", "wifi_password": "DECLAN_WIFI_PASSWORD",
-               "shopping_list": "DECLAN_SHOPPING_LIST"}  # nosec B105 - variable names
+               "shopping_list": "DECLAN_SHOPPING_LIST",
+               "weather_entity": "DECLAN_WEATHER_ENTITY", "indoor_entity": "DECLAN_INDOOR_TEMPERATURE_ENTITY",
+               "reminder_notify": "DECLAN_REMINDER_NOTIFY", "default_country": "DECLAN_DEFAULT_COUNTRY"}  # nosec B105 - variable names
+# Kept in Declan's saved server settings (declan.core.configuration), not in the JSON file.
+SERVER = {"resident_one_name": ("DECLAN_RESIDENT_ONE_NAME", ""),
+          "resident_two_name": ("DECLAN_RESIDENT_TWO_NAME", ""),
+          "dogs": ("DECLAN_DOG_NAME", ""), "cats": ("DECLAN_CAT_NAME", ""),
+          "chickens": ("DECLAN_CHICKEN_NAMES", ""),
+          "guest_mode_entity": ("DECLAN_GUEST_MODE_ENTITY", "input_boolean.guest_mode"),
+          "guest_register_entity": ("DECLAN_GUEST_REGISTER_ENTITY", "input_text.guests_in_charge"),
+          "visitors_entity": ("DECLAN_VISITORS_ENTITY", "input_boolean.visitors_present")}
 DEFAULTS: dict[str, object] = {"guest_tone": "home", "shelve_days": 3, "fresh_lines": True,
-                               "christmas": "auto", "wifi_name": "", "wifi_password": "", "shopping_list": ""}  # nosec B105 - empty default
+                               "christmas": "auto", "wifi_name": "", "wifi_password": "", "shopping_list": "",
+                               "weather_entity": "weather.forecast_home", "indoor_entity": "climate.home",
+                               "reminder_notify": "", "default_country": "GB",
+                               **{key: default for key, (_, default) in SERVER.items()}}  # nosec B105 - empty default
+HOME = ("weather_entity", "indoor_entity", "reminder_notify", "default_country")
 _WIFI_TEXT = re.compile(r"[ -~]{0,63}")
 _TODO_ENTITY = re.compile(r"(?:todo\.[a-z0-9_]{1,100})?")
+_HOME = {"weather_entity": re.compile(r"weather\.[a-z0-9_]{1,100}"),
+         "indoor_entity": re.compile(r"(?:climate|sensor)\.[a-z0-9_]{1,100}"),
+         "reminder_notify": re.compile(r"notify\.[a-z0-9_]{1,80}(?:,notify\.[a-z0-9_]{1,80}){0,9}"),
+         "default_country": re.compile(r"[A-Z]{2}")}
 MAX_SHELVE_DAYS = 30
 PATH = Path(__file__).resolve().parents[2] / ".data" / "household-settings.json"
 _ON = frozenset({"1", "true", "yes", "on"})
@@ -60,10 +96,22 @@ def _valid(key, value):
         return isinstance(value, str) and bool(_WIFI_TEXT.fullmatch(value))
     if key == "shopping_list":
         return isinstance(value, str) and bool(_TODO_ENTITY.fullmatch(value))
+    if key in _HOME:
+        return isinstance(value, str) and (not value or bool(_HOME[key].fullmatch(value)))
+    if key in SERVER:
+        from declan.core import configuration
+        return configuration.valid_value(SERVER[key][0], value)
     return False
 
 
 def _from_environment(key):
+    if key in SERVER:
+        value = os.environ.get(SERVER[key][0], "").strip()
+        return value if value and _valid(key, value) else None
+    if key in HOME:
+        value = os.environ.get(ENVIRONMENT[key], "").replace(" ", "").strip()
+        value = value.upper() if key == "default_country" else value
+        return value if value and _valid(key, value) else None
     if key in {"wifi_name", "wifi_password", "shopping_list"}:
         value = os.environ.get(ENVIRONMENT[key], "").strip() if key == "shopping_list" else os.environ.get(ENVIRONMENT[key], "")
         return value if value and _valid(key, value) else None
@@ -87,12 +135,21 @@ def _saved(path):
     return data if isinstance(data, dict) else {}
 
 
-def listing(path=None):
-    saved = _saved(PATH if path is None else path)
+def _server_saved():
+    from declan.core import configuration
+    try:
+        return {key: configuration.saved(variable) for key, (variable, _) in SERVER.items()}
+    except (OSError, sqlite3.Error):
+        return {}
+
+
+def listing(path=None, *, server=True):
+    """Every household setting with where it came from. server=False skips the names and helpers."""
+    saved = {**_saved(PATH if path is None else path), **(_server_saved() if server else {})}
     settings, sources = {}, {}
     for key, default in DEFAULTS.items():
         environment = _from_environment(key)
-        if _valid(key, saved.get(key)):
+        if _valid(key, saved.get(key)) and (saved[key] or key not in (*SERVER, *HOME)):
             settings[key], sources[key] = saved[key], "saved"
         elif environment is not None:
             settings[key], sources[key] = environment, "environment"
@@ -108,8 +165,19 @@ def save(payload, path=None):
             or not all(_valid(key, value) for key, value in payload.items())):
         raise ValueError("Choose a guest tone (home or polite), shelve days from 0 to 30, fresh lines on or off, "
                          "Christmas mode auto, on or off, a Wi-Fi name and password of up to 63 plain characters, "
-                         "and a shopping list that is a Home Assistant to-do entity (todo.…) or empty.")
-    kept = {key: value for key, value in _saved(path).items() if key in DEFAULTS and _valid(key, value)}
+                         "a shopping list that is a Home Assistant to-do entity (todo.…) or empty, names of "
+                         "letters, spaces, apostrophes and hyphens (up to 8 pets of each kind, separated by "
+                         "commas), and Home Assistant entities of the right kind.")
+    server = {SERVER[key][0]: value for key, value in payload.items() if key in SERVER}
+    payload = {key: value for key, value in payload.items() if key not in SERVER}
+    if server:
+        from declan.core import configuration
+        try:
+            configuration.store(server)
+        except sqlite3.Error as error:
+            raise OSError("Could not save the household names and helpers.") from error
+    kept = {key: value for key, value in _saved(path).items()
+            if key in DEFAULTS and key not in SERVER and _valid(key, value)}
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps({**kept, **payload}, sort_keys=True) + "\n", encoding="utf-8")
@@ -117,16 +185,24 @@ def save(payload, path=None):
     return listing(path)
 
 
+def home(key, path=None):
+    """A home detail saved in Settings -> Household, or None so callers keep their environment fallback."""
+    if key not in HOME:
+        raise KeyError(key)
+    value = _saved(PATH if path is None else path).get(key)
+    return value if value and _valid(key, value) else None
+
+
 def guest_tone(path=None):
-    return listing(path)["settings"]["guest_tone"]
+    return listing(path, server=False)["settings"]["guest_tone"]
 
 
 def shelve_days(path=None):
-    return listing(path)["settings"]["shelve_days"]
+    return listing(path, server=False)["settings"]["shelve_days"]
 
 
 def fresh_lines(path=None):
-    return listing(path)["settings"]["fresh_lines"]
+    return listing(path, server=False)["settings"]["fresh_lines"]
 
 
 def guest_lines(guest):

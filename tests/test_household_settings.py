@@ -28,12 +28,14 @@ class TemporarySettings(unittest.TestCase):
 
 class SettingsTests(TemporarySettings):
     def test_default_is_home_then_environment_then_saved(self):
-        self.assertEqual(household_settings.listing(),
-                         {"settings": {"guest_tone": "home", "shelve_days": 3, "fresh_lines": True,
-                                       "christmas": "auto", "wifi_name": "", "wifi_password": "",
-                                       "shopping_list": ""},
-                          "sources": dict.fromkeys(("guest_tone", "shelve_days", "fresh_lines", "christmas",
-                                                    "wifi_name", "wifi_password", "shopping_list"), "default")})
+        self.assertEqual(household_settings.listing(server=False),
+                         {"settings": household_settings.DEFAULTS,
+                          "sources": dict.fromkeys(household_settings.DEFAULTS, "default")})
+        self.assertEqual({key: household_settings.DEFAULTS[key] for key in (
+                              "guest_tone", "shelve_days", "fresh_lines", "christmas", "wifi_name",
+                              "wifi_password", "shopping_list")},
+                         {"guest_tone": "home", "shelve_days": 3, "fresh_lines": True, "christmas": "auto",
+                          "wifi_name": "", "wifi_password": "", "shopping_list": ""})
         with patch.dict(os.environ, {"DECLAN_GUEST_TONE": " Polite "}):
             self.assertEqual(household_settings.guest_tone(), "polite")
             self.assertEqual(household_settings.listing()["sources"]["guest_tone"], "environment")

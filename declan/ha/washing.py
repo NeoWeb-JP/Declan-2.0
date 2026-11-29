@@ -32,6 +32,12 @@ _WIND_LIMIT = {"km/h": 35, "mph": 22, "m/s": 10, "kn": 19, "ft/s": 32}
 _UNKNOWN = frozenset({"unknown", "unavailable"})
 
 
+def _saved_home(key):
+    """Settings -> Household wins over declan.env for this home detail."""
+    from declan.turn import household_settings
+    return household_settings.home(key)
+
+
 def match(phrase):
     """("washing", "today" | "tomorrow") | None."""
     if not isinstance(phrase, str):
@@ -82,7 +88,7 @@ def verdict(forecast, *, day="today", wind_unit="km/h", hour=None):
 
 
 def _entity():
-    entity = os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip()
+    entity = (_saved_home("weather_entity") or os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip())
     return entity if re.fullmatch(r"weather\.[a-z0-9_]+", entity) else None
 
 

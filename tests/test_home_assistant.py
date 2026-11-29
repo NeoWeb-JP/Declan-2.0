@@ -390,7 +390,7 @@ class GuestAssignmentTests(TestCase):
         reply, outcome = result.reply, result.outcome.value
         self.assertEqual(outcome, "confirmed")
         self.assertIn("Guest Mode is off.", reply)
-        self.assertIn("the cat", reply)
+        self.assertIn("the cat", reply.lower())
         self.mode["state"] = "on"
         self.register["state"] = "Mike and Kathy"
         result = server.guest_assignment_result("check", self.connection)

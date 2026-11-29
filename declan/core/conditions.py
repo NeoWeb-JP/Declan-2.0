@@ -69,6 +69,12 @@ WMO_CONDITIONS = {
 }
 
 
+def _saved_home(key):
+    """Settings -> Household wins over declan.env for this home detail."""
+    from declan.turn import household_settings
+    return household_settings.home(key)
+
+
 def read_json(opener, url, headers=None, timeout=3, *, data=None):
     try:
         with opener.open(Request(url, headers=headers or {}, data=data), timeout=timeout) as response:
@@ -108,8 +114,8 @@ def home_temperatures_result(opener, *, indoors_only=False, outdoors_only=False,
     if not connection:
         return ExecutionResult("The Home Assistant weather and temperature readings aren't configured.", Outcome.NOT_CONFIGURED)
     url, headers = connection
-    weather = os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip()
-    indoor = os.environ.get("DECLAN_INDOOR_TEMPERATURE_ENTITY", "climate.home").strip()
+    weather = (_saved_home("weather_entity") or os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip())
+    indoor = (_saved_home("indoor_entity") or os.environ.get("DECLAN_INDOOR_TEMPERATURE_ENTITY", "climate.home").strip())
 
     def state(entity, pattern):
         if not re.fullmatch(pattern, entity):
@@ -179,7 +185,7 @@ def nearest_place(opener, candidates):
                 return distances[0][1]
             if distances:
                 return None
-    preferred = os.environ.get("DECLAN_DEFAULT_COUNTRY", "GB").upper()
+    preferred = (_saved_home("default_country") or os.environ.get("DECLAN_DEFAULT_COUNTRY", "GB").upper())
     domestic = [row for row in candidates if row.get("country_code") == preferred]
     return domestic[0] if len(domestic) == 1 else None
 
@@ -266,7 +272,7 @@ def forecast_dates(today, period):
 
 def home_forecast(opener):
     connection = ha_connection()
-    entity = os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip()
+    entity = (_saved_home("weather_entity") or os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip())
     if not connection or not re.fullmatch(r"weather\.[a-z0-9_]+", entity):
         return {}, None, None
     url, headers = connection
