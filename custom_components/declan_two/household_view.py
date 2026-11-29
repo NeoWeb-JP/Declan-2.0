@@ -10,10 +10,11 @@ CHOICES = {"guest_tone": frozenset({"home", "polite"})}
 # Keys every backend since 2.14 reports. Newer keys are optional so an older backend still loads.
 REQUIRED = frozenset({"guest_tone", "shelve_days", "fresh_lines", "christmas", "wifi_name", "wifi_password"})
 _NAME = re.compile(r"(?:[A-Za-z][A-Za-z '-]{0,47})?")
+_NAMES = re.compile(r"(?:[A-Za-z][A-Za-z '-]{0,47}(?:, ?[A-Za-z][A-Za-z '-]{0,47}){0,7})?")
 # People, pets, guest helpers and home details (Settings -> Household -> People & home).
 PATTERNS = {
     "shopping_list": re.compile(r"(?:todo\.[a-z0-9_]{1,100})?"),
-    "resident_one_name": _NAME, "resident_two_name": _NAME, "dog_name": _NAME, "cat_name": _NAME,
+    "resident_one_name": _NAME, "resident_two_name": _NAME, "dogs": _NAMES, "cats": _NAMES, "chickens": _NAMES,
     "guest_mode_entity": re.compile(r"(?:input_boolean\.[a-z0-9_]+)?"),
     "guest_register_entity": re.compile(r"(?:input_text\.[a-z0-9_]+)?"),
     "visitors_entity": re.compile(r"(?:input_boolean\.[a-z0-9_]+)?"),

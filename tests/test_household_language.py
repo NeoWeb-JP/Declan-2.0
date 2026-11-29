@@ -25,7 +25,7 @@ class HouseholdNameTests(unittest.TestCase):
         with patch.object(household_language.configuration, "get", return_value=""):
             line = household_language.render(
                 "{resident_one} and {resident_two} have fed {pet_dog} and {pet_cat}.")
-        self.assertEqual(line, "the cook and your partner have fed the dog and the cat.")
+        self.assertEqual(line, "The cook and your partner have fed the dog and the cat.")
 
     def test_custom_names_are_substituted_at_response_time(self):
         names = {

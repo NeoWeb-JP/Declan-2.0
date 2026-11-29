@@ -56,8 +56,9 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_PROJECTOR_POWER_ENTITY` | Projector power helper, with saved-setting precedence | `switch.projector_power_socket` |
 | `DECLAN_RESIDENT_ONE_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional first resident display name (`{resident_one}`) | Leave empty for generic wording |
 | `DECLAN_RESIDENT_TWO_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional second resident display name (`{resident_two}`) | Leave empty for generic wording |
-| `DECLAN_DOG_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional dog display name (`{pet_dog}`) | Leave empty for generic wording |
-| `DECLAN_CAT_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional cat display name (`{pet_cat}`) | Leave empty for generic wording |
+| `DECLAN_DOG_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional dog names, up to 8 separated by commas; `{pet_dog}` says one of them | `Scout, Rex` |
+| `DECLAN_CAT_NAME` | Also in Settings → Household → People and pets; a value saved there wins. Optional cat names, up to 8 separated by commas; `{pet_cat}` says one of them | Leave empty for generic wording |
+| `DECLAN_CHICKEN_NAMES` | Also in Settings → Household → People and pets; a value saved there wins. Optional chicken names, up to 8 separated by commas; `{chickens}` says them all, `{chicken}` one | `Henrietta, Mabel, Doris` |
 | `DECLAN_TRUSTED_RELEASES` | Path to updater allow-list for pinned release mode | `/etc/declan/trusted-releases.json` |
 | `DECLAN_UPDATE_SOURCE` | Release trust source; `github` (default) or `pinned` | `github` |
 | `DECLAN_UPDATE_ROOT` | Optional updater installation root override | Leave unset |
@@ -96,7 +97,7 @@ describe runtime behaviour, not merely the presence of an inventory entry.
 | Setting | Unset or empty | Override and invalid handling | Test |
 | --- | --- | --- | --- |
 | DECLAN_GUEST_MODE_ENTITY, DECLAN_GUEST_REGISTER_ENTITY, DECLAN_PROJECTOR_POWER_ENTITY | Missing uses the corresponding legacy helper default; explicitly blank is invalid | Saved nonempty values override environment; correct entity domain and lowercase ID required before dispatch | `tests/test_household_entities.py`, `tests/test_settings_precedence.py` |
-| DECLAN_RESIDENT_ONE_NAME, DECLAN_RESIDENT_TWO_NAME, DECLAN_DOG_NAME, DECLAN_CAT_NAME | Missing, blank or invalid names render generic wording | Saved nonempty values override environment; safe names are trimmed at rendering and substituted only where referenced | `tests/test_household_language.py`, `tests/test_settings_precedence.py` |
+| DECLAN_RESIDENT_ONE_NAME, DECLAN_RESIDENT_TWO_NAME, DECLAN_DOG_NAME, DECLAN_CAT_NAME, DECLAN_CHICKEN_NAMES | Missing, blank or invalid names render generic wording | Saved nonempty values override environment; safe names are trimmed at rendering and substituted only where referenced | `tests/test_household_language.py`, `tests/test_settings_precedence.py` |
 | DECLAN_APPROVED_MEDIA_PLAYERS_FILE, DECLAN_SPOTIFY_PLAYLISTS_FILE | Missing or blank uses the corresponding module-local `.data` JSON file | Nonempty paths override the default without trimming or absolute-path validation; protect the deployment environment | `tests/test_environment_file_path_defaults.py` |
 | DECLAN_ASSIST_TOKEN | Missing or short token prevents Assist LAN startup | Requires at least 32 characters at startup; request authorization uses the exact token. Ingress must use a different token | `tests/test_bind_address_environment_defaults.py`, `tests/test_http.py` |
 | DECLAN_DEFAULT_COUNTRY | Missing defaults to `GB`; blank supplies no country preference | Uppercases without trimming. Unique matching country is used only without usable HA coordinates; ambiguous matches stay unresolved | `tests/test_country_environment_defaults.py` |

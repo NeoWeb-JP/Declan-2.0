@@ -23,12 +23,16 @@ function personalitySliders(audience) {
 const HOUSEHOLD_NAME = /^[A-Za-z][A-Za-z '-]{0,47}$/;
 const HOUSEHOLD_NAME_PROBLEM = 'Names can only use letters, spaces, apostrophes and hyphens (up to 48), and must start with a letter.';
 const tidyName = (value) => value.trim().replace(/\s+/g, ' ');
+const HOUSEHOLD_NAMES = /^[A-Za-z][A-Za-z '-]{0,47}(?:, [A-Za-z][A-Za-z '-]{0,47}){0,7}$/;
+const HOUSEHOLD_NAMES_PROBLEM = 'Pet names can only use letters, spaces, apostrophes and hyphens, up to 8 of each kind separated by commas.';
+const tidyNames = (value) => value.split(',').map(tidyName).filter(Boolean).join(', ');
 const tidyEntity = (value) => value.trim().toLowerCase();
 const HOUSEHOLD_EXTRAS = [
   ['resident_one_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
   ['resident_two_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
-  ['dog_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
-  ['cat_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
+  ['dogs', tidyNames, HOUSEHOLD_NAMES, HOUSEHOLD_NAMES_PROBLEM],
+  ['cats', tidyNames, HOUSEHOLD_NAMES, HOUSEHOLD_NAMES_PROBLEM],
+  ['chickens', tidyNames, HOUSEHOLD_NAMES, HOUSEHOLD_NAMES_PROBLEM],
   ['guest_mode_entity', tidyEntity, /^input_boolean\.[a-z0-9_]+$/, 'The Guest Mode helper must be an input_boolean entity ID, or empty.'],
   ['guest_register_entity', tidyEntity, /^input_text\.[a-z0-9_]+$/, 'The guest names helper must be an input_text entity ID, or empty.'],
   ['visitors_entity', tidyEntity, /^input_boolean\.[a-z0-9_]+$/, 'The visitors helper must be an input_boolean entity ID, or empty.'],
@@ -613,11 +617,13 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <label>Shopping list<input name="shopping_list" type="text" maxlength="105" autocomplete="off" spellcheck="false" placeholder="todo.shopping_list"></label>
                   <p class="muted">The Home Assistant to-do list Declan means by "the shopping list", and where the pantry adds things that run low. To use your shared iPhone list, sync it into Home Assistant first (Home Assistant iPhone app → Settings → Reminders Sync), then enter that list's entity ID here, for example todo.shopping. Leave empty to use a list with "shopping" in its name.</p>
                   <fieldset class="household-people"><legend>People and pets</legend>
-                    <label>First person's name<input name="resident_one_name" type="text" maxlength="48" autocomplete="off"></label>
+                    <label>First person's name (the cook)<input name="resident_one_name" type="text" maxlength="48" autocomplete="off"></label>
                     <label>Second person's name<input name="resident_two_name" type="text" maxlength="48" autocomplete="off"></label>
-                    <label>Dog's name<input name="dog_name" type="text" maxlength="48" autocomplete="off"></label>
-                    <label>Cat's name<input name="cat_name" type="text" maxlength="48" autocomplete="off"></label>
-                    <p class="muted">Used in Declan's lines, for example "Scout would like breakfast". Letters, spaces, apostrophes and hyphens only. Leave a name empty and Declan says "the dog", "the cat", "the cook" or "your partner".</p>
+                    <p class="muted">The first person is the cook: the one who keeps offering to warm the chickens up in the oven. The second person is the one Declan teases about it.</p>
+                    <label>Dogs<input name="dogs" type="text" maxlength="128" autocomplete="off" placeholder="Scout, Rex"></label>
+                    <label>Cats<input name="cats" type="text" maxlength="128" autocomplete="off"></label>
+                    <label>Chickens<input name="chickens" type="text" maxlength="128" autocomplete="off" placeholder="Henrietta, Mabel, Doris"></label>
+                    <p class="muted">Used in Declan's lines, for example "Scout would like breakfast". Separate several pets with commas (up to 8 of each); Declan picks a different dog or cat each time and names the whole flock of chickens. Letters, spaces, apostrophes and hyphens only. Leave a box empty and Declan says "the dog", "the cat", "the chickens", "the cook" or "your partner".</p>
                   </fieldset>
                   <fieldset class="household-helpers"><legend>Guests and home</legend>
                     <label>Guest Mode helper<input name="guest_mode_entity" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="input_boolean.guest_mode"></label>

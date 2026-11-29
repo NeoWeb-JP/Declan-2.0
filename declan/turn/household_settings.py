@@ -24,14 +24,15 @@ wifi_name / wifi_password: the guest Wi-Fi Declan reads out when asked
 (empty until set; the password is stored here in plain text, so use a guest
 network).
 
-People and pets: resident_one_name, resident_two_name, dog_name and cat_name
-fill {resident_one}, {resident_two}, {pet_dog} and {pet_cat} in Declan's lines.
-Empty uses generic wording ("the dog").
+People and pets: resident_one_name (the cook) and resident_two_name fill
+{resident_one} and {resident_two}. dogs, cats and chickens each list names
+separated by commas ("Scout, Rex"): {pet_dog}, {pet_cat} and {chicken} say one
+of them, {chickens} says them all. Empty uses generic wording ("the dog").
 
 Guests: guest_mode_entity, guest_register_entity and visitors_entity are the
 Home Assistant helpers for Guest Mode, the guest names and "visitors present".
 
-These seven are kept with Declan's other saved server settings (so settings
+These eight are kept with Declan's other saved server settings (so settings
 export and import carry them); saving one empty goes back to the environment
 variable or the built-in default.
 
@@ -59,7 +60,8 @@ ENVIRONMENT = {"guest_tone": "DECLAN_GUEST_TONE", "shelve_days": "DECLAN_SHELVE_
 # Kept in Declan's saved server settings (declan.core.configuration), not in the JSON file.
 SERVER = {"resident_one_name": ("DECLAN_RESIDENT_ONE_NAME", ""),
           "resident_two_name": ("DECLAN_RESIDENT_TWO_NAME", ""),
-          "dog_name": ("DECLAN_DOG_NAME", ""), "cat_name": ("DECLAN_CAT_NAME", ""),
+          "dogs": ("DECLAN_DOG_NAME", ""), "cats": ("DECLAN_CAT_NAME", ""),
+          "chickens": ("DECLAN_CHICKEN_NAMES", ""),
           "guest_mode_entity": ("DECLAN_GUEST_MODE_ENTITY", "input_boolean.guest_mode"),
           "guest_register_entity": ("DECLAN_GUEST_REGISTER_ENTITY", "input_text.guests_in_charge"),
           "visitors_entity": ("DECLAN_VISITORS_ENTITY", "input_boolean.visitors_present")}
@@ -164,7 +166,8 @@ def save(payload, path=None):
         raise ValueError("Choose a guest tone (home or polite), shelve days from 0 to 30, fresh lines on or off, "
                          "Christmas mode auto, on or off, a Wi-Fi name and password of up to 63 plain characters, "
                          "a shopping list that is a Home Assistant to-do entity (todo.…) or empty, names of "
-                         "letters, spaces, apostrophes and hyphens, and Home Assistant entities of the right kind.")
+                         "letters, spaces, apostrophes and hyphens (up to 8 pets of each kind, separated by "
+                         "commas), and Home Assistant entities of the right kind.")
     server = {SERVER[key][0]: value for key, value in payload.items() if key in SERVER}
     payload = {key: value for key, value in payload.items() if key not in SERVER}
     if server:

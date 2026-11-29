@@ -27,6 +27,7 @@ _SAVAGE = (
     "Christ, you make a simple request sound like a national emergency.",
     "Honestly, the furniture shows more initiative than you.",
     "Consider it handled. You're welcome, you cheeky sod.",
+    "Done. Meanwhile {resident_one} is still eyeing up {chickens} and the roasting tin.",
 )
 _GUEST = (
     "All sorted. The household management is remarkably demanding.",
@@ -46,6 +47,9 @@ _DINNER_HOME = (
     "Dinner's ready. {pet_cat} is judging the presentation. {pet_dog} is judging the distance from plate to floor.",
     "Dinner time. Sit down, eat something, and save the household complaints for someone who gets paid.",
     "Food is ready, my bru. Your table service is complete. My dinner invitation appears to have gone missing again.",
+    "Dinner is served. Relax, {resident_two}, it isn't {chicken}. This time.",
+    "Food's ready. {resident_one} swears it's shop-bought chicken. {resident_two} might want to count {chickens} anyway.",
+    "Dinner time. {resident_one} preheated the oven and stared at the garden for a worrying length of time. Eat up.",
 )
 _DINNER_GUEST = (
     "Dinner is served. Please feed the humans first; the pets have already filed an appeal.",
@@ -54,6 +58,7 @@ _DINNER_GUEST = (
     "Dinner is served. Please take your seats before the food starts wondering where everyone went.",
     "Dinner time. The humans get the meal, the pets get hopeful, and the help gets another job well done.",
     "Your dinner awaits. The invisible staff will be dining on appreciation again, apparently.",
+    "Dinner is served. The chickens outside are safe tonight. The cook makes no promises about tomorrow.",
 )
 _MOVIE_HOME = {
     "start": (
@@ -112,6 +117,9 @@ _MORNING_HOME = (
     "I'll handle the morning request. Whatever you did between the sheets, please don't make it the unpaid help's problem.",
     "I'll start the morning routine. Try greeting your partner with the enthusiasm you reserve for the coffee machine.",
     "I'll get things moving. Rise and shine, you magnificent pain in the arse. I'll leave the rising arrangements to you.",
+    "I'll start the morning routine. Somebody let {chickens} out before {resident_one} decides the oven is warmer.",
+    "I'll handle the morning setup. {resident_two}, go and let {chickens} out. Quickly, before {resident_one} gets ideas about Sunday lunch.",
+    "I'll get the morning routine going. {chicken} wants breakfast and {resident_one} wants a roast. Only one of them gets lucky today.",
 )
 _MORNING_GUEST = (
     "I'll start the morning routine. Please assemble your personality before attempting breakfast.",
@@ -132,6 +140,8 @@ _NIGHT_HOME = (
     "I'll handle the night routine. Try giving your partner a goodnight kiss with the commitment you give your phone.",
     "I'll start the bedtime routine. Beauty sleep is a bold strategy, but I admire your bloody optimism.",
     "I'll handle the night request. If someone asks whether you're coming, please remember I am not part of that conversation.",
+    "I'll start the bedtime routine. Lock up {chickens}, {resident_two}. The fox is a problem, and so is {resident_one} with a roasting tin.",
+    "I'll handle the night routine. Count {chickens} before bed; {resident_one} has offered to keep them warm in the oven again.",
 )
 _NIGHT_GUEST = (
     "I'll start the bedtime routine. Please take your dramatic performances upstairs; the staff are retiring.",

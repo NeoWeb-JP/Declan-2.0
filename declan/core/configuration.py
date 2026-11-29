@@ -19,9 +19,12 @@ FIELDS = {
     'DECLAN_PROJECTOR_POWER_ENTITY': 'switch',
     'DECLAN_RESIDENT_ONE_NAME': 'display_name',
     'DECLAN_RESIDENT_TWO_NAME': 'display_name',
-    'DECLAN_DOG_NAME': 'display_name',
-    'DECLAN_CAT_NAME': 'display_name',
+    'DECLAN_DOG_NAME': 'display_names',
+    'DECLAN_CAT_NAME': 'display_names',
+    'DECLAN_CHICKEN_NAMES': 'display_names',
 }
+# Up to eight names separated by commas ("Scout, Rex"); see declan.ha.household_language.
+_NAMES = r"[A-Za-z][A-Za-z '-]{0,47}(?:, ?[A-Za-z][A-Za-z '-]{0,47}){0,7}"
 
 
 def _table(db):
@@ -42,6 +45,8 @@ def _pattern(domain):
         return r'[A-Za-z0-9_-]{1,64}'
     if domain == 'display_name':
         return r"[A-Za-z][A-Za-z '-]{0,47}"
+    if domain == 'display_names':
+        return _NAMES
     return re.escape(domain) + r'\.[a-z0-9_]+'
 
 

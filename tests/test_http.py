@@ -252,7 +252,8 @@ class APITests(TestCase):
                         self.assertEqual(reply["outcome"], "started")
                         self.assertTrue(reply["reply"].startswith("Good night. "))
                         lines = server.personality_policy._NIGHT_GUEST if guest == "on" else server.personality_policy._NIGHT_HOME
-                        self.assertIn(reply["reply"].removeprefix("Good night. "), lines)
+                        self.assertIn(reply["reply"].removeprefix("Good night. "),
+                                      tuple(map(server.personality_policy.household_language.render, lines)))
                         self.assertNotIn("Sorted", reply["reply"])
                         self.assertEqual(reply["routine_status"], "Background job j")
         self.assertEqual(enqueue.call_count, 4)
