@@ -34,6 +34,12 @@ _CONDITIONS = {
 _UNKNOWN = frozenset({"unknown", "unavailable", "", "none"})
 
 
+def _saved_home(key):
+    """Settings -> Household wins over declan.env for this home detail."""
+    from declan.turn import household_settings
+    return household_settings.home(key)
+
+
 def match(phrase):
     """("briefing",) | None."""
     if not isinstance(phrase, str):
@@ -49,7 +55,7 @@ def _number(value):
 
 
 def weather(connection, *, timeout=4):
-    entity = os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip()
+    entity = (_saved_home("weather_entity") or os.environ.get("DECLAN_WEATHER_ENTITY", "weather.forecast_home").strip())
     if not re.fullmatch(r"weather\.[a-z0-9_]+", entity):
         return None
     data = ha_reads.call(connection, "/api/services/weather/get_forecasts?return_response",

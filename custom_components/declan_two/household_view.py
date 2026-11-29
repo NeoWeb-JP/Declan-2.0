@@ -7,9 +7,22 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 CHOICES = {"guest_tone": frozenset({"home", "polite"})}
-KEYS = frozenset({"guest_tone", "shelve_days", "fresh_lines", "christmas", "wifi_name", "wifi_password",
-                  "shopping_list"})
-_TODO_ENTITY = re.compile(r"(?:todo\.[a-z0-9_]{1,100})?")
+# Keys every backend since 2.14 reports. Newer keys are optional so an older backend still loads.
+REQUIRED = frozenset({"guest_tone", "shelve_days", "fresh_lines", "christmas", "wifi_name", "wifi_password"})
+_NAME = re.compile(r"(?:[A-Za-z][A-Za-z '-]{0,47})?")
+# People, pets, guest helpers and home details (Settings -> Household -> People & home).
+PATTERNS = {
+    "shopping_list": re.compile(r"(?:todo\.[a-z0-9_]{1,100})?"),
+    "resident_one_name": _NAME, "resident_two_name": _NAME, "dog_name": _NAME, "cat_name": _NAME,
+    "guest_mode_entity": re.compile(r"(?:input_boolean\.[a-z0-9_]+)?"),
+    "guest_register_entity": re.compile(r"(?:input_text\.[a-z0-9_]+)?"),
+    "visitors_entity": re.compile(r"(?:input_boolean\.[a-z0-9_]+)?"),
+    "weather_entity": re.compile(r"(?:weather\.[a-z0-9_]{1,100})?"),
+    "indoor_entity": re.compile(r"(?:(?:climate|sensor)\.[a-z0-9_]{1,100})?"),
+    "reminder_notify": re.compile(r"(?:notify\.[a-z0-9_]{1,80}(?:,notify\.[a-z0-9_]{1,80}){0,9})?"),
+    "default_country": re.compile(r"(?:[A-Z]{2})?"),
+}
+KEYS = REQUIRED | frozenset(PATTERNS)
 SOURCES = frozenset({"saved", "environment", "default"})
 # hass.data key holding the last guest tone read from the backend, for the TTS
 # catalogue fallback. Missing means "home", the owner's default.
@@ -17,13 +30,13 @@ DATA_KEY = "declan_two_household"
 
 
 def valid_settings(settings, *, complete=True):
-    """Every key in a backend reply; a save may leave out the FUT-61 keys.
+    """Every required key in a backend reply; a save may leave out the FUT-61 keys.
 
-    An older backend has no shopping_list yet, so a reply without it is still valid.
+    An older backend has no shopping_list, names or home details yet, so a reply without them is still valid.
     """
     if not isinstance(settings, dict) or not set(settings) <= KEYS or "guest_tone" not in settings:
         return False
-    if complete and set(settings) | {"shopping_list"} != KEYS:
+    if complete and not REQUIRED <= set(settings):
         return False
     return (settings["guest_tone"] in CHOICES["guest_tone"]
             and ("shelve_days" not in settings or (type(settings["shelve_days"]) is int and 0 <= settings["shelve_days"] <= 30))
@@ -32,8 +45,8 @@ def valid_settings(settings, *, complete=True):
             and all(name not in settings or (isinstance(settings[name], str) and len(settings[name]) <= 63
                                              and all(" " <= ch <= "~" for ch in settings[name]))
                     for name in ("wifi_name", "wifi_password"))
-            and ("shopping_list" not in settings or (isinstance(settings["shopping_list"], str)
-                                                     and bool(_TODO_ENTITY.fullmatch(settings["shopping_list"])))))
+            and all(key not in settings or (isinstance(settings[key], str) and bool(pattern.fullmatch(settings[key])))
+                    for key, pattern in PATTERNS.items()))
 
 
 def valid_delete(body):
@@ -265,7 +278,7 @@ class DeclanHouseholdView(HomeAssistantView):
         return await self._relay(request)
 
     async def post(self, request):
-        if request.content_type != "application/json" or request.content_length is None or not 0 < request.content_length <= 2048:
+        if request.content_type != "application/json" or request.content_length is None or not 0 < request.content_length <= 4096:
             return web.json_response({"error": "Invalid content"}, status=400)
         try:
             body = await request.json()
@@ -344,7 +357,7 @@ class DeclanHouseholdView(HomeAssistantView):
                     return web.json_response({"deleted": data["deleted"]}, headers={"Cache-Control": "no-store"})
                 sources = data.get("sources") if isinstance(data, dict) else None
                 if (not valid_settings(data.get("settings")) or not isinstance(sources, dict)
-                        or set(sources) | {"shopping_list"} != KEYS or not set(sources.values()) <= SOURCES
+                        or set(sources) != set(data["settings"]) or not set(sources.values()) <= SOURCES
                         or not valid_generated(data.get("generated"))
                         or not valid_whereabouts(data.get("whereabouts"))
                         or not valid_pantry(data.get("pantry"))

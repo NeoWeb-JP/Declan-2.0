@@ -37,6 +37,44 @@ def get(key, default=''):
     return row[0] if row and row[0] else os.environ.get(key, default)
 
 
+def _pattern(domain):
+    if domain == 'pipeline':
+        return r'[A-Za-z0-9_-]{1,64}'
+    if domain == 'display_name':
+        return r"[A-Za-z][A-Za-z '-]{0,47}"
+    return re.escape(domain) + r'\.[a-z0-9_]+'
+
+
+def valid_value(key, value):
+    """True for an empty value or one that fits the setting's kind."""
+    domain = FIELDS.get(key)
+    return (domain is not None and isinstance(value, str) and len(value) <= 128
+            and (not value or bool(re.fullmatch(_pattern(domain), value))))
+
+
+def saved(key):
+    """The value saved in Declan (Settings or an import), or '' when none is."""
+    if key not in FIELDS:
+        return ''
+    with history.database() as db:
+        _table(db)
+        row = db.execute('SELECT value FROM server_settings WHERE key = ?', (key,)).fetchone()
+    return row[0] if row and row[0] else ''
+
+
+def store(values):
+    """Save settings from Settings -> Household together; empty removes the saved value."""
+    if not all(valid_value(key, value) for key, value in values.items()):
+        raise ValueError('Invalid setting.')
+    with history.database() as db:
+        _table(db)
+        for key, value in values.items():
+            if value:
+                db.execute('INSERT OR REPLACE INTO server_settings VALUES (?, ?)', (key, value))
+            else:
+                db.execute('DELETE FROM server_settings WHERE key = ?', (key,))
+
+
 def _state(db):
     _table(db)
     history._intent_table(db)
@@ -73,10 +111,7 @@ def validate(document):
         domain = FIELDS.get(key)
         if domain is None or not isinstance(value, str) or len(value) > 128:
             raise ValueError('Unknown or invalid setting. Credentials cannot be imported here.')
-        pattern = (r'[A-Za-z0-9_-]{1,64}' if domain == 'pipeline'
-                   else r"[A-Za-z][A-Za-z '-]{0,47}" if domain == 'display_name'
-                   else re.escape(domain) + r'\.[a-z0-9_]+')
-        if value and not re.fullmatch(pattern, value):
+        if value and not re.fullmatch(_pattern(domain), value):
             raise ValueError('Invalid entity or pipeline identifier.')
     aliases = document.get('learned_intents', {})
     if not isinstance(aliases, dict) or len(aliases) > 500:

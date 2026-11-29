@@ -18,6 +18,27 @@ function personalitySliders(audience) {
                       </label>`).join('');
 }
 
+
+// Settings -> Household -> People and pets / Guests and home: [key, tidy, pattern, message].
+const HOUSEHOLD_NAME = /^[A-Za-z][A-Za-z '-]{0,47}$/;
+const HOUSEHOLD_NAME_PROBLEM = 'Names can only use letters, spaces, apostrophes and hyphens (up to 48), and must start with a letter.';
+const tidyName = (value) => value.trim().replace(/\s+/g, ' ');
+const tidyEntity = (value) => value.trim().toLowerCase();
+const HOUSEHOLD_EXTRAS = [
+  ['resident_one_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
+  ['resident_two_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
+  ['dog_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
+  ['cat_name', tidyName, HOUSEHOLD_NAME, HOUSEHOLD_NAME_PROBLEM],
+  ['guest_mode_entity', tidyEntity, /^input_boolean\.[a-z0-9_]+$/, 'The Guest Mode helper must be an input_boolean entity ID, or empty.'],
+  ['guest_register_entity', tidyEntity, /^input_text\.[a-z0-9_]+$/, 'The guest names helper must be an input_text entity ID, or empty.'],
+  ['visitors_entity', tidyEntity, /^input_boolean\.[a-z0-9_]+$/, 'The visitors helper must be an input_boolean entity ID, or empty.'],
+  ['weather_entity', tidyEntity, /^weather\.[a-z0-9_]{1,100}$/, 'Weather must be a weather entity ID like weather.forecast_home, or empty.'],
+  ['indoor_entity', tidyEntity, /^(?:climate|sensor)\.[a-z0-9_]{1,100}$/, 'Indoor temperature must be a climate or sensor entity ID, or empty.'],
+  ['reminder_notify', (value) => value.toLowerCase().replace(/\s+/g, '').replace(/^,+|,+$/g, ''),
+    /^notify\.[a-z0-9_]{1,80}(?:,notify\.[a-z0-9_]{1,80}){0,9}$/, 'Reminder phones must be up to 10 notify services like notify.mobile_app_jaco, separated by commas.'],
+  ['default_country', (value) => value.trim().toUpperCase(), /^[A-Z]{2}$/, 'The home country must be a two-letter code like GB, or empty.'],
+];
+
 class DeclanTwoNativePanel extends HTMLElement {
   constructor() {
     super();
@@ -568,7 +589,7 @@ class DeclanTwoNativePanel extends HTMLElement {
               </div>
             </details>
             <details class="settings-section settings-section--household">
-              <summary><span class="settings-section-icon" aria-hidden="true">⌂</span><span class="settings-section-title">Household<small>Personality, guests, fresh sass, Christmas and the guest Wi-Fi</small></span></summary>
+              <summary><span class="settings-section-icon" aria-hidden="true">⌂</span><span class="settings-section-title">Household<small>Personality, people and pets, guests, fresh sass, Christmas and the guest Wi-Fi</small></span></summary>
               <div class="settings-section-content">
                 <form class="household-form">
                   <label>Guest tone<select name="guest_tone">
@@ -591,6 +612,23 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <p class="muted">When anyone asks "what's the Wi-Fi password?" Declan reads these out (and they appear in History). Use a guest network. Leave empty to keep it secret.</p>
                   <label>Shopping list<input name="shopping_list" type="text" maxlength="105" autocomplete="off" spellcheck="false" placeholder="todo.shopping_list"></label>
                   <p class="muted">The Home Assistant to-do list Declan means by "the shopping list", and where the pantry adds things that run low. To use your shared iPhone list, sync it into Home Assistant first (Home Assistant iPhone app → Settings → Reminders Sync), then enter that list's entity ID here, for example todo.shopping. Leave empty to use a list with "shopping" in its name.</p>
+                  <fieldset class="household-people"><legend>People and pets</legend>
+                    <label>First person's name<input name="resident_one_name" type="text" maxlength="48" autocomplete="off"></label>
+                    <label>Second person's name<input name="resident_two_name" type="text" maxlength="48" autocomplete="off"></label>
+                    <label>Dog's name<input name="dog_name" type="text" maxlength="48" autocomplete="off"></label>
+                    <label>Cat's name<input name="cat_name" type="text" maxlength="48" autocomplete="off"></label>
+                    <p class="muted">Used in Declan's lines, for example "Scout would like breakfast". Letters, spaces, apostrophes and hyphens only. Leave a name empty and Declan says "the dog", "the cat", "the cook" or "your partner".</p>
+                  </fieldset>
+                  <fieldset class="household-helpers"><legend>Guests and home</legend>
+                    <label>Guest Mode helper<input name="guest_mode_entity" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="input_boolean.guest_mode"></label>
+                    <label>Guest names helper<input name="guest_register_entity" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="input_text.guests_in_charge"></label>
+                    <label>Visitors present helper<input name="visitors_entity" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="input_boolean.visitors_present"></label>
+                    <label>Weather<input name="weather_entity" type="text" maxlength="108" autocomplete="off" spellcheck="false" placeholder="weather.forecast_home"></label>
+                    <label>Indoor temperature<input name="indoor_entity" type="text" maxlength="108" autocomplete="off" spellcheck="false" placeholder="climate.home"></label>
+                    <label>Send reminders to phones<input name="reminder_notify" type="text" maxlength="900" autocomplete="off" spellcheck="false" placeholder="notify.mobile_app_jaco, notify.mobile_app_edd"></label>
+                    <label>Home country<input name="default_country" type="text" maxlength="2" autocomplete="off" spellcheck="false" placeholder="GB"></label>
+                    <p class="muted">Home Assistant entity IDs. The weather is used for forecasts, washing weather and the morning briefing; the indoor temperature for "how warm is it inside?". Reminders also go to these phones (up to 10, separated by commas). The home country is the two-letter code used when a place name is in more than one country. Leave one empty to use declan.env or the built-in default.</p>
+                  </fieldset>
                   <button type="submit">Save household settings</button>
                 </form>
                 <p class="household-status muted" role="status" aria-live="polite">Open Settings to load household settings.</p>
@@ -2665,6 +2703,20 @@ class DeclanTwoNativePanel extends HTMLElement {
       form.elements.namedItem('wifi_name').value = response.settings.wifi_name || '';
       form.elements.namedItem('wifi_password').value = response.settings.wifi_password || '';
       form.elements.namedItem('shopping_list').value = response.settings.shopping_list || '';
+      // An older Declan doesn't report these yet; only send back the ones it knows.
+      this._householdExtras = HOUSEHOLD_EXTRAS.filter(([key]) => typeof response.settings[key] === 'string');
+      for (const [key] of HOUSEHOLD_EXTRAS) {
+        const input = form.elements.namedItem(key);
+        const known = this._householdExtras.some(([name]) => name === key);
+        input.disabled = !known;
+        // Only a value saved here fills the box; declan.env or the default shows greyed out.
+        const saved = known && response.sources[key] === 'saved';
+        input.dataset.placeholder ??= input.placeholder;
+        input.value = saved ? response.settings[key] : '';
+        input.placeholder = known && !saved && response.settings[key]
+          ? `${response.settings[key]} (${response.sources[key] === 'environment' ? 'from declan.env' : 'default'})`
+          : input.dataset.placeholder;
+      }
       this.renderFreshLines(response.generated);
       this.renderWhereabouts(response.whereabouts);
       this.renderPantry(response.pantry);
@@ -2693,13 +2745,20 @@ class DeclanTwoNativePanel extends HTMLElement {
       if (!Number.isInteger(days) || days < 0 || days > 30) { status.textContent = 'Rest days must be a whole number from 0 to 30.'; return; }
       const shoppingList = form.elements.namedItem('shopping_list').value.trim().toLowerCase();
       if (shoppingList && !/^todo\.[a-z0-9_]{1,100}$/.test(shoppingList)) { status.textContent = 'The shopping list must be a to-do entity ID like todo.shopping, or empty.'; return; }
+      const extras = {};
+      for (const [key, tidy, pattern, problem] of this._householdExtras || []) {
+        const value = tidy(form.elements.namedItem(key).value);
+        if (value && !pattern.test(value)) { status.textContent = problem; return; }
+        extras[key] = value;
+      }
       const response = await this._hass.callApi('POST', 'declan_two/household', {settings: {
         guest_tone: form.elements.namedItem('guest_tone').value, shelve_days: days,
         fresh_lines: form.elements.namedItem('fresh_lines').checked,
         christmas: form.elements.namedItem('christmas').value,
         wifi_name: form.elements.namedItem('wifi_name').value.trim(),
         wifi_password: form.elements.namedItem('wifi_password').value,
-        shopping_list: shoppingList}});
+        shopping_list: shoppingList, ...extras}});
+      await this.loadHousehold();
       form.elements.namedItem('guest_tone').value = response.settings.guest_tone;
       status.textContent = 'Saved. It applies to Declan\'s next reply.';
     } catch {

@@ -216,7 +216,11 @@ class APITests(TestCase):
                 reply = self.ask("good morning", path=path)
                 self.assertEqual(reply["outcome"], "started")
                 self.assertTrue(reply["reply"].startswith("Good morning. "))
-                self.assertIn(reply["reply"].removeprefix("Good morning. "), server.personality_policy._MORNING_HOME)
+                # Names are filled in: "{pet_dog}" is never said out loud.
+                self.assertNotIn("{", reply["reply"])
+                self.assertIn(reply["reply"].removeprefix("Good morning. "),
+                              tuple(map(server.personality_policy.household_language.render,
+                                        server.personality_policy._MORNING_HOME)))
                 self.assertEqual(reply["routine_status"], "Background job j")
 
     def test_morning_receipt_failure_is_not_replaced_by_cheerful_acknowledgement(self):
