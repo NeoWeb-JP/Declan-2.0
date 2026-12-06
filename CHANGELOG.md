@@ -4,6 +4,14 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Announcements no longer fight the music (FUT-10).** When Declan announces something on a satellite (a timer or reminder going off, the intercom, a calendar reminder, the morning greeting) and music is playing in that room, the music dips to a quarter of its volume while he speaks and then goes back to exactly the volume it had before.
+  - Only music that's **playing** is touched; paused music stays paused. With "everywhere" music, only the rooms being announced to dip.
+  - Announcements that overlap (a reminder while a timer rings) dip once and put the volume back once, after the last one.
+  - The satellite's own speaker is left alone, because satellites already duck their own music (Kiosk Satellite's "Duck volume during voice interactions", ESPHome satellites). If a satellite puts its own ducked volume back after Declan has restored it, Declan notices and fixes it. If the music still can't be turned back up, he says so on that satellite instead of leaving it quiet.
+  - **Settings → Household → Satellites → "Dip the room's music for announcements"** (automatic: yes). Switch it off for a satellite whose announcements come out too quiet, which means its music and voice share one speaker.
+  - A room with no approved speaker now gets a plain answer: "There's no speaker I'm allowed to use in the garage. Add one in Settings, Approved media players."
+  - Sleep timers and the start volume work as before. **Manual step:** update the Declan 2.0 integration in Home Assistant for the new satellite setting.
+
 - **Calendar announcements (FUT-79).** Declan now tells the house what's coming up on the calendar, on every satellite that takes announcements: a meeting or event 15 minutes before you need to leave, and an all-day event at 19:00 the evening before and again at 07:00 on the day. Several events due together are said in one go.
   - **Drive time:** when the event has a location, Declan asks Waze (live traffic) how long the drive from home is and announces drive time plus 15 minutes before the start: "Heads up. Dentist at 10:30 at Smile Dental. It's a 40 minute drive, so leave in 15 minutes." The drive is checked again every 20 minutes as the event gets closer. No location, an online meeting (a link, Teams, Zoom…), or Waze not answering: 15 minutes before it starts ("Dentist at 10:30, in 15 minutes."). Drives over 3 hours are treated as a wrong address.
   - **Suspended while Guest mode is on or nobody's home** (every Home Assistant person away). A suspended reminder is dropped, not said later. Timed events aren't announced in quiet hours (23:00 to 07:00).

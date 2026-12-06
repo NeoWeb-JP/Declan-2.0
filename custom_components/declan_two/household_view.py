@@ -192,11 +192,11 @@ def valid_house_info(value):
             and isinstance(sources, dict) and set(sources) == HOUSE_INFO_KEYS and set(sources.values()) <= SOURCES)
 
 
-SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen"})
+SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen", "dip"})
 
 
 def valid_satellite_change(body):
-    """FUT-32: {"save_satellite": {entity_id, audio?, announce?, reply?, screen?}}; null clears an override."""
+    """FUT-32: {"save_satellite": {entity_id, audio?, announce?, reply?, screen?, dip?}}; null clears an override."""
     target = body.get("save_satellite") if isinstance(body, dict) and set(body) == {"save_satellite"} else None
     return (isinstance(target, dict) and isinstance(target.get("entity_id"), str)
             and bool(re.fullmatch(r"assist_satellite\.[a-z0-9_]{1,80}", target["entity_id"]))
@@ -209,8 +209,9 @@ def valid_satellites(value):
         return True
 
     def flags(item, partial):
+        # A server from before FUT-10 doesn't report "dip" yet.
         return (isinstance(item, dict) and (set(item) <= SATELLITE_CAPABILITIES if partial
-                                            else set(item) == SATELLITE_CAPABILITIES)
+                                            else set(item) in (SATELLITE_CAPABILITIES, SATELLITE_CAPABILITIES - {"dip"}))
                 and all(type(flag) is bool for flag in item.values()))
     return (isinstance(value, list) and len(value) <= 40
             and all(isinstance(row, dict) and isinstance(row.get("entity_id"), str) and isinstance(row.get("area"), str)

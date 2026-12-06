@@ -721,7 +721,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <p class="briefing-status muted" role="status" aria-live="polite"></p>
                 </details>
                 <details class="satellites"><summary>Satellites</summary>
-                  <p class="muted">What each satellite can do. Declan reads this from Home Assistant; change it here if Home Assistant gets it wrong. Features check this list instead of assuming every satellite is the same. "Show pictures" can't be detected, so switch it on for satellites with a screen.</p>
+                  <p class="muted">What each satellite can do. Declan reads this from Home Assistant; change it here if Home Assistant gets it wrong. Features check this list instead of assuming every satellite is the same. "Show pictures" can't be detected, so switch it on for satellites with a screen. "Dip the room's music" turns other speakers in the room down while Declan announces something there (timers, reminders, intercom, calendar); switch it off if that satellite's announcements come out too quiet (its music and voice share one speaker).</p>
                   <p class="satellites-status muted" role="status" aria-live="polite"></p>
                   <div class="fresh-lines-list satellites-list" aria-label="Satellites"></div>
                 </details>
@@ -2988,13 +2988,14 @@ class DeclanTwoNativePanel extends HTMLElement {
     list.replaceChildren();
     if (!Array.isArray(rows)) { status.textContent = 'Could not ask Home Assistant about the satellites.'; return; }
     status.textContent = rows.length ? '' : 'No Assist satellites in Home Assistant.';
-    const labels = {audio: 'Play audio', announce: 'Announcements', reply: 'Listen for a reply', screen: 'Show pictures'};
+    const labels = {audio: 'Play audio', announce: 'Announcements', reply: 'Listen for a reply', screen: 'Show pictures', dip: "Dip the room's music for announcements"};
     for (const row of rows) {
       const item = document.createElement('form'); item.className = 'fresh-line satellite-row';
       const name = document.createElement('strong'); name.textContent = row.area || row.name || row.entity_id;
       item.append(name);
       const selects = {};
       for (const [key, label] of Object.entries(labels)) {
+        if (!(key in row.detected)) continue;  // an older server without this capability
         const wrap = document.createElement('label'); wrap.textContent = label;
         const select = document.createElement('select');
         const detected = row.detected[key] ? 'yes' : 'no';

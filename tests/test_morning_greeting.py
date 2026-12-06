@@ -40,6 +40,8 @@ class FakeHA:
         path = request.full_url.removeprefix("http://ha")
         data = json.loads(request.data) if request.data else {}
         self.calls.append((path, data))
+        if path == "/api/template" and "volume_level" in data["template"]:
+            return Response([])  # FUT-10: no music playing in these rooms
         if path == "/api/template" and "_face" in data["template"]:
             return Response({"faces": self.faces, "guest": self.guest})
         if path == "/api/template" and "states.calendar" in data["template"]:

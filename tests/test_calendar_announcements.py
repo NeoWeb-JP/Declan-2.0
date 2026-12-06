@@ -40,6 +40,8 @@ class FakeHA:
         data = json.loads(request.data) if request.data else {}
         if self.down:
             raise OSError("down")
+        if path == "/api/template" and "volume_level" in data["template"]:
+            return Response([])  # FUT-10: no music playing in these rooms
         if path == "/api/template" and "states.person" in data["template"]:
             return Response({"guest": self.guest, "people": self.people, "home": self.home})
         if path == "/api/template" and "states.calendar" in data["template"]:

@@ -331,9 +331,11 @@ def announce(connection, text):
         return False
     if not entities:
         return False
+    from declan.ha import music_dip
     try:
-        briefing.ha_reads.call(connection, "/api/services/assist_satellite/announce",
-                               {"entity_id": entities, "message": text, "preannounce": True}, timeout=60)
+        with music_dip.around(music_dip.caller(connection), entities):  # FUT-10
+            briefing.ha_reads.call(connection, "/api/services/assist_satellite/announce",
+                                   {"entity_id": entities, "message": text, "preannounce": True}, timeout=60)
     except (OSError, ValueError, TimeoutError):
         return False
     return True

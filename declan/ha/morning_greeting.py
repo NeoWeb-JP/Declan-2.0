@@ -154,7 +154,13 @@ def compose(connection, names, *, guest, now=None, choose=None):
 
 
 def _speak(connection, satellite, text):
-    """Ask and listen where the satellite can; otherwise announce it."""
+    """Ask and listen where the satellite can; otherwise announce it. The room's music dips meanwhile (FUT-10)."""
+    from declan.ha import music_dip
+    with music_dip.around(music_dip.caller(connection), [satellite]):
+        return _say(connection, satellite, text)
+
+
+def _say(connection, satellite, text):
     try:
         listens = satellites.can(satellites.from_connection(connection), satellite, "reply")
     except (OSError, ValueError, TypeError, TimeoutError):
