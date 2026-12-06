@@ -4,6 +4,8 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Tests pass on any date (FUT-81).** About a dozen personality and response-line tests failed at random every December, because Christmas mode switches itself on from 1 December and swaps in Christmas lines. Those tests now pin "today" to a day outside the season (`tests/season.py`); the Christmas tests still set their own dates. The full suite is green again, so a real failure stands out. No change to Declan himself.
+
 - **Declan no longer says "{pet_dog}" out loud.** Saying "good morning" could get "{pet_dog} would like breakfast, {pet_cat} would like better staff…" read out word for word. Routine and command responses (Settings → Routines) skipped the step that fills in the names, so the Good Morning, Good Night, Movie and Sexy Time lines with a pet or person in them came out raw. They now say the name, or "the dog", "the cat", "the cook" or "your partner" when no name is set.
 - **People, pets and home details in Settings → Household.** No more editing `declan.env` for these:
   - **People and pets:** first person (the cook) and second person, plus dogs, cats and chickens. Each pet box takes several names separated by commas (up to 8): a line about the dog or cat picks a different one each time ("Scout would like breakfast", next time "Rex"), and the chickens are named as a flock ("Henrietta, Mabel and Doris") or one at a time. Letters, spaces, apostrophes and hyphens.

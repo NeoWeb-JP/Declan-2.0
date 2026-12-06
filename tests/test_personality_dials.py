@@ -23,6 +23,7 @@ from declan.turn import (
 )
 from declan.voice import settings_voice_post
 from test_household_settings import load_view
+from tests import season
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = dict(personality_dials.BASE)
@@ -31,6 +32,15 @@ BASE = dict(personality_dials.BASE)
 def dials(**changes):
     return {**BASE, **changes}
 
+
+
+def setUpModule():
+    # Ordinary lines only: Christmas mode is on in December (see tests/season.py).
+    season.pin_outside_christmas()
+
+
+def tearDownModule():
+    season.release()
 
 class FirstChoice:
     def choice(self, values):

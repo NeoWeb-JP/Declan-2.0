@@ -7,7 +7,17 @@ from declan.core import configuration
 from declan.ha import household_language
 from declan.turn import personality
 from declan.turn import personality_policy
+from tests import season
 
+
+
+def setUpModule():
+    # Ordinary lines only: Christmas mode is on in December (see tests/season.py).
+    season.pin_outside_christmas()
+
+
+def tearDownModule():
+    season.release()
 
 class HouseholdNameTests(unittest.TestCase):
     def test_no_private_names_in_checked_in_personality_templates(self):
