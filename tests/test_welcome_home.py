@@ -179,6 +179,7 @@ class PronunciationTests(unittest.TestCase):
         from pathlib import Path
         spec = importlib.util.spec_from_file_location(
             "voice_text", Path(__file__).resolve().parents[1] / "custom_components/declan_two/voice_text.py")
+        assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(module.spoken_text("Welcome home, Jaco and Edd. jaco's tea."),
