@@ -92,8 +92,9 @@ class CalendarAnnouncementTests(unittest.TestCase):
         self.enterContext(patch.object(calendar.satellites, "from_connection", return_value=SATELLITES))
         house_info.save({"bins": "calendar.bins"})
 
-    def run_at(self, ha, *when, quiet=False):
-        return calendar.due(("http://ha", {}, ha), now=datetime(*when, tzinfo=UTC), quiet=quiet, choose=FIRST)
+    def run_at(self, ha, year, month, day, hour, minute, quiet=False):
+        return calendar.due(("http://ha", {}, ha), now=datetime(year, month, day, hour, minute, tzinfo=UTC),
+                            quiet=quiet, choose=FIRST)
 
     def test_timed_event_fifteen_minutes_before_once_on_every_announcing_satellite(self):
         ha = FakeHA(EVENTS)

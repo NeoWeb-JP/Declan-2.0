@@ -46,7 +46,7 @@ Also (FUT-83 to FUT-85):
   settings. Only skipped when nobody's home (Guest mode doesn't hide bins).
 """
 import json
-import random as _random
+import secrets
 import re
 import sqlite3
 from contextlib import closing
@@ -213,7 +213,7 @@ def _pick(kind, choose):
         from declan.turn import line_freshness
         return line_freshness.pick(f"calendar:{kind}", LINES[kind], topic=TOPICS[kind])
     except Exception:  # noqa: BLE001 - a line store problem must never stop the reminder
-        return _random.choice(LINES[kind])
+        return secrets.choice(LINES[kind])
 
 
 def _timed(summary, moment, drive, location, now):

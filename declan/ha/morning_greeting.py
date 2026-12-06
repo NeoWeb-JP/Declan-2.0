@@ -28,7 +28,7 @@ leaves it out; if music is already playing anywhere, the music offer is left
 out; and if that leaves nothing but a name, nothing is said at all.
 """
 import json
-import random as _random
+import secrets
 import re
 import sqlite3
 from contextlib import closing
@@ -171,7 +171,7 @@ def _pick(kind, choose):
         from declan.turn import line_freshness
         return line_freshness.pick(f"morning:{kind}", LINES[kind], topic=TOPICS[kind])
     except Exception:  # noqa: BLE001 - a line store problem must never stop the greeting
-        return _random.choice(LINES[kind])
+        return secrets.choice(LINES[kind])
 
 
 def compose(connection, names, *, guest, now=None, choose=None, brief=True, offer=True):

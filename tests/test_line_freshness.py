@@ -11,10 +11,20 @@ from unittest.mock import Mock, patch
 from declan.core import history
 from declan.turn import household_settings, line_freshness, personality_policy, roast
 from declan.turn.response_rotation_state import ResponseRotationState
+from tests import season
 
 DAY = 86400
 LINES = ("One.", "Two.", "Three.", "Four.", "Five.")
 
+
+
+def setUpModule():
+    # Ordinary lines only: Christmas mode is on in December (see tests/season.py).
+    season.pin_outside_christmas()
+
+
+def tearDownModule():
+    season.release()
 
 class FirstChoice:
     def choice(self, values):

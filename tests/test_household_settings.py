@@ -12,9 +12,19 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from declan.http import settings_read_routes
 from declan.turn import household_settings, personality, personality_policy, roast
 from declan.voice import settings_voice_post
+from tests import season
 
 ROOT = Path(__file__).resolve().parents[1]
 
+
+
+def setUpModule():
+    # Ordinary lines only: Christmas mode is on in December (see tests/season.py).
+    season.pin_outside_christmas()
+
+
+def tearDownModule():
+    season.release()
 
 class TemporarySettings(unittest.TestCase):
     def setUp(self):
