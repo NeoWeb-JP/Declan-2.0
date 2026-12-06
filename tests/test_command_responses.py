@@ -16,7 +16,17 @@ from declan.core.database_schema_state import DatabaseSchemaState
 from declan.turn import personality
 import server
 from result_pairs import pair_of
+from tests import season
 
+
+
+def setUpModule():
+    # Ordinary lines only: Christmas mode is on in December (see tests/season.py).
+    season.pin_outside_christmas()
+
+
+def tearDownModule():
+    season.release()
 
 class CommandResponseTests(TestCase):
     def setUp(self):

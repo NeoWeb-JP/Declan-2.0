@@ -7,7 +7,17 @@ from unittest.mock import patch
 from declan.turn import personality
 from declan.turn import personality_policy
 from declan.turn.response_rotation_state import ResponseRotationState
+from tests import season
 
+
+
+def setUpModule():
+    # Ordinary lines only: Christmas mode is on in December (see tests/season.py).
+    season.pin_outside_christmas()
+
+
+def tearDownModule():
+    season.release()
 
 class FirstChoice:
     def choice(self, values):

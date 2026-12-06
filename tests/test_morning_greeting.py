@@ -69,8 +69,9 @@ class MorningGreetingTests(unittest.TestCase):
         self.enterContext(patch.object(morning.satellites, "from_connection", side_effect=lambda connection: [
             {"entity_id": "assist_satellite.kitchen_kiosk", "capabilities": {"reply": self.listens}}]))
 
-    def at(self, ha, *when):
-        return morning.due(("http://ha", {}, ha), now=datetime(*when, tzinfo=UTC), choose=FIRST)
+    def at(self, ha, year, month, day, hour, minute):
+        return morning.due(("http://ha", {}, ha), now=datetime(year, month, day, hour, minute, tzinfo=UTC),
+                           choose=FIRST)
 
     def test_greets_once_with_calendar_weather_and_music_offer(self):
         ha = FakeHA()
@@ -91,9 +92,12 @@ class MorningGreetingTests(unittest.TestCase):
         for minute in (6, 30, 59):
             self.assertEqual(self.at(ha, 2026, 12, 7, 9, minute), "")
         self.assertEqual(len(ha.spoken()), 1)
-        broken = FakeHA()
-        broken.open = lambda request, timeout=None: (_ for _ in ()).throw(OSError("down")) \
-            if "assist_satellite" in request.full_url else FakeHA.open(broken, request, timeout)
+        class Mute(FakeHA):
+            def open(self, request, timeout=None):
+                if "assist_satellite" in request.full_url:
+                    raise OSError("down")
+                return super().open(request, timeout)
+        broken = Mute()
         self.assertEqual(self.at(broken, 2026, 12, 8, 7, 0), "")  # couldn't speak: the day is still used up
         self.assertEqual(self.at(FakeHA(), 2026, 12, 8, 7, 1), "")
 
@@ -150,8 +154,11 @@ class TurnWiringTests(unittest.TestCase):
     def test_yes_plays_everywhere_and_no_gets_a_line(self):
         from declan.turn import turn_http_entry
         played = []
-        self.assertEqual(turn_http_entry._morning_answer(("yes", "Afrikaans"), lambda phrase: played.append(phrase)
-                                                         or "played"), "played")
+
+        def dispatch(phrase):
+            played.append(phrase)
+            return "played"
+        self.assertEqual(turn_http_entry._morning_answer(("yes", "Afrikaans"), dispatch), "played")
         self.assertEqual(played, ["play Afrikaans everywhere"])
         result = turn_http_entry._morning_answer(("no",), played.append)
         self.assertTrue(result.reply)

@@ -5,7 +5,17 @@ from unittest.mock import patch
 
 from declan.turn import personality_policy as p
 from declan.ha import household_language
+from tests import season
 
+
+
+def setUpModule():
+    # Ordinary lines only: Christmas mode is on in December (see tests/season.py).
+    season.pin_outside_christmas()
+
+
+def tearDownModule():
+    season.release()
 
 class PersonalityPolicyTests(unittest.TestCase):
     def test_sexy_start_and_end_replies_vary_without_claiming_playback_or_completion(self):
