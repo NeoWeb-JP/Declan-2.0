@@ -22,7 +22,7 @@ the weather, and asks whether to put some music on everywhere. "Yes" (or
 - Switch it off in Settings -> Household -> Morning briefing.
 """
 import json
-import random as _random
+import secrets
 import re
 import sqlite3
 from contextlib import closing
@@ -132,7 +132,7 @@ def _pick(kind, choose):
         from declan.turn import line_freshness
         return line_freshness.pick(f"morning:{kind}", LINES[kind], topic=TOPICS[kind])
     except Exception:  # noqa: BLE001 - a line store problem must never stop the greeting
-        return _random.choice(LINES[kind])
+        return secrets.choice(LINES[kind])
 
 
 def compose(connection, names, *, guest, now=None, choose=None):
