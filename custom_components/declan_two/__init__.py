@@ -229,12 +229,38 @@ async def async_setup_entry(hass, entry):
         said = data.get("said") if isinstance(data, dict) and isinstance(data.get("said"), str) else ""
         return {"said": said, "skipped": not said}
 
+    # FUT-87: a fresh line for any Home Assistant automation context
+    # (good_night, movie_start, ev_unplugged...). Returns {"text": ...}; it doesn't speak.
+    async def line(call):
+        context = call.data.get("context", "general")
+        if not isinstance(context, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,59}", context.strip().lower() or "general"):
+            _LOGGER.warning("Declan line needs a context such as good_night")
+            return {"text": ""}
+        try:
+            async with async_get_clientsession(hass).post(
+                entry.data["url"] + "/api/settings/household",
+                json={"line": {"context": context.strip().lower() or "general"}},
+                headers={"Authorization": f"Bearer {entry.data['token']}"},
+                allow_redirects=False,
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as response:
+                data = await response.json(content_type=None) if response.status == 200 else {}
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            data = {}
+        text = data.get("text") if isinstance(data, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            _LOGGER.warning("Declan didn't give a line for %s", context)
+            return {"text": ""}
+        return {"text": text.strip()[:1000]}
+
     try:
         from homeassistant.core import SupportsResponse
         hass.services.async_register("declan_two", "welcome", welcome, supports_response=SupportsResponse.OPTIONAL)
+        hass.services.async_register("declan_two", "line", line, supports_response=SupportsResponse.ONLY)
     except ImportError:  # older Home Assistant without action responses
         hass.services.async_register("declan_two", "welcome", welcome)
     entry.async_on_unload(lambda: hass.services.async_remove("declan_two", "welcome"))
+    entry.async_on_unload(lambda: hass.services.async_remove("declan_two", "line"))
 
     # Internal callers can record replies without publishing a spoofable global event.
     # Never subscribe to the global HA event bus: other integrations can spoof events.

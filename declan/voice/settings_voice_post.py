@@ -158,6 +158,17 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
             except (OSError, sqlite3.Error):
                 handler.send_json(503, {"error": "Could not change the usual."})
             return
+        if isinstance(body, dict) and set(body) == {"line"}:
+            # FUT-87: the declan_two.line action; a fresh line for a Home Assistant automation.
+            from declan.ha import automation_lines, welcome_home
+            target = body["line"] if isinstance(body["line"], dict) else {}
+            try:
+                text = automation_lines.line(target.get("context"), connection=welcome_home.connection())
+            except ValueError as error:
+                handler.send_json(400, {"error": str(error)})
+                return
+            handler.send_json(200, {"text": text})
+            return
         if isinstance(body, dict) and set(body) == {"welcome"}:
             # FUT-86: the declan_two.welcome action, called by a Home Assistant arrival automation.
             from declan.ha import welcome_home
