@@ -200,7 +200,8 @@ class TurnWiringTests(unittest.TestCase):
             return "played"
         self.assertEqual(turn_http_entry._morning_answer(("yes", "Afrikaans"), dispatch), "played")
         self.assertEqual(played, ["play Afrikaans everywhere"])
-        result = turn_http_entry._morning_answer(("no",), played.append)
+        with patch.object(morning, "no_thanks", return_value="Fine. Silence it is."):  # no background line writer
+            result = turn_http_entry._morning_answer(("no",), played.append)
         self.assertTrue(result.reply)
 
 
