@@ -147,7 +147,8 @@ def valid_themes(value):
 
 
 HOUSE_INFO_KEYS = frozenset({"car_name", "car_battery", "car_in_sunrise", "briefing", "calendars", "bins",
-                             "briefing_in_good_morning"})
+                             "briefing_in_good_morning", "calendar_announcements", "morning_greeting",
+                             "morning_music"})
 BRIEFING_ITEMS = frozenset({"weather", "calendar", "car", "bins"})
 
 
@@ -160,8 +161,10 @@ def _valid_house_value(key, value):
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 '\-]{0,29}", value))
     if key == "car_battery":
         return isinstance(value, str) and (value == "" or bool(re.fullmatch(r"sensor\.[a-z0-9_]{1,100}", value)))
-    if key in {"car_in_sunrise", "briefing_in_good_morning"}:
+    if key in {"car_in_sunrise", "briefing_in_good_morning", "calendar_announcements", "morning_greeting"}:
         return type(value) is bool
+    if key == "morning_music":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 '&,.\-]{0,59}", value))
     if key == "briefing":
         return isinstance(value, str) and len(value) <= 60 and set(_items(value)) <= BRIEFING_ITEMS
     if key == "calendars":

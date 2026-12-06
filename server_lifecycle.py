@@ -78,6 +78,7 @@ def main(*, description, argv, environ, history_store, timer_store, server_facto
         next_prune = clock()
         background = run_background or _inline
         next_music_check = clock() + 5
+        calendar_ticks = 0  # calendar announcements every 12th 5-second check: about once a minute
         url = f"http://127.0.0.1:{server.server_port}"
         try:
             opener = opener_factory(proxy_factory({}))
@@ -116,6 +117,22 @@ def main(*, description, argv, environ, history_store, timer_store, server_facto
                         except Exception:
                             logging.exception("Sunrise wake-ups could not be checked.")
                     background("sunrise", check_sunrise)
+                    def check_morning():
+                        try:
+                            from declan.ha import morning_greeting
+                            morning_greeting.due(ha_connect())
+                        except Exception:
+                            logging.exception("The morning greeting could not be checked.")
+                    background("morning-greeting", check_morning)
+                    calendar_ticks += 1
+                    def check_calendar():
+                        try:
+                            from declan.ha import calendar_announcements
+                            calendar_announcements.due(ha_connect())
+                        except Exception:
+                            logging.exception("Calendar announcements could not be checked.")
+                    if calendar_ticks % 12 == 1:
+                        background("calendar-announcements", check_calendar)
                 if clock() >= next_prune:
                     def prune_history():
                         try:
