@@ -37,3 +37,52 @@ announce:
       selector:
         entity:
           domain: media_player
+welcome:
+  name: Welcome someone home
+  description: >-
+    Declan welcomes the people who just got home, in his own voice, with a fresh
+    line that follows the personality sliders (no fixed text). Call it from your
+    arrival automation once you're sure someone is really home. Skipped during
+    quiet hours (23:00 to 07:00).
+  fields:
+    people:
+      name: Who got home
+      description: One to four names, separated by commas, as Declan should say them.
+      required: true
+      example: Jaco, Edd
+      selector:
+        text:
+    dog:
+      name: The dog came too
+      description: Add a line about the dog coming in with them.
+      required: false
+      default: false
+      selector:
+        boolean:
+    entity_id:
+      name: Satellite
+      description: Where to say it. Leave empty to use the entrance-theme satellite.
+      required: false
+      example: assist_satellite.kitchen
+      selector:
+        entity:
+          domain: assist_satellite
+line:
+  name: Get a line from Declan
+  description: >-
+    A fresh Declan line for an automation moment, in his current personality
+    (sliders, rest days, AI top-ups). Returns {"text": ...} for a response
+    variable; it doesn't speak. Any news the moment carries (for example "The
+    car's been unplugged.") comes first. Unknown contexts still get a line.
+  fields:
+    context:
+      name: Context
+      description: >-
+        For example general, music, lights, heating, movie_start, movie_end,
+        good_morning, good_night, good_night_ev_reminder, guest_assigned,
+        guest_cleared, ev_unplugged, ev_target_reached, security_status,
+        house_status, homelab_status, or welcome_both_evening_finn.
+      required: true
+      example: good_night
+      selector:
+        text:

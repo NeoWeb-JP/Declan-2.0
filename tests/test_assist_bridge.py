@@ -188,7 +188,9 @@ class AssistBridgeTests(IsolatedAsyncioTestCase):
         self.entry.options = {"tts_enabled": True, "primary_tts": "tts.example",
                               "overnight_announcement_outputs": "media_player.kitchen"}
         self.assertTrue(await self.component.async_setup_entry(hass, self.entry))
-        domain, service, announce = hass.services.async_register.call_args.args
+        registered = {call.args[1]: call.args for call in hass.services.async_register.call_args_list}
+        self.assertIn("welcome", registered)  # FUT-86
+        domain, service, announce = registered["announce"]
         # The production callback must have its own clock imports. A mocked
         # clock in this test must not conceal missing runtime imports.
         from datetime import datetime as real_datetime, time as real_time
