@@ -193,6 +193,49 @@ async def async_setup_entry(hass, entry):
     hass.services.async_register("declan_two", "announce", announce)
     entry.async_on_unload(lambda: hass.services.async_remove("declan_two", "announce"))
 
+    # FUT-86: an arrival automation says who got home; Declan picks a fresh
+    # welcome line (personality sliders, rest days, AI top-ups) and says it.
+    async def welcome(call):
+        people = call.data.get("people", "")
+        if isinstance(people, str):
+            people = [name.strip() for name in people.split(",") if name.strip()]
+        if (not isinstance(people, list) or not 0 < len(people) <= 4
+                or not all(isinstance(name, str) and re.fullmatch(r"[^\W\d_](?:[^\W\d_]|[' .\-]){0,39}", name) for name in people)):
+            _LOGGER.warning("Declan welcome needs one to four names")
+            return {"said": "", "skipped": True}
+        entity_id = call.data.get("entity_id", "")
+        if isinstance(entity_id, list):
+            entity_id = entity_id[0] if len(entity_id) == 1 else ""
+        if entity_id and (not isinstance(entity_id, str) or not re.fullmatch(r"assist_satellite\.[a-z0-9_]+", entity_id)):
+            _LOGGER.warning("Declan welcome needs an assist satellite")
+            return {"said": "", "skipped": True}
+        payload = {"people": people, "dog": call.data.get("dog") is True, "entity_id": entity_id or ""}
+        try:
+            async with async_get_clientsession(hass).post(
+                entry.data["url"] + "/api/settings/household",
+                json={"welcome": payload},
+                headers={"Authorization": f"Bearer {entry.data['token']}"},
+                allow_redirects=False,
+                timeout=aiohttp.ClientTimeout(total=75),
+            ) as response:
+                data = await response.json(content_type=None) if response.status in {200, 400} else {}
+                if response.status != 200:
+                    _LOGGER.warning("Declan didn't say the welcome: %s",
+                                    data.get("error") if isinstance(data, dict) else f"HTTP {response.status}")
+                    return {"said": "", "skipped": True}
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            _LOGGER.warning("Declan didn't say the welcome: backend unavailable")
+            return {"said": "", "skipped": True}
+        said = data.get("said") if isinstance(data, dict) and isinstance(data.get("said"), str) else ""
+        return {"said": said, "skipped": not said}
+
+    try:
+        from homeassistant.core import SupportsResponse
+        hass.services.async_register("declan_two", "welcome", welcome, supports_response=SupportsResponse.OPTIONAL)
+    except ImportError:  # older Home Assistant without action responses
+        hass.services.async_register("declan_two", "welcome", welcome)
+    entry.async_on_unload(lambda: hass.services.async_remove("declan_two", "welcome"))
+
     # Internal callers can record replies without publishing a spoofable global event.
     # Never subscribe to the global HA event bus: other integrations can spoof events.
     async def record_internal_reply(data):

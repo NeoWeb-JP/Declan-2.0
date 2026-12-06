@@ -37,3 +37,33 @@ announce:
       selector:
         entity:
           domain: media_player
+welcome:
+  name: Welcome someone home
+  description: >-
+    Declan welcomes the people who just got home, in his own voice, with a fresh
+    line that follows the personality sliders (no fixed text). Call it from your
+    arrival automation once you're sure someone is really home. Skipped during
+    quiet hours (23:00 to 07:00).
+  fields:
+    people:
+      name: Who got home
+      description: One to four names, separated by commas, as Declan should say them.
+      required: true
+      example: Jaco, Edd
+      selector:
+        text:
+    dog:
+      name: The dog came too
+      description: Add a line about the dog coming in with them.
+      required: false
+      default: false
+      selector:
+        boolean:
+    entity_id:
+      name: Satellite
+      description: Where to say it. Leave empty to use the entrance-theme satellite.
+      required: false
+      example: assist_satellite.kitchen
+      selector:
+        entity:
+          domain: assist_satellite

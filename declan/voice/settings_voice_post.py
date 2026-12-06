@@ -158,6 +158,21 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
             except (OSError, sqlite3.Error):
                 handler.send_json(503, {"error": "Could not change the usual."})
             return
+        if isinstance(body, dict) and set(body) == {"welcome"}:
+            # FUT-86: the declan_two.welcome action, called by a Home Assistant arrival automation.
+            from declan.ha import welcome_home
+            target = body["welcome"] if isinstance(body["welcome"], dict) else {}
+            try:
+                said = welcome_home.welcome(welcome_home.connection(), target.get("people"),
+                                            dog=target.get("dog") is True, entity_id=target.get("entity_id"))
+            except ValueError as error:
+                handler.send_json(400, {"error": str(error)})
+                return
+            except (OSError, TimeoutError):
+                handler.send_json(503, {"error": "Home Assistant didn't take the welcome."})
+                return
+            handler.send_json(200, {"said": said, "skipped": not said})
+            return
         if not isinstance(body, dict) or set(body) != {"settings"}:
             handler.send_json(400, {"error": "Send household settings."})
             return
