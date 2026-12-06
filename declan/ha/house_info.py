@@ -15,6 +15,14 @@ calendars: comma-separated calendar entities for the briefing. Empty: every
 bins: the bin collection calendar or sensor (calendar.bins, sensor.recycling).
     Empty: no bin line.
 briefing_in_good_morning: add the briefing to the Good Morning routine's reply.
+calendar_announcements: announce timed calendar events 15 minutes before, and
+    all-day events at 19:00 the day before and 07:00 on the day (FUT-79).
+    Default on; uses the briefing's calendars.
+morning_greeting: the first recognised face on a Kiosk Satellite after 07:00
+    gets a good morning, today's calendar and weather, and an offer of music
+    everywhere (FUT-80). Default on.
+morning_music: what that offer plays ("something good", "Afrikaans",
+    "my morning playlist"). Default "something good".
 
 The Pod Point charger itself is found automatically (the pod_point integration).
 """
@@ -27,10 +35,13 @@ PATH = Path(__file__).resolve().parents[2] / ".data" / "house-info.json"
 ENVIRONMENT = {"car_name": "DECLAN_CAR_NAME", "car_battery": "DECLAN_CAR_BATTERY_ENTITY",
                "car_in_sunrise": "DECLAN_CAR_IN_SUNRISE", "briefing": "DECLAN_BRIEFING",
                "calendars": "DECLAN_BRIEFING_CALENDARS", "bins": "DECLAN_BINS_ENTITY",
-               "briefing_in_good_morning": "DECLAN_BRIEFING_IN_GOOD_MORNING"}
+               "briefing_in_good_morning": "DECLAN_BRIEFING_IN_GOOD_MORNING",
+               "calendar_announcements": "DECLAN_CALENDAR_ANNOUNCEMENTS",
+               "morning_greeting": "DECLAN_MORNING_GREETING", "morning_music": "DECLAN_MORNING_MUSIC"}
 DEFAULTS: dict[str, object] = {"car_name": "the car", "car_battery": "", "car_in_sunrise": True,
                                "briefing": "weather,calendar,car,bins", "calendars": "", "bins": "",
-                               "briefing_in_good_morning": True}
+                               "briefing_in_good_morning": True, "calendar_announcements": True,
+                               "morning_greeting": True, "morning_music": "something good"}
 BRIEFING_ITEMS = ("weather", "calendar", "car", "bins")
 _CALENDAR = re.compile(r"calendar\.[a-z0-9_]{1,100}")
 _BINS = re.compile(r"(?:calendar|sensor)\.[a-z0-9_]{1,100}")
@@ -38,6 +49,7 @@ _ON = frozenset({"1", "true", "yes", "on"})
 _OFF = frozenset({"0", "false", "no", "off"})
 _SENSOR = re.compile(r"sensor\.[a-z0-9_]{1,100}")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 '\-]{0,29}")
+_MUSIC = re.compile(r"[A-Za-z0-9][A-Za-z0-9 '&,.\-]{0,59}")
 
 
 def _valid(key, value):
@@ -45,8 +57,10 @@ def _valid(key, value):
         return isinstance(value, str) and bool(_NAME.fullmatch(value))
     if key == "car_battery":
         return isinstance(value, str) and (value == "" or bool(_SENSOR.fullmatch(value)))
-    if key in {"car_in_sunrise", "briefing_in_good_morning"}:
+    if key in {"car_in_sunrise", "briefing_in_good_morning", "calendar_announcements", "morning_greeting"}:
         return type(value) is bool
+    if key == "morning_music":
+        return isinstance(value, str) and bool(_MUSIC.fullmatch(value))
     if key == "briefing":
         return isinstance(value, str) and len(value) <= 60 and all(
             item in BRIEFING_ITEMS for item in split(value))
@@ -104,7 +118,8 @@ def save(payload, path=None):
             or not all(_valid(key, value) for key, value in payload.items())):
         raise ValueError("Use a car name of up to 30 letters or numbers, a sensor entity for the car battery "
                          "(like sensor.car_battery) or nothing, briefing items from weather, calendar, car and bins, "
-                         "calendar entities for the briefing, and a calendar or sensor for the bins.")
+                         "calendar entities for the briefing, a calendar or sensor for the bins, and up to 60 letters "
+                         "or numbers for the morning music.")
     kept = {key: value for key, value in _saved(path).items() if key in DEFAULTS and _valid(key, value)}
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")

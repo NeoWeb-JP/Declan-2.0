@@ -42,7 +42,8 @@ def handle_post(handler, *, services):
     from declan.ai import general_chat
     from declan.music import music
     agent_on = _conversation_enabled(general_chat)
-    help_request = local_help.match(effective_message)
+    morning_answer = _morning_answer_match(effective_message, satellite or origin_device)
+    help_request = local_help.match(effective_message) if morning_answer is None else None
     from declan.turn import christmas, whereabouts
     christmas_request = christmas.match(effective_message) if help_request is None else None
     from declan.turn import pantry
@@ -71,7 +72,10 @@ def handle_post(handler, *, services):
     from declan.turn import self_report
     report_request = (self_report.match(effective_message)
                       if help_request is None and house_request is None else None)
-    if help_request is not None:
+    if morning_answer is not None:
+        # FUT-80: "yes" (or "no") to the morning greeting's offer of music everywhere.
+        dispatch_result = _morning_answer(morning_answer, dispatch)
+    elif help_request is not None:
         dispatch_result = _local_help(handler, body, help_request, origin_device=origin_device,
                                       satellite=satellite, services=services, conversation_on=agent_on)
     elif usual_request is not None:
@@ -188,6 +192,26 @@ def _intercom(request, services, origin):
     from declan.turn import conversation_entry
     result = intercom.result(request, services.ha_device_connection(), origin=origin)
     return None if result is None else conversation_entry._result_factory(result.reply, result.outcome)
+
+
+def _morning_answer_match(message, origin):
+    """FUT-80: the answer to the morning music offer, or None (also when its store can't be read)."""
+    from declan.ha import morning_greeting
+    try:
+        return morning_greeting.answer(message, origin if isinstance(origin, str) else None)
+    except (OSError, sqlite3.Error, ValueError) as error:
+        LOGGER.warning("Morning music offer unavailable (%s)", type(error).__name__)
+        return None
+
+
+def _morning_answer(answer, dispatch):
+    from declan.core.execution_results import Outcome
+    from declan.ha import household_language, morning_greeting
+    from declan.turn import conversation_entry
+    if answer[0] == "yes":
+        return dispatch(f"play {answer[1]} everywhere")
+    return conversation_entry._result_factory(household_language.render(morning_greeting.no_thanks()),
+                                              Outcome.CHAT_ANSWER)
 
 
 def _self_report(request, services):
