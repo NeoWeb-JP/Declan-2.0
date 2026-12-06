@@ -88,12 +88,16 @@ def run_routine_result(period, *, action_results=None, movie_action=None, movie_
 
 def _with_briefing(execution, connection, result):
     """FUT-29: the morning briefing after Good Morning (switchable in Settings -> Household -> Briefing)."""
-    from declan.ha import briefing
+    from declan.ha import briefing, morning_greeting
     guest = not isinstance(result, dict) or result.get("guest_mode") != "off"
-    try:
-        extra = briefing.for_good_morning(connection, guest=guest)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        extra = ""
+    if morning_greeting.said_today()[1]:
+        extra = ""  # FUT-82: the morning greeting already gave today's briefing
+    else:
+        try:
+            extra = briefing.for_good_morning(connection, guest=guest)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            extra = ""
+    morning_greeting.note("routine", briefed=bool(extra))
     return replace(execution, reply=f"{execution.reply} {extra}") if extra else execution
 
 

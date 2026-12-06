@@ -139,8 +139,12 @@ class DeclanHistoryView(HomeAssistantView):
                                     for key in ("turns", "act", "ask", "answer", "failed",
                                                 "general_questions", "spent_micro_usd")}
                     conversation["median_ms"] = number(raw_conversation.get("median_ms"))
+                raw_trivia = payload.get("trivia")
+                trivia = ({key: number(raw_trivia.get(key)) or 0 for key in ("spent_micro_usd", "budget_micro_usd")}
+                          if isinstance(raw_trivia, dict) else None)
                 return web.json_response({
                     "conversation": conversation,
+                    "trivia": trivia,
                     "weeks": weeks,
                     "top_not_understood": phrases,
                     "speaker": {

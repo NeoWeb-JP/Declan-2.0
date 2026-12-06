@@ -148,7 +148,7 @@ def valid_themes(value):
 
 HOUSE_INFO_KEYS = frozenset({"car_name", "car_battery", "car_in_sunrise", "briefing", "calendars", "bins",
                              "briefing_in_good_morning", "calendar_announcements", "morning_greeting",
-                             "morning_music"})
+                             "morning_music", "announce_where_people_are", "bin_night", "leave_now"})
 BRIEFING_ITEMS = frozenset({"weather", "calendar", "car", "bins"})
 
 
@@ -161,7 +161,8 @@ def _valid_house_value(key, value):
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 '\-]{0,29}", value))
     if key == "car_battery":
         return isinstance(value, str) and (value == "" or bool(re.fullmatch(r"sensor\.[a-z0-9_]{1,100}", value)))
-    if key in {"car_in_sunrise", "briefing_in_good_morning", "calendar_announcements", "morning_greeting"}:
+    if key in {"car_in_sunrise", "briefing_in_good_morning", "calendar_announcements", "morning_greeting",
+               "announce_where_people_are", "bin_night", "leave_now"}:
         return type(value) is bool
     if key == "morning_music":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 '&,.\-]{0,59}", value))
@@ -192,11 +193,11 @@ def valid_house_info(value):
             and isinstance(sources, dict) and set(sources) == HOUSE_INFO_KEYS and set(sources.values()) <= SOURCES)
 
 
-SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen"})
+SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen", "dip"})
 
 
 def valid_satellite_change(body):
-    """FUT-32: {"save_satellite": {entity_id, audio?, announce?, reply?, screen?}}; null clears an override."""
+    """FUT-32: {"save_satellite": {entity_id, audio?, announce?, reply?, screen?, dip?}}; null clears an override."""
     target = body.get("save_satellite") if isinstance(body, dict) and set(body) == {"save_satellite"} else None
     return (isinstance(target, dict) and isinstance(target.get("entity_id"), str)
             and bool(re.fullmatch(r"assist_satellite\.[a-z0-9_]{1,80}", target["entity_id"]))
@@ -209,8 +210,9 @@ def valid_satellites(value):
         return True
 
     def flags(item, partial):
+        # A server from before FUT-10 doesn't report "dip" yet.
         return (isinstance(item, dict) and (set(item) <= SATELLITE_CAPABILITIES if partial
-                                            else set(item) == SATELLITE_CAPABILITIES)
+                                            else set(item) in (SATELLITE_CAPABILITIES, SATELLITE_CAPABILITIES - {"dip"}))
                 and all(type(flag) is bool for flag in item.values()))
     return (isinstance(value, list) and len(value) <= 40
             and all(isinstance(row, dict) and isinstance(row.get("entity_id"), str) and isinstance(row.get("area"), str)

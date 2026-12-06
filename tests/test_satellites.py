@@ -54,8 +54,8 @@ class RegistryTests(RegistryTestCase):
         rows = satellites.read(lambda template: ROWS)
         self.assertEqual([row["area"] for row in rows], ["Kitchen", "Lounge", "Master Bedroom", "Utility Room"])
         kitchen = rows[0]["capabilities"]
-        self.assertEqual(kitchen, {"audio": True, "announce": True, "reply": True, "screen": False})
-        self.assertEqual(rows[3]["capabilities"], {"audio": False, "announce": False, "reply": False, "screen": False})
+        self.assertEqual(kitchen, {"audio": True, "announce": True, "reply": True, "screen": False, "dip": True})
+        self.assertEqual(rows[3]["capabilities"], {"audio": False, "announce": False, "reply": False, "screen": False, "dip": True})
 
     def test_overrides_win_and_can_be_cleared(self):
         satellites.save("assist_satellite.kitchen", {"screen": True, "reply": False})

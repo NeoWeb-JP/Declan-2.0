@@ -21,6 +21,15 @@ calendar_announcements: announce timed calendar events 15 minutes before, and
 morning_greeting: the first recognised face on a Kiosk Satellite after 07:00
     gets a good morning, today's calendar and weather, and an offer of music
     everywhere (FUT-80). Default on.
+announce_where_people_are: household announcements (calendar, bin night) go
+    only to rooms where a presence, occupancy or motion sensor saw someone in
+    the last 10 minutes, plus rooms without such sensors; all rooms if none
+    looks occupied (FUT-83). Default on.
+bin_night: at 19:00 the evening before a bin collection, say which bins go
+    out (FUT-84). Needs the bins calendar or sensor. Default on.
+leave_now: for an event with a drive, a second nudge when it's time to leave,
+    and a warning if traffic adds 10 minutes or more after the first
+    reminder (FUT-85). Default on.
 morning_music: what that offer plays ("something good", "Afrikaans",
     "my morning playlist"). Default "something good".
 
@@ -37,11 +46,14 @@ ENVIRONMENT = {"car_name": "DECLAN_CAR_NAME", "car_battery": "DECLAN_CAR_BATTERY
                "calendars": "DECLAN_BRIEFING_CALENDARS", "bins": "DECLAN_BINS_ENTITY",
                "briefing_in_good_morning": "DECLAN_BRIEFING_IN_GOOD_MORNING",
                "calendar_announcements": "DECLAN_CALENDAR_ANNOUNCEMENTS",
-               "morning_greeting": "DECLAN_MORNING_GREETING", "morning_music": "DECLAN_MORNING_MUSIC"}
+               "morning_greeting": "DECLAN_MORNING_GREETING", "morning_music": "DECLAN_MORNING_MUSIC",
+               "announce_where_people_are": "DECLAN_ANNOUNCE_WHERE_PEOPLE_ARE", "bin_night": "DECLAN_BIN_NIGHT",
+               "leave_now": "DECLAN_LEAVE_NOW"}
 DEFAULTS: dict[str, object] = {"car_name": "the car", "car_battery": "", "car_in_sunrise": True,
                                "briefing": "weather,calendar,car,bins", "calendars": "", "bins": "",
                                "briefing_in_good_morning": True, "calendar_announcements": True,
-                               "morning_greeting": True, "morning_music": "something good"}
+                               "morning_greeting": True, "morning_music": "something good",
+                               "announce_where_people_are": True, "bin_night": True, "leave_now": True}
 BRIEFING_ITEMS = ("weather", "calendar", "car", "bins")
 _CALENDAR = re.compile(r"calendar\.[a-z0-9_]{1,100}")
 _BINS = re.compile(r"(?:calendar|sensor)\.[a-z0-9_]{1,100}")
@@ -57,7 +69,8 @@ def _valid(key, value):
         return isinstance(value, str) and bool(_NAME.fullmatch(value))
     if key == "car_battery":
         return isinstance(value, str) and (value == "" or bool(_SENSOR.fullmatch(value)))
-    if key in {"car_in_sunrise", "briefing_in_good_morning", "calendar_announcements", "morning_greeting"}:
+    if key in {"car_in_sunrise", "briefing_in_good_morning", "calendar_announcements", "morning_greeting",
+               "announce_where_people_are", "bin_night", "leave_now"}:
         return type(value) is bool
     if key == "morning_music":
         return isinstance(value, str) and bool(_MUSIC.fullmatch(value))

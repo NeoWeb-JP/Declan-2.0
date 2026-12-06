@@ -143,18 +143,22 @@ def result(request, connection, *, origin=None, quiet=None):
             names = ", ".join(row["area"] or row["entity_id"] for row in unable)
             return ExecutionResult(f"{names} can't take announcements.", Outcome.UNRESOLVED)
         targets = [row for row in targets if row not in unable]
-        for row in targets:
-            if row["state"] in {"unavailable", "unknown"}:
-                failed.append(row["area"] or row["entity_id"])
-                continue
-            try:
-                _call(connection, "/api/services/assist_satellite/announce",
-                      {"entity_id": row["entity_id"], "message": spoken, "preannounce": True})
-            except HTTPError as error:
-                error.close()
-                failed.append(row["area"] or row["entity_id"])
-            except (OSError, ValueError):
-                failed.append(row["area"] or row["entity_id"])
+        from declan.ha import music_dip
+        # FUT-10: music in the rooms being told dips while the message plays, then comes back.
+        with music_dip.around(music_dip.caller(connection), [row["entity_id"] for row in targets
+                                                             if row["state"] not in {"unavailable", "unknown"}]):
+            for row in targets:
+                if row["state"] in {"unavailable", "unknown"}:
+                    failed.append(row["area"] or row["entity_id"])
+                    continue
+                try:
+                    _call(connection, "/api/services/assist_satellite/announce",
+                          {"entity_id": row["entity_id"], "message": spoken, "preannounce": True})
+                except HTTPError as error:
+                    error.close()
+                    failed.append(row["area"] or row["entity_id"])
+                except (OSError, ValueError):
+                    failed.append(row["area"] or row["entity_id"])
         reached = len(targets) - len(failed)
         if not reached:
             return ExecutionResult(f"I couldn't reach {', '.join(failed)}.", Outcome.UNAVAILABLE)

@@ -452,6 +452,8 @@ def _wake(row, now, ha, music, path=None):
             words.append("I couldn't find a speaker in here, so no music.")
     _call(ha, "/api/services/assist_satellite/announce",
           {"entity_id": row["satellite"], "message": " ".join(words), "preannounce": True})
+    from declan.ha import morning_greeting
+    morning_greeting.note("sunrise", briefed=False)  # FUT-82: the face greeting won't say good morning twice
     if player:
         _call(ha, "/api/services/media_player/volume_set", {"entity_id": player, "volume_level": VOLUME_START})
         try:

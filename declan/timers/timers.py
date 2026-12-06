@@ -457,24 +457,27 @@ def ring_due(opener):
     media = os.environ.get("DECLAN_TIMER_ALARM_MEDIA_ID", "").strip()
     target = {"entity_id": timer["satellite"]}
     try:
-        from declan.timers import reminders
-        if media.startswith("media-source://") and not reminders.is_reminder(timer["name"]):
-            try:
+        from declan.ha import music_dip
+        # FUT-10: the room's music dips for the alarm or reminder and comes back after.
+        with music_dip.around(music_dip.opener_caller(opener), [timer["satellite"]]):
+            from declan.timers import reminders
+            if media.startswith("media-source://") and not reminders.is_reminder(timer["name"]):
+                try:
+                    ha_json(opener, "/api/services/assist_satellite/announce",
+                            data={**target, "media_id": media, "preannounce": False}, timeout=7)
+                except ValueError:
+                    media = ""
+            if reminders.is_reminder(timer["name"]):
+                # FUT-26: a reminder speaks its message instead of the alarm sound.
+                message = reminders.spoken(timer["name"])
                 ha_json(opener, "/api/services/assist_satellite/announce",
-                        data={**target, "media_id": media, "preannounce": False}, timeout=7)
-            except ValueError:
-                media = ""
-        if reminders.is_reminder(timer["name"]):
-            # FUT-26: a reminder speaks its message instead of the alarm sound.
-            message = reminders.spoken(timer["name"])
-            ha_json(opener, "/api/services/assist_satellite/announce",
-                    data={**target, "message": message, "preannounce": True}, timeout=7)
-            if timer["last_alarm_ok"] is None:
-                _notify_phones(opener, message)
-        elif not media.startswith("media-source://"):
-            ha_json(opener, "/api/services/assist_satellite/announce",
-                    data={**target, "message": f"Your {timer_label(timer['name'])} is up.", "preannounce": True},
-                    timeout=7)
+                        data={**target, "message": message, "preannounce": True}, timeout=7)
+                if timer["last_alarm_ok"] is None:
+                    _notify_phones(opener, message)
+            elif not media.startswith("media-source://"):
+                ha_json(opener, "/api/services/assist_satellite/announce",
+                        data={**target, "message": f"Your {timer_label(timer['name'])} is up.", "preannounce": True},
+                        timeout=7)
         delivered = True
     except (OSError, ValueError):
         delivered = False

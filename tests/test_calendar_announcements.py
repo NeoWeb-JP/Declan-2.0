@@ -34,19 +34,29 @@ class FakeHA:
         self.events, self.guest, self.home, self.people, self.down = events, guest, home, people, down
         self.drive, self.country = drive, country  # drive: minutes, or an exception to raise
         self.announced, self.waze = [], []
+        self.bins, self.bins_state = [], None
+        self.rooms = {}  # satellite -> (has sensors, someone there); missing = no sensors
 
     def open(self, request, timeout=None):
         path = request.full_url.removeprefix("http://ha")
         data = json.loads(request.data) if request.data else {}
         if self.down:
             raise OSError("down")
+        if path == "/api/template" and "device_class" in data["template"]:
+            wanted = json.loads(data["template"].split("{% for satellite in ", 1)[1].split(" %}", 1)[0])
+            return Response([[satellite, *self.rooms.get(satellite, (False, False))] for satellite in wanted])
+        if path == "/api/template" and "volume_level" in data["template"]:
+            return Response([])  # FUT-10: no music playing in these rooms
         if path == "/api/template" and "states.person" in data["template"]:
             return Response({"guest": self.guest, "people": self.people, "home": self.home})
         if path == "/api/template" and "states.calendar" in data["template"]:
             return Response(["calendar.family", "calendar.bins"])
         if path.startswith("/api/services/calendar/get_events"):
-            return Response({"service_response": {entity: {"events": self.events if entity == "calendar.family" else []}
+            return Response({"service_response": {entity: {"events": self.events if entity == "calendar.family"
+                                                            else self.bins if entity == "calendar.bins" else []}
                                                   for entity in data["entity_id"]}})
+        if path.startswith("/api/states/"):
+            return Response(self.bins_state or {})
         if path == "/api/config":
             return Response({"country": self.country})
         if path.startswith("/api/services/waze_travel_time/get_travel_times"):
@@ -161,8 +171,9 @@ class CalendarAnnouncementTests(unittest.TestCase):
         ha = FakeHA(events, drive=20)
         self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 0), "")
         ha.drive = 60  # traffic got worse
-        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 10), "")  # still cached
-        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 20), "")  # rechecked: 60 + 15 = leave at 10:45
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 5), "")  # still cached (more than an hour out)
+        self.assertEqual(len(ha.waze), 1)
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 10), "")  # rechecked: 60 + 15 = leave at 10:45
         self.assertEqual(len(ha.waze), 2)
         self.assertTrue(self.run_at(ha, 2026, 12, 7, 10, 45).endswith("It's a 60 minute drive, so leave in 15 minutes."))
 
@@ -190,6 +201,112 @@ class CalendarAnnouncementTests(unittest.TestCase):
         ha = FakeHA(events, drive=10, country="AU")
         self.run_at(ha, 2026, 12, 7, 10, 0)
         self.assertEqual(ha.waze[0]["region"], "au")
+
+    def test_time_to_go_nudge_at_leaving_time(self):
+        events = [{"start": "2026-12-07T10:30:00+00:00", "summary": "Dentist", "location": "Smile Dental, Guildford"}]
+        ha = FakeHA(events, drive=40)
+        self.assertTrue(self.run_at(ha, 2026, 12, 7, 9, 35).endswith("so leave in 15 minutes."))
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 49), "")
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 50),
+                         "Time to go. Dentist at 10:30 at Smile Dental, a 40 minute drive.")
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 51), "")  # once
+        house_info.save({"leave_now": False})
+        calendar.PATH.unlink()
+        ha = FakeHA(events, drive=40)
+        self.run_at(ha, 2026, 12, 7, 9, 35)
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 50), "")
+
+    def test_no_time_to_go_after_a_late_first_reminder_that_already_said_leave_now(self):
+        events = [{"start": "2026-12-07T10:30:00+00:00", "summary": "Dentist", "location": "Smile Dental, Guildford"}]
+        ha = FakeHA(events, drive=40)
+        self.assertTrue(self.run_at(ha, 2026, 12, 7, 9, 50).endswith("so leave now."))
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 51), "")
+
+    def test_traffic_getting_worse_is_said_once(self):
+        events = [{"start": "2026-12-07T12:00:00+00:00", "summary": "Lunch", "location": "The Swan, Ripley"}]
+        ha = FakeHA(events, drive=20)
+        self.assertTrue(self.run_at(ha, 2026, 12, 7, 11, 25))  # first reminder: 20 minute drive, leave at 11:40
+        ha.drive = 26  # not 10 minutes worse
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 11, 28), "")  # cached (checked every 5 minutes now)
+        ha.drive = 28
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 11, 30), "")  # 8 minutes worse: nothing yet
+        ha.drive = 33
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 11, 35),
+                         "Traffic update, and it's not good. It's now a 33 minute drive to Lunch, "
+                         "so you should already be on your way.")
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 11, 36), "")  # once
+
+    def test_traffic_warning_in_time_to_leave(self):
+        events = [{"start": "2026-12-07T12:00:00+00:00", "summary": "Lunch", "location": "The Swan, Ripley"}]
+        ha = FakeHA(events, drive=20)
+        self.run_at(ha, 2026, 12, 7, 11, 25)
+        ha.drive = 30
+        self.assertTrue(self.run_at(ha, 2026, 12, 7, 11, 30).endswith(
+            "It's now a 30 minute drive to Lunch, so leave now."))
+
+    def test_traffic_warning_replaces_the_time_to_go_nudge(self):
+        events = [{"start": "2026-12-07T12:00:00+00:00", "summary": "Lunch", "location": "The Swan, Ripley"}]
+        ha = FakeHA(events, drive=20)
+        self.run_at(ha, 2026, 12, 7, 11, 25)
+        ha.drive = 30
+        text = self.run_at(ha, 2026, 12, 7, 11, 31)  # leaving time (11:30) and worse traffic together
+        self.assertNotIn("Time to go", text)
+        self.assertIn("It's now a 30 minute drive", text)
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 11, 32), "")
+
+    def test_traffic_past_leaving_time_says_you_should_be_on_your_way(self):
+        events = [{"start": "2026-12-07T12:00:00+00:00", "summary": "Lunch", "location": "The Swan, Ripley"}]
+        ha = FakeHA(events, drive=20)
+        self.run_at(ha, 2026, 12, 7, 11, 25)
+        ha.drive = 40
+        self.assertTrue(self.run_at(ha, 2026, 12, 7, 11, 35).endswith(
+            "It's now a 40 minute drive to Lunch, so you should already be on your way."))
+
+    def test_bin_night_at_seven_the_evening_before(self):
+        house_info.save({"bins": "calendar.bins"})
+        ha = FakeHA([])
+        ha.bins = [{"start": "2026-12-08", "summary": "Recycling"}, {"start": "2026-12-08", "summary": "Garden waste"}]
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 18, 59), "")
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 19, 0), "Bin night. Recycling and Garden waste go out tonight.")
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 19, 5), "")
+        ha.guest = "on"  # guests don't hide the bins
+        calendar.PATH.unlink()
+        self.assertTrue(self.run_at(ha, 2026, 12, 7, 19, 0))
+        ha.home = 0  # nobody home: nobody to take them out
+        calendar.PATH.unlink()
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 19, 0), "")
+
+    def test_bin_night_from_a_sensor_and_switched_off(self):
+        house_info.save({"bins": "sensor.recycling"})
+        ha = FakeHA([])
+        ha.bins_state = {"state": "1", "attributes": {"daysTo": 1, "friendly_name": "Recycling"}}
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 19, 0), "Bin night. Recycling goes out tonight.")
+        house_info.save({"bin_night": False})
+        calendar.PATH.unlink()
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 19, 0), "")
+
+    def test_only_rooms_where_someone_is(self):
+        ha = FakeHA(EVENTS)
+        ha.rooms = {"assist_satellite.kitchen": (True, True), "assist_satellite.lounge": (True, False)}
+        self.run_at(ha, 2026, 12, 7, 10, 15)
+        self.assertEqual(ha.announced[0]["entity_id"], ["assist_satellite.kitchen"])
+
+    def test_rooms_without_sensors_still_hear_it_and_nobody_seen_means_everyone(self):
+        ha = FakeHA(EVENTS)
+        ha.rooms = {"assist_satellite.kitchen": (True, True)}  # the lounge has no sensors
+        self.run_at(ha, 2026, 12, 7, 10, 15)
+        self.assertEqual(ha.announced[0]["entity_id"], ["assist_satellite.kitchen", "assist_satellite.lounge"])
+        calendar.PATH.unlink()
+        ha = FakeHA(EVENTS)
+        ha.rooms = {"assist_satellite.kitchen": (True, False), "assist_satellite.lounge": (True, False)}
+        self.run_at(ha, 2026, 12, 7, 10, 15)
+        self.assertEqual(ha.announced[0]["entity_id"], ["assist_satellite.kitchen", "assist_satellite.lounge"])
+        house_info.save({"announce_where_people_are": False})
+        calendar.PATH.unlink()
+        ha = FakeHA(EVENTS)
+        ha.rooms = {"assist_satellite.kitchen": (True, True), "assist_satellite.lounge": (True, False)}
+        self.run_at(ha, 2026, 12, 7, 10, 15)
+        self.assertEqual(ha.announced[0]["entity_id"], ["assist_satellite.kitchen", "assist_satellite.lounge"])
 
     def test_settings_validation(self):
         saved = house_info.save({"calendar_announcements": False, "morning_greeting": False,

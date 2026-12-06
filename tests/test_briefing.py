@@ -65,6 +65,8 @@ class BriefingTestCase(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        from declan.ha import morning_greeting
+        self.enterContext(patch.object(morning_greeting, "PATH", Path(tmp.name) / "morning.sqlite3"))
         self.enterContext(patch.object(house_info, "PATH", Path(tmp.name) / "house-info.json"))
         self.enterContext(patch.dict(os.environ, {key: "" for key in house_info.ENVIRONMENT.values()}
                                      | {"DECLAN_WEATHER_ENTITY": "weather.home"}))
@@ -156,7 +158,9 @@ class GoodMorningTests(BriefingTestCase):
         from declan.core.execution_results import ExecutionResult
         from declan.turn import routine_execution_dispatch as dispatch
         done = ExecutionResult("Good morning.", Outcome.REPORTED_SUCCESS)
-        with patch.object(briefing, "for_good_morning", return_value="Today: sunny.") as brief:
+        from declan.ha import morning_greeting
+        with patch.object(briefing, "for_good_morning", return_value="Today: sunny.") as brief, \
+                patch.object(morning_greeting, "said_today", return_value=(False, False)):
             self.assertEqual(dispatch._with_briefing(done, "conn", {"guest_mode": "off"}).reply,
                              "Good morning. Today: sunny.")
             brief.assert_called_with("conn", guest=False)

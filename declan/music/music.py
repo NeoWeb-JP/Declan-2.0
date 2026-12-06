@@ -55,6 +55,17 @@ SPOTIFY_SETTINGS = Path(__file__).resolve().parents[2] / ".data" / "spotify-sett
 PREFERENCES = SPOTIFY_SETTINGS.with_name("music-preferences.sqlite3")
 
 
+def _no_speaker(room):
+    """FUT-10: a plain reply when a room has no approved player."""
+    if room in {"everywhere", "upstairs", "downstairs"}:
+        where = "Everywhere" if room == "everywhere" else room.capitalize()
+        return ExecutionResult(f"There's no {where} speaker group I'm allowed to use. "
+                               "Set one up in Settings, Approved media players.", Outcome.UNRESOLVED)
+    name = str(room).removeprefix("the ")
+    return ExecutionResult(f"There's no speaker I'm allowed to use in the {name}. "
+                           "Add one in Settings, Approved media players.", Outcome.UNRESOLVED)
+
+
 def room_key(name):
     return " ".join(name.casefold().split()).removeprefix("master ")
 
@@ -711,7 +722,7 @@ def _control_provider(command, connection, read_inventory, *, origin=None, read_
             areas = read_areas(connection, origin) if origin and read_areas else {}
             room = next((room_key(name) for name in areas if room_key(name) in destinations), None)
             if room and destinations.get(room) is None:
-                return ExecutionResult(f"No approved Music Assistant player is configured for {room}.", Outcome.UNRESOLVED)
+                return _no_speaker(room)
             if action in {"media_next_track", "media_previous_track"}:
                 if room and destinations[room] in members:
                     room = "everywhere"
@@ -728,7 +739,7 @@ def _control_provider(command, connection, read_inventory, *, origin=None, read_
             room = active_rooms[0]
         entity = destinations.get(room)
         if entity is None:
-            return ExecutionResult(f"No approved Music Assistant player is configured for {room}, or its registration is missing.", Outcome.UNRESOLVED)
+            return _no_speaker(room)
         location = "everywhere" if room == "everywhere" else f"in the {room}"
         player = players.get(entity, {})
         state = player.get("state")
@@ -1074,7 +1085,7 @@ def _play_provider(command, connection, read_inventory, *, origin=None):
             if _room_players_unavailable(inventory, room):
                 # FUT-67/FUT-24: the speaker exists but is offline; say that, not "not configured".
                 return ExecutionResult(f"The Music Assistant player {location} is unavailable.", Outcome.UNAVAILABLE)
-            return ExecutionResult(f"No approved Music Assistant player is configured for {room}, or its registration is missing.", Outcome.UNRESOLVED)
+            return _no_speaker(room)
         if player_availability_result(destination, players.get(destination, {}).get("state")).status is PlayerAvailability.UNAVAILABLE:
             return ExecutionResult(f"The Music Assistant player {location} is unavailable.", Outcome.UNAVAILABLE)
         previous_state = players[destination]["state"]

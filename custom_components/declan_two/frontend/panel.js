@@ -715,13 +715,16 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <label class="household-toggle"><input type="checkbox" name="briefing_in_good_morning"> Add the briefing after Good Morning</label>
                     <label class="household-toggle"><input type="checkbox" name="calendar_announcements"> Announce calendar events (15 minutes before you need to leave, using Waze drive time from home when the event has a location; all-day events at 19:00 the day before and 07:00 on the day). Off while Guest mode is on or nobody's home.</label>
                     <label class="household-toggle"><input type="checkbox" name="morning_greeting"> Morning greeting: the first face a Kiosk Satellite recognises after 07:00 gets a good morning, today's calendar and weather, and an offer of music everywhere</label>
+                    <label class="household-toggle"><input type="checkbox" name="announce_where_people_are"> Only announce in rooms where someone is (presence, occupancy or motion sensors in the last 10 minutes; rooms without sensors always hear it, and every room does if nobody's seen)</label>
+                    <label class="household-toggle"><input type="checkbox" name="leave_now"> "Time to go" when it's time to leave for an event with a drive, and a warning if traffic adds 10 minutes or more</label>
+                    <label class="household-toggle"><input type="checkbox" name="bin_night"> Bin night: at 19:00 the evening before a collection, say which bins go out</label>
                     <label>Morning music<input name="morning_music" type="text" maxlength="60" autocomplete="off" placeholder="something good"></label>
                     <button type="submit">Save briefing</button>
                   </form>
                   <p class="briefing-status muted" role="status" aria-live="polite"></p>
                 </details>
                 <details class="satellites"><summary>Satellites</summary>
-                  <p class="muted">What each satellite can do. Declan reads this from Home Assistant; change it here if Home Assistant gets it wrong. Features check this list instead of assuming every satellite is the same. "Show pictures" can't be detected, so switch it on for satellites with a screen.</p>
+                  <p class="muted">What each satellite can do. Declan reads this from Home Assistant; change it here if Home Assistant gets it wrong. Features check this list instead of assuming every satellite is the same. "Show pictures" can't be detected, so switch it on for satellites with a screen. "Dip the room's music" turns other speakers in the room down while Declan announces something there (timers, reminders, intercom, calendar); switch it off if that satellite's announcements come out too quiet (its music and voice share one speaker).</p>
                   <p class="satellites-status muted" role="status" aria-live="polite"></p>
                   <div class="fresh-lines-list satellites-list" aria-label="Satellites"></div>
                 </details>
@@ -2673,6 +2676,10 @@ class DeclanTwoNativePanel extends HTMLElement {
           '. ' + percent(speaker.recognised_share) + ' of ' + speaker.samples + ' satellite requests reached the ' + percent(speaker.threshold) + ' recognised-speaker threshold.'
         : 'Speaker ID this week: no satellite requests carried a speaker match.';
       conversationLine.textContent = this.conversationSummary(data.conversation);
+      if (data.trivia && Number.isFinite(data.trivia.spent_micro_usd)) {
+        conversationLine.textContent += ' Facts and jokes this month: $' + (data.trivia.spent_micro_usd / 1e6).toFixed(2) +
+          ' of $' + (data.trivia.budget_micro_usd / 1e6).toFixed(2) + '.';
+      }
     } catch {
       headline.textContent = 'Could not load the understanding summary.';
       weeksLine.textContent = ''; speakerLine.textContent = ''; conversationLine.textContent = ''; phrases.replaceChildren();
@@ -2988,13 +2995,14 @@ class DeclanTwoNativePanel extends HTMLElement {
     list.replaceChildren();
     if (!Array.isArray(rows)) { status.textContent = 'Could not ask Home Assistant about the satellites.'; return; }
     status.textContent = rows.length ? '' : 'No Assist satellites in Home Assistant.';
-    const labels = {audio: 'Play audio', announce: 'Announcements', reply: 'Listen for a reply', screen: 'Show pictures'};
+    const labels = {audio: 'Play audio', announce: 'Announcements', reply: 'Listen for a reply', screen: 'Show pictures', dip: "Dip the room's music for announcements"};
     for (const row of rows) {
       const item = document.createElement('form'); item.className = 'fresh-line satellite-row';
       const name = document.createElement('strong'); name.textContent = row.area || row.name || row.entity_id;
       item.append(name);
       const selects = {};
       for (const [key, label] of Object.entries(labels)) {
+        if (!(key in row.detected)) continue;  // an older server without this capability
         const wrap = document.createElement('label'); wrap.textContent = label;
         const select = document.createElement('select');
         const detected = row.detected[key] ? 'yes' : 'no';
@@ -3031,6 +3039,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     form.elements.namedItem('calendar_announcements').checked = info.settings.calendar_announcements === true;
     form.elements.namedItem('morning_greeting').checked = info.settings.morning_greeting === true;
     form.elements.namedItem('morning_music').value = info.settings.morning_music || '';
+    for (const key of ['announce_where_people_are', 'leave_now', 'bin_night']) form.elements.namedItem(key).checked = info.settings[key] === true;
     status.textContent = '';
   }
 
@@ -3045,7 +3054,10 @@ class DeclanTwoNativePanel extends HTMLElement {
         briefing_in_good_morning: form.elements.namedItem('briefing_in_good_morning').checked,
         calendar_announcements: form.elements.namedItem('calendar_announcements').checked,
         morning_greeting: form.elements.namedItem('morning_greeting').checked,
-        morning_music: form.elements.namedItem('morning_music').value.trim() || 'something good'}});
+        morning_music: form.elements.namedItem('morning_music').value.trim() || 'something good',
+        announce_where_people_are: form.elements.namedItem('announce_where_people_are').checked,
+        leave_now: form.elements.namedItem('leave_now').checked,
+        bin_night: form.elements.namedItem('bin_night').checked}});
       this.renderHouseInfo(response.house_info);
       status.textContent = 'Saved.';
     } catch {

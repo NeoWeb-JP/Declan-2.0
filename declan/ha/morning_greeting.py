@@ -20,6 +20,12 @@ the weather, and asks whether to put some music on everywhere. "Yes" (or
 - The music is Settings -> Household -> Morning briefing -> Morning music
   (default "something good"), played with "play <music> everywhere".
 - Switch it off in Settings -> Household -> Morning briefing.
+
+No double good morning (FUT-82): the Good Morning routine, a sunrise wake-up
+and this greeting note that they've said good morning today. If the briefing
+has already been given (by the routine, or by this greeting), the next one
+leaves it out; if music is already playing anywhere, the music offer is left
+out; and if that leaves nothing but a name, nothing is said at all.
 """
 import json
 import secrets
@@ -44,7 +50,8 @@ _TEMPLATE = (
     "{% set view = own | select('match', '^sensor[.].+_people_in_view$') | list %}"
     "{% if satellite %}{% set ns.rows = ns.rows + [[face, states(face), "
     "(states(view[0]) if view else ''), satellite[0], device]] %}{% endif %}"
-    "{% endfor %}{{ {'faces': ns.rows, 'guest': states(GUEST)} | to_json }}"
+    "{% endfor %}{{ {'faces': ns.rows, 'guest': states(GUEST), "
+    "'music': states.media_player | selectattr('state', 'eq', 'playing') | list | count} | to_json }}"
 )
 _FACE = re.compile(r"sensor\.[a-z0-9_]{1,100}")
 _SATELLITE = re.compile(r"assist_satellite\.[a-z0-9_]{1,80}")
@@ -82,7 +89,39 @@ def _connect(path=None):
     db.execute("CREATE TABLE IF NOT EXISTS greeted (day TEXT PRIMARY KEY, at REAL NOT NULL, names TEXT NOT NULL, "
                "satellite TEXT NOT NULL, device TEXT NOT NULL, offer_until REAL NOT NULL, answered INTEGER NOT NULL "
                "DEFAULT 0)")
+    db.execute("CREATE TABLE IF NOT EXISTS said (day TEXT NOT NULL, source TEXT NOT NULL, briefed INTEGER NOT NULL, "
+               "at REAL NOT NULL)")
     return db
+
+
+def _today(now=None):
+    moment = datetime.fromtimestamp(now).astimezone() if isinstance(now, (int, float)) else (
+        now or datetime.now().astimezone())
+    return moment.date().isoformat(), moment.timestamp()
+
+
+def note(source, *, briefed, now=None, path=None):
+    """FUT-82: record that a good morning was said today (routine, sunrise or face) and whether it briefed."""
+    day, stamp = _today(now)
+    try:
+        with closing(_connect(path)) as db, db:
+            db.execute("DELETE FROM said WHERE day != ?", (day,))
+            db.execute("INSERT INTO said VALUES (?, ?, ?, ?)", (day, source, int(bool(briefed)), stamp))
+    except (OSError, sqlite3.Error):
+        pass  # a missed note only risks a repeat
+
+
+def said_today(*, now=None, path=None):
+    """(any good morning today, briefing already given today)."""
+    if not Path(PATH if path is None else path).exists():
+        return False, False
+    day, _ = _today(now)
+    try:
+        with closing(_connect(path)) as db:
+            rows = db.execute("SELECT briefed FROM said WHERE day = ?", (day,)).fetchall()
+    except (OSError, sqlite3.Error):
+        return False, False
+    return bool(rows), any(row[0] for row in rows)
 
 
 def enabled():
@@ -135,11 +174,15 @@ def _pick(kind, choose):
         return secrets.choice(LINES[kind])
 
 
-def compose(connection, names, *, guest, now=None, choose=None):
-    """Greeting, today's calendar (household only), today's weather, then the music offer."""
+def compose(connection, names, *, guest, now=None, choose=None, brief=True, offer=True):
+    """Greeting, today's calendar (household only), today's weather, then the music offer.
+
+    ``brief`` False leaves out the calendar and weather; ``offer`` False the music question.
+    """
     parts = [f"Morning, {_join(names)}.", _pick("hello", choose)]
-    readers = [] if guest else [lambda: briefing.calendar(connection, now=now, timeout=5)]
-    readers.append(lambda: briefing.weather(connection, timeout=5))
+    readers = [] if guest or not brief else [lambda: briefing.calendar(connection, now=now, timeout=5)]
+    if brief:
+        readers.append(lambda: briefing.weather(connection, timeout=5))
     for read in readers:
         try:
             part = read()
@@ -147,14 +190,21 @@ def compose(connection, names, *, guest, now=None, choose=None):
             part = None  # a missing source is skipped silently, as in the briefing
         if part:
             parts.append(part)
-    offer = _pick("offer", choose)
-    parts.append(offer if offer.rstrip().endswith("?") else LINES["offer"][0])
+    if offer:
+        question = _pick("offer", choose)
+        parts.append(question if question.rstrip().endswith("?") else LINES["offer"][0])
     from declan.ha import household_language
     return household_language.render(" ".join(parts))
 
 
 def _speak(connection, satellite, text):
-    """Ask and listen where the satellite can; otherwise announce it."""
+    """Ask and listen where the satellite can; otherwise announce it. The room's music dips meanwhile (FUT-10)."""
+    from declan.ha import music_dip
+    with music_dip.around(music_dip.caller(connection), [satellite]):
+        return _say(connection, satellite, text)
+
+
+def _say(connection, satellite, text):
     try:
         listens = satellites.can(satellites.from_connection(connection), satellite, "reply")
     except (OSError, ValueError, TypeError, TimeoutError):
@@ -205,11 +255,19 @@ def due(connection, *, now=None, choose=None, path=None):
     if not inserted:
         return ""
     guest = house.get("guest") != "off"  # unknown Guest mode keeps the calendar private
-    text = compose(connection, names, guest=guest, now=now, choose=choose)
+    already, briefed = said_today(now=now, path=path)
+    offer = house.get("music") == 0  # music already on somewhere: don't offer more
+    if already and briefed and not offer:
+        return ""  # the routine or sunrise said it all; a bare "morning" isn't worth interrupting for
+    text = compose(connection, names, guest=guest, now=now, choose=choose, brief=not briefed, offer=offer)
+    if not offer:
+        with closing(_connect(path)) as db, db:
+            db.execute("UPDATE greeted SET answered = 1 WHERE day = ?", (day,))  # nothing was offered
     try:
         _speak(connection, satellite, text)
     except (OSError, ValueError, TimeoutError):
         return ""
+    note("face", briefed=not briefed, now=now, path=path)
     with closing(_connect(path)) as db, db:
         # The offer runs from when the question was asked, not from when the face was seen.
         db.execute("UPDATE greeted SET offer_until = ? WHERE day = ?",
