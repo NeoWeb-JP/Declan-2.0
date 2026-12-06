@@ -30,9 +30,10 @@ class Response:
 
 
 class FakeHA:
-    def __init__(self, events, *, guest="off", home=2, people=2, down=False):
+    def __init__(self, events, *, guest="off", home=2, people=2, down=False, drive=None, country="GB"):
         self.events, self.guest, self.home, self.people, self.down = events, guest, home, people, down
-        self.announced = []
+        self.drive, self.country = drive, country  # drive: minutes, or an exception to raise
+        self.announced, self.waze = [], []
 
     def open(self, request, timeout=None):
         path = request.full_url.removeprefix("http://ha")
@@ -46,6 +47,14 @@ class FakeHA:
         if path.startswith("/api/services/calendar/get_events"):
             return Response({"service_response": {entity: {"events": self.events if entity == "calendar.family" else []}
                                                   for entity in data["entity_id"]}})
+        if path == "/api/config":
+            return Response({"country": self.country})
+        if path.startswith("/api/services/waze_travel_time/get_travel_times"):
+            self.waze.append(data)
+            if isinstance(self.drive, Exception) or self.drive is None:
+                raise OSError("Waze Travel Time isn't set up")
+            return Response({"service_response": {"routes": [{"duration": self.drive + 5, "name": "A1"},
+                                                             {"duration": self.drive, "name": "M25"}]}})
         if path == "/api/services/assist_satellite/announce":
             self.announced.append(data)
             return Response([])
@@ -106,7 +115,7 @@ class CalendarAnnouncementTests(unittest.TestCase):
     def test_several_events_are_said_together(self):
         events = EVENTS + [{"start": "2026-12-07T10:35:00+00:00", "summary": "Call with Mum"}]
         self.assertEqual(self.run_at(FakeHA(events), 2026, 12, 7, 10, 20),
-                         "Heads up. Dentist at 10:30, in 10 minutes and Call with Mum at 10:35, in 15 minutes.")
+                         "Heads up. Dentist at 10:30, in 10 minutes. Call with Mum at 10:35, in 15 minutes.")
 
     def test_suspended_in_guest_mode_and_when_nobody_is_home_and_not_said_later(self):
         for ha in (FakeHA(EVENTS, guest="on"), FakeHA(EVENTS, guest="unavailable"), FakeHA(EVENTS, home=0)):
@@ -133,6 +142,53 @@ class CalendarAnnouncementTests(unittest.TestCase):
         house_info.save({"calendars": "calendar.shared"})
         ha = FakeHA(EVENTS)
         self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 15), "")  # calendar.shared has nothing in the fake
+
+    def test_a_place_means_drive_time_plus_fifteen_minutes(self):
+        events = [{"start": "2026-12-07T10:30:00+00:00", "summary": "Dentist",
+                   "location": "Smile Dental, 12 High Street, Guildford GU1 3AA"}]
+        ha = FakeHA(events, drive=40)
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 34), "")  # 56 minutes before: not yet
+        self.assertEqual(ha.waze[0], {"origin": "zone.home", "destination": events[0]["location"],
+                                      "region": "eu", "realtime": True})
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 35),
+                         "Heads up. Dentist at 10:30 at Smile Dental. It's a 40 minute drive, so leave in 15 minutes.")
+        self.assertEqual(len(ha.waze), 1)  # the drive is cached, not asked every minute
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 9, 40), "")  # said once
+
+    def test_traffic_is_rechecked_as_it_gets_closer(self):
+        events = [{"start": "2026-12-07T12:00:00+00:00", "summary": "Lunch", "location": "The Swan, Ripley"}]
+        ha = FakeHA(events, drive=20)
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 0), "")
+        ha.drive = 60  # traffic got worse
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 10), "")  # still cached
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 20), "")  # rechecked: 60 + 15 = leave at 10:45
+        self.assertEqual(len(ha.waze), 2)
+        self.assertTrue(self.run_at(ha, 2026, 12, 7, 10, 45).endswith("It's a 60 minute drive, so leave in 15 minutes."))
+
+    def test_late_start_says_leave_now_or_already_on_your_way(self):
+        events = [{"start": "2026-12-07T10:30:00+00:00", "summary": "Dentist", "location": "Smile Dental, Guildford"}]
+        self.assertTrue(self.run_at(FakeHA(events, drive=40), 2026, 12, 7, 9, 50).endswith("so leave now."))
+        calendar.PATH.unlink()
+        self.assertTrue(self.run_at(FakeHA(events, drive=40), 2026, 12, 7, 10, 0).endswith(
+            "so you should already be on your way."))
+
+    def test_online_meetings_no_place_or_no_waze_fall_back_to_fifteen_minutes(self):
+        for location, drive in (("https://teams.microsoft.com/l/meetup-join/abc", 40), ("Zoom", 40), ("", 40),
+                                ("Smile Dental, Guildford", None), ("Somewhere far", 500)):
+            with self.subTest(location=location, drive=drive):
+                calendar.PATH.unlink(missing_ok=True)
+                ha = FakeHA([{"start": "2026-12-07T10:30:00+00:00", "summary": "Standup", "location": location}],
+                            drive=drive)
+                self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 0), "")
+                self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 15), "Heads up. Standup at 10:30, in 15 minutes.")
+                if not location or "Zoom" in location or "teams" in location:
+                    self.assertEqual(ha.waze, [])
+
+    def test_waze_region_follows_the_home_country(self):
+        events = [{"start": "2026-12-07T10:30:00+00:00", "summary": "Braai", "location": "Camps Bay"}]
+        ha = FakeHA(events, drive=10, country="AU")
+        self.run_at(ha, 2026, 12, 7, 10, 0)
+        self.assertEqual(ha.waze[0]["region"], "au")
 
     def test_settings_validation(self):
         saved = house_info.save({"calendar_announcements": False, "morning_greeting": False,

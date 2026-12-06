@@ -713,7 +713,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <label>Calendars<input name="calendars" type="text" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Empty: all calendars, e.g. calendar.family, calendar.work"></label>
                     <label>Bin collections<input name="bins" type="text" maxlength="110" autocomplete="off" spellcheck="false" placeholder="calendar.bins or sensor.recycling"></label>
                     <label class="household-toggle"><input type="checkbox" name="briefing_in_good_morning"> Add the briefing after Good Morning</label>
-                    <label class="household-toggle"><input type="checkbox" name="calendar_announcements"> Announce calendar events (15 minutes before; all-day events at 19:00 the day before and 07:00 on the day). Off while Guest mode is on or nobody's home.</label>
+                    <label class="household-toggle"><input type="checkbox" name="calendar_announcements"> Announce calendar events (15 minutes before you need to leave, using Waze drive time from home when the event has a location; all-day events at 19:00 the day before and 07:00 on the day). Off while Guest mode is on or nobody's home.</label>
                     <label class="household-toggle"><input type="checkbox" name="morning_greeting"> Morning greeting: the first face a Kiosk Satellite recognises after 07:00 gets a good morning, today's calendar and weather, and an offer of music everywhere</label>
                     <label>Morning music<input name="morning_music" type="text" maxlength="60" autocomplete="off" placeholder="something good"></label>
                     <button type="submit">Save briefing</button>
