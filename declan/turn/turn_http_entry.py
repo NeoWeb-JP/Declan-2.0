@@ -72,6 +72,9 @@ def handle_post(handler, *, services):
     from declan.turn import self_report
     report_request = (self_report.match(effective_message)
                       if help_request is None and house_request is None else None)
+    trivia_request = (_trivia_match(effective_message)
+                      if help_request is None and christmas_request is None and report_request is None
+                      and list_request is None else None)
     if morning_answer is not None:
         # FUT-80: "yes" (or "no") to the morning greeting's offer of music everywhere.
         dispatch_result = _morning_answer(morning_answer, dispatch)
@@ -94,6 +97,9 @@ def handle_post(handler, *, services):
     elif pantry_request is not None and (pantry_result := _pantry(pantry_request, services)) is not None:
         # FUT-76: pantry stock by voice; low or finished items go on the shopping list.
         dispatch_result = pantry_result
+    elif trivia_request is not None:
+        # FUT-73: facts, jokes and "on this day", with or without Conversation switched on.
+        dispatch_result = _trivia(trivia_request, services)
     elif report_request is not None:
         # FUT-50: "how are you, Declan?" gets uptime, today's misses and AI pocket money.
         dispatch_result = _self_report(report_request, services)
@@ -212,6 +218,27 @@ def _morning_answer(answer, dispatch):
         return dispatch(f"play {answer[1]} everywhere")
     return conversation_entry._result_factory(household_language.render(morning_greeting.no_thanks()),
                                               Outcome.CHAT_ANSWER)
+
+
+def _trivia_match(message):
+    from declan.turn import trivia
+    try:
+        return trivia.match(message)
+    except (OSError, sqlite3.Error) as error:
+        LOGGER.warning("Facts and jokes unavailable (%s)", type(error).__name__)
+        return None
+
+
+def _trivia(request, services):
+    from declan.core.execution_results import Outcome
+    from declan.ha import ha_reads, household_language
+    from declan.turn import conversation_entry, trivia
+    try:
+        reply = trivia.answer(request, guest=ha_reads.guest(services))
+    except (OSError, sqlite3.Error, ValueError) as error:
+        LOGGER.warning("Facts and jokes failed (%s)", type(error).__name__)
+        reply = "My brain's not cooperating right now. Try again in a minute."
+    return conversation_entry._result_factory(household_language.render(reply), Outcome.CHAT_ANSWER)
 
 
 def _self_report(request, services):

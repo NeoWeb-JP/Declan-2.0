@@ -2673,6 +2673,10 @@ class DeclanTwoNativePanel extends HTMLElement {
           '. ' + percent(speaker.recognised_share) + ' of ' + speaker.samples + ' satellite requests reached the ' + percent(speaker.threshold) + ' recognised-speaker threshold.'
         : 'Speaker ID this week: no satellite requests carried a speaker match.';
       conversationLine.textContent = this.conversationSummary(data.conversation);
+      if (data.trivia && Number.isFinite(data.trivia.spent_micro_usd)) {
+        conversationLine.textContent += ' Facts and jokes this month: $' + (data.trivia.spent_micro_usd / 1e6).toFixed(2) +
+          ' of $' + (data.trivia.budget_micro_usd / 1e6).toFixed(2) + '.';
+      }
     } catch {
       headline.textContent = 'Could not load the understanding summary.';
       weeksLine.textContent = ''; speakerLine.textContent = ''; conversationLine.textContent = ''; phrases.replaceChildren();

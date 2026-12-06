@@ -4,6 +4,15 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Facts, jokes and "on this day" (FUT-73).** Works with Conversation switched off.
+  - **Facts:** "tell me an interesting fact", "tell me a fact about sharks", "tell me something interesting about the moon". A line of sass, then the fact straight. Only well-known facts; on a topic Declan isn't sure about he says so rather than make one up.
+  - **Jokes:** "tell me a joke", "tell me a joke about braais", "make me laugh". In Declan's voice, following the personality sliders for whoever is listening (household or guests), swearing and insults included. A joke the sliders rule out is swapped for another.
+  - **On this day:** "what happened on this day?", "what happened today in history?". Taken from Wikipedia's free "On this day" feed, never from the AI's memory: a UK event first, then South Africa, then anywhere, and said exactly as Wikipedia has it, with the year. The day's list is kept locally, so asking again is free and works offline. If Wikipedia can't be reached: "My history books are offline, my bru."
+  - "Another one" (within 10 minutes) gives the next fact, joke or event.
+  - Nothing is told twice within the rest days in Settings → Household, matched on the topic too, so yesterday's shark fact doesn't come back today.
+  - Facts and jokes have their own AI pocket money, $0.50 a month by default (`DECLAN_TRIVIA_BUDGET_USD`, inside the overall budget), shown on the Understanding card. With no AI (not set up, money used up, OpenAI down) a few built-in ones are used, then Declan says he's out.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant so the Understanding card shows the spend.
+
 - **Announcements no longer fight the music (FUT-10).** When Declan announces something on a satellite (a timer or reminder going off, the intercom, a calendar reminder, the morning greeting) and music is playing in that room, the music dips to a quarter of its volume while he speaks and then goes back to exactly the volume it had before.
   - Only music that's **playing** is touched; paused music stays paused. With "everywhere" music, only the rooms being announced to dip.
   - Announcements that overlap (a reminder while a timer rings) dip once and put the volume back once, after the last one.

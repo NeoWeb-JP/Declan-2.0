@@ -7,6 +7,7 @@ Assist captures and internal sources are ignored.
 """
 import json
 import math
+import sqlite3
 from collections import Counter
 from statistics import median
 from time import time
@@ -76,6 +77,7 @@ def summary(*, unmatched_reply, speaker_threshold, now=None, weeks=4):
             for phrase, count in missed.most_common(TOP_PHRASES)
         ],
         "conversation": conversation,
+        "trivia": _trivia_spend(now),
         "speaker": {
             "threshold": speaker_threshold,
             "samples": len(confidences),
@@ -84,3 +86,12 @@ def summary(*, unmatched_reply, speaker_threshold, now=None, weeks=4):
             "recognised_share": round(recognised / len(confidences), 4) if confidences else None,
         },
     }
+
+
+def _trivia_spend(now):
+    """FUT-73: this month's facts-and-jokes AI spend and its slice."""
+    from declan.turn import trivia
+    try:
+        return trivia.spend_summary(now=now)
+    except (OSError, sqlite3.Error):
+        return None
