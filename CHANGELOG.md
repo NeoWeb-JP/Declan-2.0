@@ -4,6 +4,12 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **No double good morning (FUT-82).** The Good Morning routine, a sunrise wake-up and the morning face greeting now know about each other. If the briefing (calendar and weather) has already been given today, the next good morning leaves it out. If music is already playing, the face greeting doesn't offer more, and if that leaves nothing to say but your name, it stays quiet. The Good Morning routine also skips its briefing if the face greeting already gave it.
+- **Announcements only where someone is (FUT-83).** Calendar reminders and bin night go to the rooms where a presence, occupancy or motion sensor saw someone in the last 10 minutes (Kiosk Satellite's Presence and Motion sensors, Frigate, PIR sensors). A room without such a sensor still hears it, and if nobody's seen anywhere, every room does. Switch: Settings → Household → Morning briefing → "Only announce in rooms where someone is".
+- **Bin night (FUT-84).** At 19:00 the evening before a collection: "Bin night. Recycling and garden waste go out tonight." From the bins calendar or sensor already set for the briefing. Guest mode doesn't hide it; it's skipped only when nobody's home. Switch in the same section.
+- **"Time to go" and traffic warnings (FUT-85).** For an event with a drive, after the first reminder (drive + 15 minutes before) Declan nudges again at leaving time: "Time to go. Dentist at 10:30 at Smile Dental, a 40 minute drive." If traffic adds 10 minutes or more after the first reminder, he says so once with the new leaving time instead. The drive is now checked every 10 minutes, and every 5 in the last hour. Switch in the same section.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant for the three new switches.
+
 - **Facts, jokes and "on this day" (FUT-73).** Works with Conversation switched off.
   - **Facts:** "tell me an interesting fact", "tell me a fact about sharks", "tell me something interesting about the moon". A line of sass, then the fact straight. Only well-known facts; on a topic Declan isn't sure about he says so rather than make one up.
   - **Jokes:** "tell me a joke", "tell me a joke about braais", "make me laugh". In Declan's voice, following the personality sliders for whoever is listening (household or guests), swearing and insults included. A joke the sliders rule out is swapped for another.

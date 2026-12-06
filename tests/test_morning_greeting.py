@@ -31,9 +31,9 @@ class Response:
 
 
 class FakeHA:
-    def __init__(self, faces=None, *, guest="off", listens=True):
+    def __init__(self, faces=None, *, guest="off", listens=True, music=0):
         self.faces = [list(KITCHEN)] if faces is None else faces
-        self.guest, self.listens = guest, listens
+        self.guest, self.listens, self.music = guest, listens, music
         self.calls = []
 
     def open(self, request, timeout=None):
@@ -43,7 +43,7 @@ class FakeHA:
         if path == "/api/template" and "volume_level" in data["template"]:
             return Response([])  # FUT-10: no music playing in these rooms
         if path == "/api/template" and "_face" in data["template"]:
-            return Response({"faces": self.faces, "guest": self.guest})
+            return Response({"faces": self.faces, "guest": self.guest, "music": self.music})
         if path == "/api/template" and "states.calendar" in data["template"]:
             return Response(["calendar.family"])
         if path.startswith("/api/services/calendar/"):
@@ -146,6 +146,44 @@ class MorningGreetingTests(unittest.TestCase):
 
     def test_no_store_means_no_offer(self):
         self.assertIsNone(morning.answer("yes", None))
+
+
+class NoDoubleGoodMorningTests(MorningGreetingTests):
+    """FUT-82: the routine, a sunrise and the face greeting don't repeat each other."""
+
+    def test_after_the_good_morning_routine_briefed_only_the_music_offer(self):
+        morning.note("routine", briefed=True, now=datetime(2026, 12, 7, 7, 5, tzinfo=UTC).timestamp())
+        text = self.at(FakeHA(), 2026, 12, 7, 7, 30)
+        self.assertEqual(text, "Morning, Jaco. Look who's up. Shall I put some music on everywhere?")
+
+    def test_after_the_routine_with_music_already_on_nothing_is_said(self):
+        morning.note("routine", briefed=True, now=datetime(2026, 12, 7, 7, 5, tzinfo=UTC).timestamp())
+        ha = FakeHA(music=1)
+        self.assertEqual(self.at(ha, 2026, 12, 7, 7, 30), "")
+        self.assertEqual(ha.spoken(), [])
+        self.assertEqual(self.at(FakeHA(), 2026, 12, 7, 8, 0), "")  # and the day is used up
+
+    def test_after_a_sunrise_the_briefing_is_still_given_but_not_music_over_music(self):
+        morning.note("sunrise", briefed=False, now=datetime(2026, 12, 7, 6, 45, tzinfo=UTC).timestamp())
+        text = self.at(FakeHA(music=1), 2026, 12, 7, 7, 30)
+        self.assertIn("Today: rain", text)
+        self.assertNotIn("music", text)
+        self.assertIsNone(morning.answer("yes", None, now=datetime(2026, 12, 7, 7, 30, tzinfo=UTC).timestamp()))
+
+    def test_the_routine_after_the_face_greeting_skips_its_briefing(self):
+        from declan.core.execution_results import ExecutionResult, Outcome
+        from declan.ha import briefing
+        from declan.turn import routine_execution_dispatch as dispatch
+        self.at(FakeHA(), 2026, 12, 7, 7, 30)
+        done = ExecutionResult("Good morning.", Outcome.REPORTED_SUCCESS)
+        with patch.object(morning, "_today", return_value=("2026-12-07", 0.0)), \
+                patch.object(briefing, "for_good_morning", return_value="Today: sunny.") as brief:
+            self.assertIs(dispatch._with_briefing(done, "conn", {"guest_mode": "off"}), done)
+        brief.assert_not_called()
+
+    def test_a_new_day_starts_fresh(self):
+        morning.note("routine", briefed=True, now=datetime(2026, 12, 6, 7, 5, tzinfo=UTC).timestamp())
+        self.assertIn("Today: rain", self.at(FakeHA(), 2026, 12, 7, 7, 30))
 
 
 class TurnWiringTests(unittest.TestCase):

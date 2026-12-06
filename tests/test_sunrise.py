@@ -49,6 +49,8 @@ class SunriseTests(unittest.TestCase):
     def setUp(self):
         folder = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.object(sunrise, "PATH", folder / "sunrise.sqlite3"))
+        from declan.ha import morning_greeting
+        self.enterContext(patch.object(morning_greeting, "PATH", folder / "morning.sqlite3"))
         self.enterContext(patch.object(line_freshness, "PATH", folder / "fresh.sqlite3"))
         self.enterContext(patch.object(line_freshness, "_start_top_up", Mock()))
         self.enterContext(patch.object(timers, "resolve_output",

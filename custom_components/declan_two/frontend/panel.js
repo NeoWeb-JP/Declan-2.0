@@ -715,6 +715,9 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <label class="household-toggle"><input type="checkbox" name="briefing_in_good_morning"> Add the briefing after Good Morning</label>
                     <label class="household-toggle"><input type="checkbox" name="calendar_announcements"> Announce calendar events (15 minutes before you need to leave, using Waze drive time from home when the event has a location; all-day events at 19:00 the day before and 07:00 on the day). Off while Guest mode is on or nobody's home.</label>
                     <label class="household-toggle"><input type="checkbox" name="morning_greeting"> Morning greeting: the first face a Kiosk Satellite recognises after 07:00 gets a good morning, today's calendar and weather, and an offer of music everywhere</label>
+                    <label class="household-toggle"><input type="checkbox" name="announce_where_people_are"> Only announce in rooms where someone is (presence, occupancy or motion sensors in the last 10 minutes; rooms without sensors always hear it, and every room does if nobody's seen)</label>
+                    <label class="household-toggle"><input type="checkbox" name="leave_now"> "Time to go" when it's time to leave for an event with a drive, and a warning if traffic adds 10 minutes or more</label>
+                    <label class="household-toggle"><input type="checkbox" name="bin_night"> Bin night: at 19:00 the evening before a collection, say which bins go out</label>
                     <label>Morning music<input name="morning_music" type="text" maxlength="60" autocomplete="off" placeholder="something good"></label>
                     <button type="submit">Save briefing</button>
                   </form>
@@ -3036,6 +3039,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     form.elements.namedItem('calendar_announcements').checked = info.settings.calendar_announcements === true;
     form.elements.namedItem('morning_greeting').checked = info.settings.morning_greeting === true;
     form.elements.namedItem('morning_music').value = info.settings.morning_music || '';
+    for (const key of ['announce_where_people_are', 'leave_now', 'bin_night']) form.elements.namedItem(key).checked = info.settings[key] === true;
     status.textContent = '';
   }
 
@@ -3050,7 +3054,10 @@ class DeclanTwoNativePanel extends HTMLElement {
         briefing_in_good_morning: form.elements.namedItem('briefing_in_good_morning').checked,
         calendar_announcements: form.elements.namedItem('calendar_announcements').checked,
         morning_greeting: form.elements.namedItem('morning_greeting').checked,
-        morning_music: form.elements.namedItem('morning_music').value.trim() || 'something good'}});
+        morning_music: form.elements.namedItem('morning_music').value.trim() || 'something good',
+        announce_where_people_are: form.elements.namedItem('announce_where_people_are').checked,
+        leave_now: form.elements.namedItem('leave_now').checked,
+        bin_night: form.elements.namedItem('bin_night').checked}});
       this.renderHouseInfo(response.house_info);
       status.textContent = 'Saved.';
     } catch {

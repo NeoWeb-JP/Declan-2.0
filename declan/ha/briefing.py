@@ -134,6 +134,29 @@ def calendar(connection, *, now=None, timeout=4):
     return f"On the calendar: {listed}."
 
 
+def bins_tomorrow(connection, *, now=None, timeout=4):
+    """FUT-84: the bins collected tomorrow (["Recycling"]), or [] when none or not set up."""
+    entity = house_info.get("bins")
+    if not entity:
+        return []
+    now = now or datetime.now().astimezone()
+    tomorrow = now.date() + timedelta(days=1)
+    if entity.startswith("calendar."):
+        start = datetime.combine(now.date(), day_time.min, tzinfo=now.tzinfo)
+        events = _events(connection, [entity], start, start + timedelta(days=2), timeout=timeout)
+        return list(dict.fromkeys(summary for day, _, summary in events if day == tomorrow))[:3]
+    state = ha_reads.call(connection, f"/api/states/{entity}", timeout=timeout)
+    if not isinstance(state, dict) or not isinstance(state.get("state"), str):
+        return []
+    raw_attributes = state.get("attributes")
+    attributes: dict = raw_attributes if isinstance(raw_attributes, dict) else {}
+    days = attributes.get("daysTo")
+    if days == 1 or re.search(r"\btomorrow\b", state["state"], re.IGNORECASE):
+        name = attributes.get("friendly_name")
+        return [name if isinstance(name, str) and name.strip() else "The bins"]
+    return []
+
+
 def bins(connection, *, now=None, timeout=4):
     entity = house_info.get("bins")
     if not entity:

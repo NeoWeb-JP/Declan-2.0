@@ -10,7 +10,8 @@ satellite that takes announcements:
   10:30 at Smile Dental. It's a 40 minute drive, so leave in 15 minutes."
   No place, an online meeting (a link, Teams, Zoom...), Waze not set up or not
   answering: 15 minutes before it starts, as before. The drive is checked
-  again every 20 minutes as the event gets closer, so traffic counts.
+  again every 10 minutes as the event gets closer (every 5 in the last hour),
+  so traffic counts.
 - An all-day event: the evening before at 19:00 ("Tomorrow: Edd's birthday.")
   and again on the day at 07:00 ("Today: Edd's birthday.").
 
@@ -31,6 +32,18 @@ Rules:
 - Several events due at once are said together, in one announcement.
 - Switch it off in Settings -> Household -> Morning briefing
   ("Announce calendar events").
+
+Also (FUT-83 to FUT-85):
+
+- Only the rooms where someone is hear it (``occupancy``), with every room as
+  the fallback.
+- Leave now: for an event with a drive, a second, short nudge when it's time
+  to go ("Time to go. Dentist at 10:30 at Smile Dental, a 40 minute drive.").
+- Traffic: if the drive grows by 10 minutes or more after the first reminder,
+  and it isn't time to go yet, Declan says so once with the new leaving time.
+- Bin night: at 19:00 the evening before a collection, "Bin night. Recycling
+  goes out tonight." From the bins calendar or sensor in the briefing
+  settings. Only skipped when nobody's home (Guest mode doesn't hide bins).
 """
 import json
 import random as _random
@@ -45,7 +58,11 @@ from declan.ha import briefing, house_info, satellites
 PATH = Path(__file__).resolve().parents[2] / ".data" / "calendar-announcements.sqlite3"
 LEAD = timedelta(minutes=15)
 MAX_TRAVEL = timedelta(hours=3)  # longer than this is a wrong address, not a drive
-TRAVEL_REFRESH = 20 * 60
+TRAVEL_REFRESH = 10 * 60
+CLOSE_REFRESH = 5 * 60  # in the last hour, so a traffic warning still comes in time
+CLOSE = timedelta(hours=1)
+LEAVE_WINDOW = timedelta(minutes=5)  # a late "time to go" is still useful for 5 minutes
+TRAFFIC_WORSE = 10  # minutes added to the drive before Declan warns
 _ONLINE = re.compile(r"https?://|www\.|\b(?:teams|zoom|google meet|meet\.google|webex|skype|online|virtual|"
                      r"phone|call|facetime|whatsapp)\b|^\+?[\d ()-]{6,}$", re.IGNORECASE)
 _REGIONS = {"US": "us", "CA": "na", "MX": "na", "IL": "il", "AU": "au", "NZ": "au"}
@@ -67,11 +84,17 @@ LINES = {
     "eve": ("Diary check for tomorrow.", "Something for tomorrow, before you forget.",
             "Tomorrow's sorted, I'm just telling you about it."),
     "day": ("Morning diary check.", "Here's today, whether you like it or not.", "Today's big news."),
+    "leave": ("Time to go.", "Keys, wallet, phone. Go.", "Off you go, then."),
+    "traffic": ("Traffic update, and it's not good.", "Bad news from the roads.", "The traffic has opinions today."),
+    "bins": ("Bin night.", "It's bin night, my bru.", "The bins won't walk themselves out."),
 }
 TOPICS = {
     "soon": "a short heads-up that a calendar event is coming up and it's nearly time to go (the details are said straight after)",
     "eve": "a short warning that something is on the calendar tomorrow (the event is said straight after)",
     "day": "a short opener before saying what's on the calendar today (the event is said straight after)",
+    "leave": "a short nudge that it's time to leave the house now for an appointment (details said straight after)",
+    "traffic": "a short warning that traffic has got worse for a trip (the new timing is said straight after)",
+    "bins": "a short reminder that tonight is bin night (which bins is said straight after)",
 }
 FACTS = {"eve": "Tomorrow: {events}.", "day": "Today: {events}."}
 
@@ -82,6 +105,7 @@ def _connect(path=None):
     db = sqlite3.connect(path, timeout=5)
     db.execute("CREATE TABLE IF NOT EXISTS announced (key TEXT PRIMARY KEY, at REAL NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS travel (key TEXT PRIMARY KEY, minutes REAL, checked REAL NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS reminded (key TEXT PRIMARY KEY, drive REAL NOT NULL, at REAL NOT NULL)")
     return db
 
 
@@ -158,10 +182,13 @@ def due_events(rows, now, travel=None):
             key = f"soon|{entity}|{start}|{summary}"
             drive = None
             if travel is not None and travels(location) and moment - MAX_TRAVEL - LEAD <= now < moment:
-                drive = travel(key, location)
+                drive = travel(key, location, close=now >= moment - CLOSE)
             lead = LEAD + timedelta(minutes=drive or 0)
             if moment - lead <= now < moment:
                 due.append((key, "soon", summary, moment, drive, location))
+            if drive and moment - timedelta(minutes=drive) <= now < min(moment, moment - timedelta(minutes=drive)
+                                                                        + LEAVE_WINDOW):
+                due.append(("leave" + key[4:], "leave", summary, moment, drive, location))
             continue
         for kind, when in (("eve", datetime.combine(day - timedelta(days=1), EVENING, tzinfo=now.tzinfo)),
                            ("day", datetime.combine(day, MORNING, tzinfo=now.tzinfo))):
@@ -205,10 +232,25 @@ def _timed(summary, moment, drive, location, now):
     return f"{head} {trip}, so you should already be on your way."
 
 
+def _leave(summary, moment, drive, location):
+    where = place(location)
+    minutes = max(1, round(drive))
+    return (f"{summary} at {moment:%H:%M}" + (f" at {where}" if where else "")
+            + (", a minute's drive." if minutes == 1 else f", a {minutes} minute drive."))
+
+
+def _traffic(summary, moment, drive, now):
+    minutes = max(1, round(drive))
+    leave = (moment - timedelta(minutes=drive) - now).total_seconds() / 60
+    when = (f"leave in {round(leave)} minutes" if leave >= 1.5 else "leave now" if leave > -1
+            else "you should already be on your way")
+    return f"It's now a {minutes} minute drive to {summary}, so {when}."
+
+
 def compose(due, now, *, choose=None):
     """One announcement for everything due, timed events first, or ""."""
     parts = []
-    for kind in ("soon", "day", "eve"):
+    for kind in ("leave", "traffic", "soon", "day", "eve", "bins"):
         items = [item for item in due if item[1] == kind][:MAX_EVENTS]
         if not items:
             continue
@@ -216,6 +258,13 @@ def compose(due, now, *, choose=None):
         if kind == "soon":
             parts.extend(_timed(summary, moment, drive, location, now)
                          for _, _, summary, moment, drive, location in items)
+        elif kind == "leave":
+            parts.extend(_leave(summary, moment, drive, location) for _, _, summary, moment, drive, location in items)
+        elif kind == "traffic":
+            parts.extend(_traffic(summary, moment, drive, now) for _, _, summary, moment, drive, _ in items)
+        elif kind == "bins":
+            names = _join([item[2] for item in items])
+            parts.append(f"{names} {'go' if len(items) > 1 or names.endswith('s') else 'goes'} out tonight.")
         else:
             parts.append(FACTS[kind].replace("{events}", _join([item[2] for item in items])))
     from declan.ha import household_language
@@ -232,7 +281,7 @@ def suspended(house):
 
 def due(connection, *, now=None, quiet=None, choose=None, path=None):
     """Announce whatever is due. Called about once a minute; returns the text said (or "")."""
-    if connection is None or not enabled():
+    if connection is None or not (enabled() or _setting("bin_night")):
         return ""
     now = now or datetime.now().astimezone()
     from declan.ha import household_entities
@@ -240,33 +289,96 @@ def due(connection, *, now=None, quiet=None, choose=None, path=None):
         guest_entity = household_entities.guest_mode()
     except ValueError:
         guest_entity = "input_boolean.guest_mode"
+    rows = []
     try:
         house = briefing.ha_reads.template(connection, _HOUSE.replace("GUEST", json.dumps(guest_entity)), timeout=5)
-        calendars = _calendars(connection)
-        if not calendars:
-            return ""
-        start = datetime.combine(now.date(), day_time.min, tzinfo=now.tzinfo)
-        rows = _read_events(connection, calendars, start, start + timedelta(days=2))
+        calendars = _calendars(connection) if enabled() else []
+        if calendars:
+            start = datetime.combine(now.date(), day_time.min, tzinfo=now.tzinfo)
+            rows = _read_events(connection, calendars, start, start + timedelta(days=2))
     except (OSError, ValueError, TypeError, TimeoutError):
         return ""  # Home Assistant isn't answering: try again next minute
     found = due_events(rows, now, travel=_traveller(connection, now, path))
+    if not _setting("leave_now"):
+        found = [event for event in found if event[1] != "leave"]
     if quiet is None:
         from declan.turn import personality_policy
         quiet = personality_policy.quiet_hours(now)
     if quiet:
-        found = [event for event in found if event[1] != "soon"]
+        found = [event for event in found if event[1] not in {"soon", "leave"}]
     with closing(_connect(path)) as db, db:
         db.execute("DELETE FROM announced WHERE at < ?", (now.timestamp() - KEEP_DAYS * 86400,))
+        db.execute("DELETE FROM reminded WHERE at < ?", (now.timestamp() - KEEP_DAYS * 86400,))
         fresh = [event for event in found
                  if db.execute("SELECT 1 FROM announced WHERE key = ?", (event[0],)).fetchone() is None]
+        # A first reminder that's already at (or past) leaving time makes the "time to go" redundant.
+        for event in fresh:
+            if event[1] == "soon" and event[4] and (event[3] - timedelta(minutes=event[4]) - now) <= timedelta(
+                    minutes=1.5):
+                fresh = [other for other in fresh if other[0] != "leave" + event[0][4:]]
+                db.execute("INSERT OR IGNORE INTO announced VALUES (?, ?)", ("leave" + event[0][4:], now.timestamp()))
+        if not quiet and _setting("leave_now"):
+            worse = _worse_traffic(db, found, now)
+            warned = {event[0][len("traffic"):] for event in worse}
+            fresh = [event for event in fresh if not (event[1] == "leave" and event[0][len("leave"):] in warned)]
+            db.executemany("INSERT OR IGNORE INTO announced VALUES (?, ?)",
+                           [("leave" + suffix, now.timestamp()) for suffix in warned])  # the warning says when to go
+            fresh += worse
         # Used up whether or not it's said, so a suspended reminder never turns up late.
         db.executemany("INSERT OR IGNORE INTO announced VALUES (?, ?)",
                        [(event[0], now.timestamp()) for event in fresh])
-    if not fresh or suspended(house):
+        db.executemany("INSERT OR IGNORE INTO reminded VALUES (?, ?, ?)",
+                       [(event[0], event[4], now.timestamp()) for event in fresh if event[1] == "soon" and event[4]])
+    nobody_home = suspended({**house, "guest": "off"}) if isinstance(house, dict) else True
+    if suspended(house):
+        fresh = []  # Guest mode or nobody home: the calendar stays quiet
+    bins = [] if nobody_home else _bin_night(connection, now, path=path)
+    fresh += bins
+    if not fresh:
         return ""
     text = compose(fresh, now, choose=choose)
     announce(connection, text)
     return text
+
+
+def _setting(key):
+    try:
+        return house_info.get(key) is True
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def _worse_traffic(db, found, now):
+    """FUT-85: events reminded about whose drive has grown by TRAFFIC_WORSE minutes, before leaving time."""
+    worse = []
+    for event in found:
+        key, kind, summary, moment, drive, location = event
+        if kind != "soon" or not drive:
+            continue
+        row = db.execute("SELECT drive FROM reminded WHERE key = ?", (key,)).fetchone()
+        if row is None or drive - row[0] < TRAFFIC_WORSE or now >= moment:
+            continue
+        warn = "traffic" + key[4:]
+        if db.execute("SELECT 1 FROM announced WHERE key = ?", (warn,)).fetchone() is None:
+            worse.append((warn, "traffic", summary, moment, drive, location))
+    return worse
+
+
+def _bin_night(connection, now, *, path=None):
+    """FUT-84: at 19:00 the evening before a collection, which bins go out. Once per evening."""
+    evening = datetime.combine(now.date(), EVENING, tzinfo=now.tzinfo)
+    if not _setting("bin_night") or not evening <= now < evening + LATE:
+        return []
+    key = f"bins|{now.date().isoformat()}"
+    with closing(_connect(path)) as db, db:
+        if db.execute("SELECT 1 FROM announced WHERE key = ?", (key,)).fetchone():
+            return []
+        try:
+            names = briefing.bins_tomorrow(connection, now=now)
+        except (OSError, ValueError, TypeError, TimeoutError):
+            return []  # try again next minute
+        db.execute("INSERT OR IGNORE INTO announced VALUES (?, ?)", (key, now.timestamp()))
+    return [(key, "bins", name, None, None, "") for name in names]
 
 
 def _region(connection):
@@ -297,11 +409,11 @@ def _traveller(connection, now, path):
     """travel(key, location): the drive in minutes, cached and refreshed every TRAVEL_REFRESH seconds."""
     region: list[str] = []
 
-    def travel(key, location):
+    def travel(key, location, close=False):
         stamp = now.timestamp()
         with closing(_connect(path)) as db:
             row = db.execute("SELECT minutes, checked FROM travel WHERE key = ?", (key,)).fetchone()
-        if row is not None and stamp - row[1] < TRAVEL_REFRESH:
+        if row is not None and stamp - row[1] < (CLOSE_REFRESH if close else TRAVEL_REFRESH):
             return row[0]
         if not region:
             region.append(_region(connection))
@@ -318,9 +430,11 @@ def _traveller(connection, now, path):
 
 
 def targets(connection):
-    """Every satellite that can take announcements and is online."""
+    """Satellites that can take announcements and are online, in the rooms where someone is (FUT-83)."""
+    from declan.ha import music_dip, occupancy
     rows = satellites.from_connection(connection)
-    return [row["entity_id"] for row in rows if row["capabilities"]["announce"] and row["state"] not in _OFFLINE]
+    online = [row["entity_id"] for row in rows if row["capabilities"]["announce"] and row["state"] not in _OFFLINE]
+    return occupancy.where_people_are(music_dip.caller(connection), online)
 
 
 def announce(connection, text):
