@@ -28,7 +28,8 @@ reached: "My history books are offline, my bru."
 import json
 import logging
 import os
-import random as _random
+import secrets
+from random import SystemRandom
 import re
 import sqlite3
 import threading
@@ -47,6 +48,7 @@ DAY = 86400
 FEED = "https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/{month:02d}/{day:02d}"
 USER_AGENT = "Declan/2 (home voice butler; https://github.com/NeoWeb-JP/Declan-2.0)"
 _LOCK = threading.Lock()
+_RANDOM = SystemRandom()
 
 _LEAD = r"(?:(?:can|could|would|will) you |please |go on,? |ok,? |okay,? )*"
 _TAIL = r"(?: please| then| now| for me| declan)*"
@@ -331,7 +333,7 @@ def _pick(kind, choose=None):
         from declan.turn import line_freshness
         return line_freshness.pick(f"trivia:{kind}", LINES[kind], topic=TOPICS[kind])
     except Exception:  # noqa: BLE001
-        return _random.choice(LINES[kind])
+        return secrets.choice(LINES[kind])
 
 
 def _fallback(kind, topic, avoid, values):
@@ -339,7 +341,7 @@ def _fallback(kind, topic, avoid, values):
     if topic:
         return None
     seen = {_norm(text) for text in avoid}
-    for line in _random.sample(FALLBACK[kind], len(FALLBACK[kind])):
+    for line in _RANDOM.sample(FALLBACK[kind], len(FALLBACK[kind])):
         if _norm(line) not in seen and (kind == "fact" or _fits(line, values)):
             return line
     return None

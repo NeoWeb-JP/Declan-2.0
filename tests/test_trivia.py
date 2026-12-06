@@ -5,6 +5,7 @@ import os
 import unittest
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
@@ -35,7 +36,7 @@ class Feed:
         return io.BytesIO(self.body)
 
 
-EVENTS = [
+EVENTS: list[dict[str, Any]] = [
     {"year": 2004, "text": "A world event happens in Peru", "pages": [{"title": "Peru", "description": "Country"}]},
     {"year": 1994, "text": "Nelson Mandela opens something in Pretoria", "pages": []},
     {"year": 1953, "text": "The Queen visits Wales", "pages": []},
