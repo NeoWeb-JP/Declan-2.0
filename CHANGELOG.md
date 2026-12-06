@@ -4,6 +4,17 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Calendar announcements (FUT-79).** Declan now tells the house what's coming up on the calendar, on every satellite that takes announcements: a meeting or event 15 minutes before it starts ("Heads up. Dentist at 10:30, in 15 minutes."), and an all-day event at 19:00 the evening before and again at 07:00 on the day. Several events due together are said in one go.
+  - **Suspended while Guest mode is on or nobody's home** (every Home Assistant person away). A suspended reminder is dropped, not said later. Timed events aren't announced in quiet hours (23:00 to 07:00).
+  - Uses the briefing's calendars (Settings → Household → Morning briefing → Calendars): put your shared calendar there, or leave it empty for every calendar except the bins one. Each reminder is said once; if Declan was down, an event that has already started is skipped rather than announced late.
+  - Switch it off with **Announce calendar events** in the same section.
+- **Morning greeting by face (FUT-80).** After 07:00, the first time a Kiosk Satellite recognises a face, Declan greets them by name on that kiosk, says what's on the calendar today and the weather, and asks "Shall I put some music on everywhere?". "Yes" plays the morning music on every speaker; "yes, play Afrikaans" plays that instead; "no" is fine.
+  - **Once a day**, until 12:00, whoever is seen first. It's recorded before Declan speaks, so a restart, a second kiosk or a failed announcement doesn't repeat it.
+  - Only recognised faces count (Kiosk Satellite → Ground Control → Vision Match → **Enable face recognition**, with your faces enrolled), so guests and the dog walking past don't set it off. In Guest mode the calendar is left out.
+  - Kiosks that can listen for a reply ask and listen straight away; others announce it, and the answer works for 3 minutes after "Howzit Declan".
+  - Settings → Household → Morning briefing: **Morning greeting** on/off and **Morning music** (default "something good").
+  - **Manual steps:** update the Declan 2.0 integration in Home Assistant for the new settings; turn on face recognition and the ESPHome kiosk entities in Kiosk Satellite on each Show.
+
 - **Declan no longer says "{pet_dog}" out loud.** Saying "good morning" could get "{pet_dog} would like breakfast, {pet_cat} would like better staff…" read out word for word. Routine and command responses (Settings → Routines) skipped the step that fills in the names, so the Good Morning, Good Night, Movie and Sexy Time lines with a pet or person in them came out raw. They now say the name, or "the dog", "the cat", "the cook" or "your partner" when no name is set.
 - **People, pets and home details in Settings → Household.** No more editing `declan.env` for these:
   - **People and pets:** first person (the cook) and second person, plus dogs, cats and chickens. Each pet box takes several names separated by commas (up to 8): a line about the dog or cat picks a different one each time ("Scout would like breakfast", next time "Rex"), and the chickens are named as a flock ("Henrietta, Mabel and Doris") or one at a time. Letters, spaces, apostrophes and hyphens.

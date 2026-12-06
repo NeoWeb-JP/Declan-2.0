@@ -701,7 +701,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                   </form>
                   <p class="house-info-status muted" role="status" aria-live="polite"></p>
                 </details>
-                <details class="house-info"><summary>Morning briefing</summary>
+                <details class="house-info"><summary>Morning briefing, calendar announcements and morning greeting</summary>
                   <p class="muted">"What's my day look like?" (and after Good Morning, if ticked): the weather, bins when they go out today or tomorrow, today's calendar and the car, in about 15 seconds. Guests only get the weather and bins. Anything missing or not answering is skipped.</p>
                   <form class="house-info-form briefing-form">
                     <fieldset><legend>Include</legend>
@@ -713,6 +713,9 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <label>Calendars<input name="calendars" type="text" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Empty: all calendars, e.g. calendar.family, calendar.work"></label>
                     <label>Bin collections<input name="bins" type="text" maxlength="110" autocomplete="off" spellcheck="false" placeholder="calendar.bins or sensor.recycling"></label>
                     <label class="household-toggle"><input type="checkbox" name="briefing_in_good_morning"> Add the briefing after Good Morning</label>
+                    <label class="household-toggle"><input type="checkbox" name="calendar_announcements"> Announce calendar events (15 minutes before; all-day events at 19:00 the day before and 07:00 on the day). Off while Guest mode is on or nobody's home.</label>
+                    <label class="household-toggle"><input type="checkbox" name="morning_greeting"> Morning greeting: the first face a Kiosk Satellite recognises after 07:00 gets a good morning, today's calendar and weather, and an offer of music everywhere</label>
+                    <label>Morning music<input name="morning_music" type="text" maxlength="60" autocomplete="off" placeholder="something good"></label>
                     <button type="submit">Save briefing</button>
                   </form>
                   <p class="briefing-status muted" role="status" aria-live="polite"></p>
@@ -3025,6 +3028,9 @@ class DeclanTwoNativePanel extends HTMLElement {
     form.elements.namedItem('calendars').value = info.settings.calendars || '';
     form.elements.namedItem('bins').value = info.settings.bins || '';
     form.elements.namedItem('briefing_in_good_morning').checked = info.settings.briefing_in_good_morning === true;
+    form.elements.namedItem('calendar_announcements').checked = info.settings.calendar_announcements === true;
+    form.elements.namedItem('morning_greeting').checked = info.settings.morning_greeting === true;
+    form.elements.namedItem('morning_music').value = info.settings.morning_music || '';
     status.textContent = '';
   }
 
@@ -3036,11 +3042,14 @@ class DeclanTwoNativePanel extends HTMLElement {
       const response = await this._hass.callApi('POST', 'declan_two/household', {save_house_info: {
         briefing, calendars: form.elements.namedItem('calendars').value.trim(),
         bins: form.elements.namedItem('bins').value.trim(),
-        briefing_in_good_morning: form.elements.namedItem('briefing_in_good_morning').checked}});
+        briefing_in_good_morning: form.elements.namedItem('briefing_in_good_morning').checked,
+        calendar_announcements: form.elements.namedItem('calendar_announcements').checked,
+        morning_greeting: form.elements.namedItem('morning_greeting').checked,
+        morning_music: form.elements.namedItem('morning_music').value.trim() || 'something good'}});
       this.renderHouseInfo(response.house_info);
       status.textContent = 'Saved.';
     } catch {
-      status.textContent = 'Could not save that. Calendars must be calendar entities separated by commas; bins a calendar or sensor entity.';
+      status.textContent = 'Could not save that. Calendars must be calendar entities separated by commas; bins a calendar or sensor entity; morning music up to 60 letters or numbers.';
     }
   }
 
