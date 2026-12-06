@@ -5,6 +5,7 @@ This file records significant repository changes. Historical releases are availa
 ## Unreleased
 
 - **Tests pass on any date (FUT-81).** About a dozen personality and response-line tests failed at random every December, because Christmas mode switches itself on from 1 December and swaps in Christmas lines. Those tests now pin "today" to a day outside the season (`tests/season.py`); the Christmas tests still set their own dates. The full suite is green again, so a real failure stands out. No change to Declan himself.
+- **Browser test tools: cross-spawn 7.0.6 → 7.1.2.** A critical advisory for cross-spawn 7.0.0 to 7.1.0 (command injection on Windows, published 28 Nov 2026) made the CI `npm audit` step fail on every PR. It's a test-only dependency (via c8); 7.1.2 has the same dependencies.
 
 - **Declan no longer says "{pet_dog}" out loud.** Saying "good morning" could get "{pet_dog} would like breakfast, {pet_cat} would like better staff…" read out word for word. Routine and command responses (Settings → Routines) skipped the step that fills in the names, so the Good Morning, Good Night, Movie and Sexy Time lines with a pet or person in them came out raw. They now say the name, or "the dog", "the cat", "the cook" or "your partner" when no name is set.
 - **People, pets and home details in Settings → Household.** No more editing `declan.env` for these:
