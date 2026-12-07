@@ -14,7 +14,12 @@ Running it uses the room that heard you and the current time of day, falling
 back to that room's "any time" usual. Each step is an ordinary Declan command
 said in that room, so a failed step is reported and the rest still run.
 
-Per room, not per person, until speaker recognition is reliable (FUT-07).
+Per person too (FUT-07): when a Kiosk Satellite's Voice Match recognises
+who's talking, "my usual ..." is theirs. "The usual" then runs their usual for
+that room and time first, falling back to the room's household usual. "The
+usual for here is ..." (or an unrecognised voice) stays the household's.
+Recognition only picks whose usual; it never permits anything the steps
+wouldn't already allow.
 Guests can ask for the usual but can't set or forget one. Local only (SQLite).
 Version 2 (Declan suggesting a usual from History) is not built yet.
 """
@@ -131,6 +136,18 @@ def match(text):
     return None
 
 
+def personal(text):
+    """True when the phrase says "my usual" / "my usuals"."""
+    return isinstance(text, str) and re.search(r"\bmy usuals?\b", _clean(text)) is not None
+
+
+def person_key(person):
+    person = " ".join(str(person or "").casefold().split())
+    if person and not re.fullmatch(r"[^\W\d_][\w' .\-]{0,39}", person):
+        raise ValueError("That doesn't look like a name.")
+    return person
+
+
 def window_at(moment=None):
     hour = (moment or datetime.now().astimezone()).hour
     if hour >= STARTS["night"] or hour < STARTS["morning"]:
@@ -146,9 +163,20 @@ def _connect(path=None):
     path = Path(PATH if path is None else path)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=5)
-    db.execute("CREATE TABLE IF NOT EXISTS usuals (room TEXT NOT NULL, window TEXT NOT NULL, steps TEXT NOT NULL, "
-               "saved_at REAL NOT NULL, PRIMARY KEY (room, window))")
+    columns = [row[1] for row in db.execute("PRAGMA table_info(usuals)")]
+    if columns and "person" not in columns:
+        # FUT-07: usuals before per-person ones all belong to the household ("").
+        with db:
+            db.execute("ALTER TABLE usuals RENAME TO usuals_rooms")
+            db.execute(_TABLE)
+            db.execute("INSERT INTO usuals SELECT '', room, window, steps, saved_at FROM usuals_rooms")
+            db.execute("DROP TABLE usuals_rooms")
+    db.execute(_TABLE.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS"))
     return db
+
+
+_TABLE = ("CREATE TABLE usuals (person TEXT NOT NULL DEFAULT '', room TEXT NOT NULL, window TEXT NOT NULL, "
+          "steps TEXT NOT NULL, saved_at REAL NOT NULL, PRIMARY KEY (person, room, window))")
 
 
 def room_key(room):
@@ -158,49 +186,57 @@ def room_key(room):
     return room
 
 
-def save(room, window, steps, *, now=None, path=None):
-    room = room_key(room)
+def save(room, window, steps, *, person="", now=None, path=None):
+    room, person = room_key(room), person_key(person)
     if window not in WINDOWS:
         raise ValueError("Choose morning, afternoon, evening, night or any time.")
     steps = steps_from(", ".join(steps)) if isinstance(steps, (list, tuple)) else steps_from(steps)
     with closing(_connect(path)) as db, db:
-        exists = db.execute("SELECT 1 FROM usuals WHERE room = ? AND window = ?", (room, window)).fetchone()
+        exists = db.execute("SELECT 1 FROM usuals WHERE person = ? AND room = ? AND window = ?",
+                            (person, room, window)).fetchone()
         if not exists and db.execute("SELECT COUNT(*) FROM usuals").fetchone()[0] >= MAX_USUALS:
             raise ValueError("That's too many usuals. Forget a few first.")
-        db.execute("INSERT INTO usuals VALUES (?, ?, ?, ?) ON CONFLICT(room, window) DO UPDATE SET "
+        db.execute("INSERT INTO usuals VALUES (?, ?, ?, ?, ?) ON CONFLICT(person, room, window) DO UPDATE SET "
                    "steps = excluded.steps, saved_at = excluded.saved_at",
-                   (room, window, json.dumps(steps), time() if now is None else now))
+                   (person, room, window, json.dumps(steps), time() if now is None else now))
     return steps
 
 
-def get(room, window, *, path=None):
+def get(room, window, *, person="", path=None):
     with closing(_connect(path)) as db:
-        row = db.execute("SELECT steps FROM usuals WHERE room = ? AND window = ?", (room_key(room), window)).fetchone()
+        row = db.execute("SELECT steps FROM usuals WHERE person = ? AND room = ? AND window = ?",
+                         (person_key(person), room_key(room), window)).fetchone()
     return json.loads(row[0]) if row else None
 
 
-def find(room, moment=None, *, path=None):
-    """(window, steps) for the room right now, or None. A timed usual beats "any time"."""
+def find(room, moment=None, *, person="", path=None):
+    """(window, steps) for the room right now, or None. A timed usual beats "any time".
+
+    With ``person``, their own usual for the room beats the household's.
+    """
     current = window_at(moment)
-    for window in (current, "any"):
-        steps = get(room, window, path=path)
-        if steps:
-            return window, steps
+    for owner in dict.fromkeys((person_key(person), "")):
+        for window in (current, "any"):
+            steps = get(room, window, person=owner, path=path)
+            if steps:
+                return window, steps
     return None
 
 
-def forget(room, window, *, path=None):
+def forget(room, window, *, person="", path=None):
     with closing(_connect(path)) as db, db:
-        return db.execute("DELETE FROM usuals WHERE room = ? AND window = ?", (room_key(room), window)).rowcount > 0
+        return db.execute("DELETE FROM usuals WHERE person = ? AND room = ? AND window = ?",
+                          (person_key(person), room_key(room), window)).rowcount > 0
 
 
 def listing(*, path=None):
     with closing(_connect(path)) as db:
-        rows = db.execute("SELECT room, window, steps, saved_at FROM usuals").fetchall()
+        rows = db.execute("SELECT person, room, window, steps, saved_at FROM usuals").fetchall()
     order = {window: index for index, window in enumerate(WINDOWS)}
-    rows.sort(key=lambda row: (row[0], order.get(row[1], 9)))
-    return [{"room": room, "window": window, "steps": json.loads(steps), "saved_at": saved_at}
-            for room, window, steps, saved_at in rows]
+    rows.sort(key=lambda row: (row[0], row[1], order.get(row[2], 9)))
+    return [{"room": room, "window": window, "steps": json.loads(steps), "saved_at": saved_at,
+             **({"person": person} if person else {})}
+            for person, room, window, steps, saved_at in rows]
 
 
 def _line(kind):
@@ -216,45 +252,56 @@ def _where(room):
     return f"the {room}"
 
 
-def answer(request, *, here, guest=False, moment=None, path=None):
-    """Reply text for set/ask/list/forget. ``here`` is the room that heard you, or None."""
+def _whose(person, room):
+    """"the lounge", or "your lounge" for a personal usual."""
+    return f"your {room}" if person else _where(room)
+
+
+def answer(request, *, here, guest=False, person="", moment=None, path=None):
+    """Reply text for set/ask/list/forget. ``here`` is the room that heard you, or None.
+
+    ``person`` is whose usual ("" is the household's): pass it only for "my usual"
+    from someone Voice Match recognised.
+    """
     kind, room, window, steps = request
     room = room or here
     if kind in {"set", "forget"} and guest:
         return "Nice try. Only the household gets to change the usual."
     if kind == "list":
-        rows = listing(path=path)
+        rows = [row for row in listing(path=path) if row.get("person", "") in {"", person_key(person)}]
         if not rows:
             return "Nobody's told me a usual yet."
-        return " ".join(f"{_where(row['room']).capitalize()} {LABELS[row['window']]}: {_spoken(row['steps'])}."
+        return " ".join(f"{_whose(row.get('person'), row['room']).capitalize()} {LABELS[row['window']]}: "
+                        f"{_spoken(row['steps'])}."
                         for row in rows[:6]) + (f" And {len(rows) - 6} more in Settings." if len(rows) > 6 else "")
     if room is None:
         return "Which room? I can't tell where you are. Say 'the usual for the lounge'."
+    whose = _whose(person, room)
     if kind == "set":
-        saved = save(room, window, steps, path=path)
-        return f"{_line('saved')} The usual for {_where(room)} {LABELS[window]}: {_spoken(saved)}."
+        saved = save(room, window, steps, person=person, path=path)
+        return f"{_line('saved')} The usual for {whose} {LABELS[window]}: {_spoken(saved)}."
     if kind == "forget":
-        if forget(room, window, path=path):
-            return f"Forgotten. No usual for {_where(room)} {LABELS[window]} any more."
-        return f"There wasn't a usual for {_where(room)} {LABELS[window]}."
+        if forget(room, window, person=person, path=path):
+            return f"Forgotten. No usual for {whose} {LABELS[window]} any more."
+        return f"There wasn't a usual for {whose} {LABELS[window]}."
     # ask
     if window is not None:
-        found = get(room, window, path=path)
+        found = get(room, window, person=person, path=path) or (get(room, window, path=path) if person else None)
         found = (window, found) if found else None
     else:
-        found = find(room, moment, path=path)
+        found = find(room, moment, person=person, path=path)
     if not found:
         return f"You haven't told me the usual for {_where(room)} yet."
     return f"The usual for {_where(room)} {LABELS[found[0]]} is {_spoken(found[1])}."
 
 
-def run(here, dispatch, *, moment=None, path=None):
+def run(here, dispatch, *, person="", moment=None, path=None):
     """(reply, outcome) for "the usual" in the room that heard you."""
     from declan.core.execution_results import Outcome
     from declan.turn import compound_commands
     if here is None:
         return "Which room? I can't tell where you are.", Outcome.UNRESOLVED
-    found = find(here, moment, path=path)
+    found = find(here, moment, person=person, path=path)
     if not found:
         return (f"You haven't told me the usual for {_where(here)} yet. Say 'my usual for {_where(here)} "
                 "in the evening is lamps to 40% and play chill music'."), Outcome.UNRESOLVED

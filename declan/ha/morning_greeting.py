@@ -10,8 +10,10 @@ the weather, and asks whether to put some music on everywhere. "Yes" (or
   -> Enable face recognition). Only a recognised face counts, so a guest or
   the dog walking past doesn't start it. Recognising a face is never
   authorisation: the greeting only reads and offers music.
-- Once a day, between 07:00 and 12:00. Whoever is seen first gets it; nobody
-  else is greeted again that day, and a missed morning isn't made up later.
+- Once a day per person, between 07:00 and 12:00 (FUT-07). Jaco seen in the
+  kitchen at 07:10 gets his good morning; Edd seen in the lounge at 08:30 gets
+  his own. Everyone in view together shares one greeting. A missed morning
+  isn't made up later.
 - Guest mode: still a greeting, the weather and the music offer, but not the
   calendar (it stays private, as in the briefing).
 - Satellites that can listen for a reply (START_CONVERSATION) ask and listen
@@ -22,10 +24,12 @@ the weather, and asks whether to put some music on everywhere. "Yes" (or
 - Switch it off in Settings -> Household -> Morning briefing.
 
 No double good morning (FUT-82): the Good Morning routine, a sunrise wake-up
-and this greeting note that they've said good morning today. If the briefing
-has already been given (by the routine, or by this greeting), the next one
-leaves it out; if music is already playing anywhere, the music offer is left
-out; and if that leaves nothing but a name, nothing is said at all.
+and this greeting note that they've said good morning today. If the routine
+or sunrise has already given the briefing, the greeting leaves it out (someone
+greeted earlier by face doesn't count: the next person wasn't there to hear
+it); if music is already playing anywhere, the music offer is left out; and if
+the routine said good morning and that leaves nothing but a name, nothing is
+said at all.
 """
 import json
 import secrets
@@ -91,6 +95,10 @@ def _connect(path=None):
                "DEFAULT 0)")
     db.execute("CREATE TABLE IF NOT EXISTS said (day TEXT NOT NULL, source TEXT NOT NULL, briefed INTEGER NOT NULL, "
                "at REAL NOT NULL)")
+    # FUT-07: one greeting per person per day. ``greeted`` keeps one row per day for the
+    # music offer (the latest greeting's); ``people`` records who has been greeted.
+    db.execute("CREATE TABLE IF NOT EXISTS people (day TEXT NOT NULL, person TEXT NOT NULL, "
+               "PRIMARY KEY (day, person))")
     return db
 
 
@@ -111,14 +119,19 @@ def note(source, *, briefed, now=None, path=None):
         pass  # a missed note only risks a repeat
 
 
-def said_today(*, now=None, path=None):
-    """(any good morning today, briefing already given today)."""
+def said_today(*, now=None, path=None, household_only=False):
+    """(any good morning today, briefing already given today).
+
+    ``household_only`` counts only the routine and sunrise, which the whole
+    house hears, not a face greeting given to someone else.
+    """
     if not Path(PATH if path is None else path).exists():
         return False, False
     day, _ = _today(now)
     try:
         with closing(_connect(path)) as db:
-            rows = db.execute("SELECT briefed FROM said WHERE day = ?", (day,)).fetchall()
+            rows = db.execute("SELECT briefed FROM said WHERE day = ? AND (? = 0 OR source != 'face')",
+                              (day, int(household_only))).fetchall()
     except (OSError, sqlite3.Error):
         return False, False
     return bool(rows), any(row[0] for row in rows)
@@ -148,13 +161,14 @@ def _names(face, in_view):
     return list(dict.fromkeys(name for name in names if _NAME.fullmatch(name)))[:4]
 
 
-def seen(rows):
-    """(names, satellite, device) for the first kiosk that recognises someone, or None."""
+def seen(rows, greeted=()):
+    """(names, satellite, device) for the first kiosk that recognises someone not yet greeted, or None."""
+    done = {name.casefold() for name in greeted}
     for row in rows if isinstance(rows, list) else ():
         if not (isinstance(row, list) and len(row) == 5 and all(isinstance(value, str) for value in row)
                 and _FACE.fullmatch(row[0]) and _SATELLITE.fullmatch(row[3])):
             continue
-        names = _names(row[1], row[2])
+        names = [name for name in _names(row[1], row[2]) if name.casefold() not in done]
         if names:
             return names, row[3], row[4]
     return None
@@ -222,7 +236,7 @@ def _say(connection, satellite, text):
 
 
 def due(connection, *, now=None, choose=None, path=None):
-    """Greet the first recognised face of the morning. Called every few seconds; returns the text said (or "")."""
+    """Greet each recognised face once a morning. Called every few seconds; returns the text said (or "")."""
     if connection is None or not enabled():
         return ""
     clock = None if now is None else now.timestamp()  # tests pass a fixed clock
@@ -231,8 +245,7 @@ def due(connection, *, now=None, choose=None, path=None):
         return ""
     day = now.date().isoformat()
     with closing(_connect(path)) as db:
-        if db.execute("SELECT 1 FROM greeted WHERE day = ?", (day,)).fetchone():
-            return ""
+        greeted = [row[0] for row in db.execute("SELECT person FROM people WHERE day = ?", (day,))]
     from declan.ha import household_entities
     try:
         guest_entity = household_entities.guest_mode()
@@ -242,20 +255,24 @@ def due(connection, *, now=None, choose=None, path=None):
         house = briefing.ha_reads.template(connection, _TEMPLATE.replace("GUEST", json.dumps(guest_entity)), timeout=4)
     except (OSError, ValueError, TypeError, TimeoutError):
         return ""
-    found = seen(house.get("faces")) if isinstance(house, dict) else None
+    found = seen(house.get("faces"), greeted) if isinstance(house, dict) else None
     if found is None:
         return ""
     names, satellite, device = found
     with closing(_connect(path)) as db, db:
         # Used up before speaking, so a slow satellite can't get a second greeting.
-        inserted = db.execute("INSERT OR IGNORE INTO greeted (day, at, names, satellite, device, offer_until) "
-                              "VALUES (?, ?, ?, ?, ?, ?)",
-                              (day, now.timestamp(), ", ".join(names), satellite, device,
-                               now.timestamp() + OFFER_SECONDS)).rowcount
+        inserted = sum(db.execute("INSERT OR IGNORE INTO people VALUES (?, ?)", (day, name.casefold())).rowcount
+                       for name in names)
+        if inserted:
+            db.execute("INSERT INTO greeted (day, at, names, satellite, device, offer_until) VALUES (?, ?, ?, ?, ?, ?) "
+                       "ON CONFLICT(day) DO UPDATE SET at = excluded.at, names = excluded.names, "
+                       "satellite = excluded.satellite, device = excluded.device, offer_until = excluded.offer_until, "
+                       "answered = 0",
+                       (day, now.timestamp(), ", ".join(names), satellite, device, now.timestamp() + OFFER_SECONDS))
     if not inserted:
         return ""
     guest = house.get("guest") != "off"  # unknown Guest mode keeps the calendar private
-    already, briefed = said_today(now=now, path=path)
+    already, briefed = said_today(now=now, path=path, household_only=True)
     offer = house.get("music") == 0  # music already on somewhere: don't offer more
     if already and briefed and not offer:
         return ""  # the routine or sunrise said it all; a bare "morning" isn't worth interrupting for
