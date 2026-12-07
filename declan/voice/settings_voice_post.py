@@ -152,7 +152,8 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                     steps = usual.save(target.get("room"), target.get("window"), target.get("steps"))
                     handler.send_json(200, {"saved": True, "steps": steps})
                 else:
-                    handler.send_json(200, {"forgotten": usual.forget(target.get("room"), target.get("window"))})
+                    handler.send_json(200, {"forgotten": usual.forget(target.get("room"), target.get("window"),
+                                                                   person=target.get("person") or "")})
             except ValueError as error:
                 handler.send_json(400, {"error": str(error)})
             except (OSError, sqlite3.Error):

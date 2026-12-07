@@ -105,7 +105,9 @@ def valid_usual_change(body):
     if not isinstance(target, dict) or not _usual_room(target.get("room")) or target.get("window") not in USUAL_WINDOWS:
         return False
     if "forget_usual" in body:
-        return set(target) == {"room", "window"}
+        person = target.get("person", "")
+        return (set(target) in ({"room", "window"}, {"room", "window", "person"})
+                and isinstance(person, str) and len(person) <= 40)
     steps = target.get("steps")
     return (set(target) == {"room", "window", "steps"} and isinstance(steps, list) and 0 < len(steps) <= 5
             and all(isinstance(step, str) and 0 < len(step) <= 80 for step in steps))
@@ -117,7 +119,8 @@ def valid_usuals(value):
     return (isinstance(value, list) and len(value) <= 100
             and all(isinstance(row, dict) and _usual_room(row.get("room")) and row.get("window") in USUAL_WINDOWS
                     and isinstance(row.get("steps"), list) and all(isinstance(step, str) for step in row["steps"])
-                    and isinstance(row.get("saved_at"), (int, float)) for row in value))
+                    and isinstance(row.get("saved_at"), (int, float))
+                    and isinstance(row.get("person", ""), str) for row in value))
 
 
 def valid_theme_change(body):

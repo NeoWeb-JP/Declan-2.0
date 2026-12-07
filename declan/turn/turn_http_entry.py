@@ -85,7 +85,11 @@ def handle_post(handler, *, services):
                                       satellite=satellite, services=services, conversation_on=agent_on)
     elif usual_request is not None:
         # FUT-44: "the usual" for the room that heard you and the time of day.
-        dispatch_result = _usual(usual_request, dispatch, services, origin_device or satellite)
+        from declan.turn import heard_person
+        heard = heard_person.from_body(body, source=source)
+        # FUT-07: "my usual" belongs to whoever Voice Match recognised; "the usual" runs theirs first.
+        person = heard.key if usual_request[0] == "run" or usual.personal(effective_message) else ""
+        dispatch_result = _usual(usual_request, dispatch, services, origin_device or satellite, person=person)
     elif braai_request is not None:
         # FUT-43: braai time = Braai music, garden lights and a rain check, with braai sass.
         from declan.turn import conversation_entry
@@ -338,20 +342,20 @@ def _here(services, origin):
     return next(iter(areas), None) if isinstance(areas, dict) else None
 
 
-def _usual(request, dispatch, services, origin):
+def _usual(request, dispatch, services, origin, *, person=""):
     """FUT-44: run, set, ask about or forget the usual for a room."""
     from declan.core.execution_results import Outcome
     from declan.turn import conversation_entry, usual
     here = _here(services, origin)
     try:
         if request[0] == "run":
-            reply, outcome = usual.run(here, dispatch)
+            reply, outcome = usual.run(here, dispatch, person=person)
             return conversation_entry._result_factory(reply, outcome)
         try:
             guest = services.read_guest_mode() != "off"
         except (OSError, ValueError, TypeError, AttributeError):
             guest = True  # unknown Guest Mode can't change the household's usuals
-        reply = usual.answer(request, here=here, guest=guest)
+        reply = usual.answer(request, here=here, guest=guest, person=person)
     except ValueError as error:
         return conversation_entry._result_factory(str(error), Outcome.UNRESOLVED)
     except (OSError, sqlite3.Error) as error:

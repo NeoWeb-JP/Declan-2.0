@@ -2914,7 +2914,8 @@ class DeclanTwoNativePanel extends HTMLElement {
     for (const row of rows) {
       const item = document.createElement('div'); item.className = 'fresh-line';
       const text = document.createElement('span');
-      text.textContent = `${row.room}, ${labels[row.window] || row.window}: ${row.steps.join(', ')}`;
+      const owner = row.person ? `${row.person.charAt(0).toUpperCase()}${row.person.slice(1)}'s ` : '';
+      text.textContent = `${owner}${row.room}, ${labels[row.window] || row.window}: ${row.steps.join(', ')}`;
       const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'Edit';
       edit.addEventListener('click', () => {
         const form = this.shadowRoot.querySelector('.usual-form');
@@ -2926,11 +2927,14 @@ class DeclanTwoNativePanel extends HTMLElement {
       const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Forget';
       remove.addEventListener('click', async () => {
         try {
-          await this._hass.callApi('POST', 'declan_two/household', {forget_usual: {room: row.room, window: row.window}});
+          const target = {room: row.room, window: row.window};
+          if (row.person) target.person = row.person;
+          await this._hass.callApi('POST', 'declan_two/household', {forget_usual: target});
           item.remove(); status.textContent = `Forgot the usual for the ${row.room}.`;
         } catch { status.textContent = 'Could not forget that usual.'; }
       });
-      item.append(text, edit, remove);
+      // A personal usual is set by its owner's voice ("my usual for ..."), so only the household's can be edited here.
+      if (row.person) item.append(text, remove); else item.append(text, edit, remove);
       list.append(item);
     }
   }

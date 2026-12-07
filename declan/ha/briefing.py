@@ -11,6 +11,10 @@ never on the first wake word of the day.
   in order (weather, bins, calendar, car) and the rest dropped if it runs long.
 - Guest mode: weather and bins only. The calendar and the car stay private.
 - Bins are only mentioned when a collection is today or tomorrow.
+
+"What's on my calendar?", "what have I got on tomorrow?": the briefing's
+calendars for today or tomorrow (FUT-07). The household shares one calendar, so
+"my" and "our" read the same one whoever asks. Private in guest mode.
 """
 import os
 import re
@@ -25,6 +29,13 @@ _ASK = re.compile(r"(?:what(?:'s| is| does) (?:my|our|the) day (?:look(?:ing)? l
                   r"|what(?:'s| is) (?:on |happening )?(?:for |on )?today|what(?:'s| is) (?:on )?the plan (?:for )?today"
                   r"|(?:give me |read me |do )?(?:the |my |a |our )?(?:morning |daily )?briefing(?: please)?"
                   r"|brief me(?: please)?|what do i need to know (?:about )?today)")
+_DAY = r"(?: for)?(?: (?P<day>today|tonight|tomorrow))?"
+_CALENDAR_ASK = re.compile(
+    rf"(?:what(?:'s| is)(?: on)? (?:my|our|the) (?:calendar|diary|schedule|agenda)|read (?:me )?(?:my|our|the) calendar"
+    rf"|what(?:'s| is) on (?:my|our|the) calendar){_DAY}"
+    r"|what (?:have|do) (?:i|we) (?:got |have |got on |have on |on )?(?:on )?(?P<when>today|tonight|tomorrow)"
+    r"|what(?:'ve| have) (?:i|we) got (?:on )?(?P<when2>today|tonight|tomorrow)"
+    r"|(?:am i|are we) (?:doing anything|busy) (?P<when3>today|tonight|tomorrow)")
 _CONDITIONS = {
     "clear-night": "clear", "cloudy": "cloudy", "exceptional": "unusual weather", "fog": "foggy", "hail": "hail",
     "lightning": "thunderstorms", "lightning-rainy": "thunderstorms and rain", "partlycloudy": "partly cloudy",
@@ -41,13 +52,19 @@ def _saved_home(key):
 
 
 def match(phrase):
-    """("briefing",) | None."""
+    """("briefing",) | ("calendar", 0 today or 1 tomorrow) | None."""
     if not isinstance(phrase, str):
         return None
     text = " ".join(phrase.casefold().replace("’", "'").split()).strip(" ?.!")
     text = re.sub(r"^(?:declan,? |hey declan,? |howzit declan,? |morning declan,? |good morning declan,? )", "", text)
     text = re.sub(r",? declan$", "", text)
-    return ("briefing",) if _ASK.fullmatch(text) else None
+    if _ASK.fullmatch(text):
+        return ("briefing",)
+    found = _CALENDAR_ASK.fullmatch(text)
+    if found:
+        day = next((word for word in found.groups() if word), "today")
+        return ("calendar", 1 if day == "tomorrow" else 0)
+    return None
 
 
 def _number(value):
@@ -113,7 +130,8 @@ def _calendars(connection):
     return [row for row in rows if isinstance(row, str)] if isinstance(rows, list) else []
 
 
-def calendar(connection, *, now=None, timeout=4):
+def calendar(connection, *, now=None, timeout=4, day=0):
+    """Events left today (``day`` 0) or all of tomorrow (1), or None with no calendars."""
     now = now or datetime.now().astimezone()
     chosen = house_info.split(house_info.get("calendars"))
     if not chosen:
@@ -121,17 +139,20 @@ def calendar(connection, *, now=None, timeout=4):
         chosen = [entity for entity in _calendars(connection) if entity != bins]
     if not chosen:
         return None
-    end = datetime.combine(now.date() + timedelta(days=1), day_time.min, tzinfo=now.tzinfo)
-    events = [event for event in _events(connection, chosen, now, end, timeout=timeout)
-              if event[0] in {None, now.date()}]
+    target = now.date() + timedelta(days=day)
+    start = now if day == 0 else datetime.combine(target, day_time.min, tzinfo=now.tzinfo)
+    end = datetime.combine(target + timedelta(days=1), day_time.min, tzinfo=now.tzinfo)
+    events = [event for event in _events(connection, chosen, start, end, timeout=timeout)
+              if event[0] in {None, target}]
+    when = " tomorrow" if day else ""
     if not events:
-        return "Nothing on the calendar."
+        return f"Nothing on the calendar{when}."
     named = [f"{summary} at {clock}" if clock else summary for _, clock, summary in events[:MAX_EVENTS]]
     more = len(events) - len(named)
     listed = named[0] if len(named) == 1 else ", ".join(named[:-1]) + " and " + named[-1]
     if more:
         listed = ", ".join(named) + f" and {more} more"
-    return f"On the calendar: {listed}."
+    return f"On the calendar{when}: {listed}."
 
 
 def bins_tomorrow(connection, *, now=None, timeout=4):
@@ -225,6 +246,17 @@ def result(request, connection, *, guest):
         return None
     if connection is None:
         return ExecutionResult("The Home Assistant connection isn't configured.", Outcome.NOT_CONFIGURED)
+    if request[0] == "calendar":
+        if guest:
+            return ExecutionResult("The calendar stays private while guests are here.", Outcome.CHAT_ANSWER)
+        try:
+            text = calendar(connection, day=request[1])
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, TimeoutError):
+            return ExecutionResult("I couldn't read the calendar just now.", Outcome.FAILED)
+        if text is None:
+            return ExecutionResult("There's no calendar set up. Pick one in Settings, Household, Briefing.",
+                                   Outcome.NOT_CONFIGURED)
+        return ExecutionResult(text, Outcome.CHAT_ANSWER)
     text = compose(connection, guest=guest)
     if not text:
         return ExecutionResult("I've got nothing for you. Switch on the briefing's weather, calendar, car or bins in "

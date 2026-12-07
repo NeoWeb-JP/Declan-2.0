@@ -16,6 +16,7 @@ from declan.music import approved_media_players, music
 from declan.timers import timers
 from declan.turn import (
     conversation_turn,
+    heard_person,
     sensitive_confirmation_decision,
     sensitive_confirmation_resolution,
     sensitive_confirmation_response,
@@ -108,7 +109,7 @@ def run(handler, body, *, message, session_id, source, scope, origin_device, sat
     try:
         decision, permitted = conversation_turn.decide(
             message, context, session_id=session_id, scope=scope, checks=checks,
-            persona=listener_persona(services))
+            persona=listener_persona(services), heard=heard_person.from_body(body, source=source))
     except general_chat.ModelUnavailable as error:
         LOGGER.info("Conversation agent unavailable: %s", error)
         return None

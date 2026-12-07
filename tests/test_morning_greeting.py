@@ -1,4 +1,7 @@
-"""FUT-80: the first recognised face after 07:00 gets a greeting, today's calendar and weather, and a music offer."""
+"""FUT-80: each recognised face after 07:00 gets a greeting, today's calendar and weather, and a music offer.
+
+FUT-07: once a day per person, not once a day for the house.
+"""
 import json
 import os
 import unittest
@@ -83,14 +86,18 @@ class MorningGreetingTests(unittest.TestCase):
                                "Today: rain, a high of 9 and a low of 3. Shall I put some music on everywhere?")
         self.assertEqual(ha.spoken(), [("start_conversation", {"entity_id": "assist_satellite.kitchen_kiosk",
                                                                "start_message": text, "preannounce": False})])
+        self.assertEqual(self.at(ha, 2026, 12, 7, 8, 0), "")  # once a day for Jaco
         ha.faces = [["sensor.lounge_kiosk_face", "Edd", "", "assist_satellite.lounge_kiosk", "device-lounge"]]
-        self.assertEqual(self.at(ha, 2026, 12, 7, 8, 0), "")  # once a day
+        edd = self.at(ha, 2026, 12, 7, 8, 30)  # Edd wasn't there: his own greeting, briefing included
+        self.assertTrue(edd.startswith("Morning, Edd.") and "Dentist" in edd, edd)
+        self.assertEqual(self.at(ha, 2026, 12, 7, 9, 0), "")  # and once for Edd
+        ha.faces = [list(KITCHEN)]
         self.assertTrue(self.at(ha, 2026, 12, 8, 7, 0))  # next morning again
 
     def test_once_a_day_even_after_a_restart_on_another_kiosk_or_when_speaking_failed(self):
         ha = FakeHA()
         self.assertTrue(self.at(ha, 2026, 12, 7, 7, 5))
-        ha.faces = [["sensor.lounge_kiosk_face", "Edd", "", "assist_satellite.lounge_kiosk", "device-lounge"]]
+        ha.faces = [["sensor.lounge_kiosk_face", "Jaco", "", "assist_satellite.lounge_kiosk", "device-lounge"]]
         for minute in (6, 30, 59):
             self.assertEqual(self.at(ha, 2026, 12, 7, 9, minute), "")
         self.assertEqual(len(ha.spoken()), 1)
@@ -114,6 +121,23 @@ class MorningGreetingTests(unittest.TestCase):
     def test_everyone_in_view_is_greeted(self):
         ha = FakeHA([["sensor.kitchen_kiosk_face", "Jaco", "Jaco, Edd", "assist_satellite.kitchen_kiosk", "d"]])
         self.assertTrue(self.at(ha, 2026, 12, 7, 7, 30).startswith("Morning, Jaco and Edd."))
+        self.assertEqual(self.at(ha, 2026, 12, 7, 8, 0), "")  # both used up together
+
+    def test_only_the_people_not_yet_greeted_are_named(self):
+        ha = FakeHA()
+        self.at(ha, 2026, 12, 7, 7, 10)
+        ha.faces = [["sensor.kitchen_kiosk_face", "Jaco", "Jaco, Edd", "assist_satellite.kitchen_kiosk", "d"]]
+        self.assertTrue(self.at(ha, 2026, 12, 7, 7, 40).startswith("Morning, Edd."))
+
+    def test_the_music_offer_answers_the_latest_greeting(self):
+        ha = FakeHA()
+        self.at(ha, 2026, 12, 7, 7, 10)
+        self.assertEqual(morning.answer("no", None, now=datetime(2026, 12, 7, 7, 11, tzinfo=UTC).timestamp()), ("no",))
+        ha.faces = [["sensor.lounge_kiosk_face", "Edd", "", "assist_satellite.lounge_kiosk", "device-lounge"]]
+        self.at(ha, 2026, 12, 7, 9, 0)
+        with patch.object(morning, "time_now", return_value=datetime(2026, 12, 7, 9, 1, tzinfo=UTC).timestamp()):
+            self.assertIsNone(morning.answer("yes", "assist_satellite.kitchen_kiosk"))  # Edd was asked in the lounge
+            self.assertEqual(morning.answer("yes", "assist_satellite.lounge_kiosk"), ("yes", "something good"))
 
     def test_guest_mode_keeps_the_calendar_private(self):
         text = self.at(FakeHA(guest="on"), 2026, 12, 7, 7, 30)
