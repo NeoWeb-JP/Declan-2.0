@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from declan.ai import conversation_agent
+from declan.core.execution_results import Outcome
 from declan.turn import heard_person, line_freshness, sensitive_confirmations, usual
 from declan.turn.turn_dispatch_orchestration import DispatchResult
 
@@ -88,7 +89,7 @@ class PersonalUsualTests(unittest.TestCase):
     def test_running_uses_the_speakers_usual(self):
         usual.save("lounge", "any", ["lamps on"])
         usual.save("lounge", "any", ["play jazz"], person="edd")
-        dispatch = Mock(return_value=DispatchResult("Done.", "confirmed", *([None] * 7)))
+        dispatch = Mock(return_value=DispatchResult("Done.", Outcome.CONFIRMED, *([None] * 7)))
         usual.run("lounge", dispatch, person="edd", moment=EVENING)
         dispatch.assert_called_once_with("play jazz")
 
@@ -127,18 +128,19 @@ class KioskPeopleTests(unittest.TestCase):
         entries = [SimpleNamespace(platform="esphome", entity_id="sensor.kitchen_kiosk_face"),
                    SimpleNamespace(platform="esphome", entity_id="sensor.kitchen_kiosk_speaker")]
         registry = ModuleType("homeassistant.helpers.entity_registry")
-        registry.async_get = lambda hass: "registry"
-        registry.async_entries_for_device = lambda reg, device: entries if device == "kitchen" else []
+        setattr(registry, "async_get", lambda hass: "registry")
+        setattr(registry, "async_entries_for_device", lambda reg, device: entries if device == "kitchen" else [])
         helpers = ModuleType("homeassistant.helpers")
-        helpers.entity_registry = registry
+        setattr(helpers, "entity_registry", registry)
         modules = {"homeassistant": ModuleType("homeassistant"), "homeassistant.helpers": helpers,
                    "homeassistant.helpers.entity_registry": registry}
         import importlib.util
         spec = importlib.util.spec_from_file_location(
             "kiosk_people", Path(__file__).resolve().parents[1] / "custom_components/declan_two/kiosk_people.py")
+        assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        states = {}
+        states: dict[str, SimpleNamespace] = {}
         hass = SimpleNamespace(states=SimpleNamespace(get=lambda entity: states.get(entity)))
         with patch.dict(sys.modules, modules):
             states["sensor.kitchen_kiosk_speaker"] = SimpleNamespace(state="Jaco")
