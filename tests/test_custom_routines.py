@@ -23,8 +23,7 @@ class CustomRoutineTests(unittest.TestCase):
         group = sensitive_confirmations.sensitive_group("make tea", (("custom:tea", {}), None), {}, {})
         self.assertEqual(group, "custom:tea")
         gate = sensitive_confirmations.ConfirmationGate()
-        with patch.object(sensitive_confirmations, "trusted_speaker", return_value=True):
-            decision, _ = gate.evaluate(session="test", origin="satellite", phrase="make tea", group=group, speaker={"name": "Jaco", "confidence": 1.0})
+        decision, _ = gate.evaluate(session="test", origin="satellite", phrase="make tea", group=group, speaker={"name": "Jaco"})
         self.assertEqual(decision, "prompt")
         decision, phrase = gate.evaluate(session="test", origin="satellite", phrase="yes", group=None, speaker=None)
         self.assertEqual((decision, phrase), ("confirmed", "make tea"))

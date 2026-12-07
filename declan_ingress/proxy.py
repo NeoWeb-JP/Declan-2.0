@@ -16,12 +16,12 @@ from urllib.parse import urlsplit, SplitResult
 
 
 GET_PATHS = {
-    "/", "/logo.png", "/api/ha-status", "/api/history", "/api/history/export", "/api/voicepipeline",
-    "/api/settings/export", "/api/settings/export-learning", "/api/settings/recovery", "/api/settings/recovery-learning", "/api/voice-profiles", "/api/diagnostics", "/api/diagnostics/metrics", "/api/native/diagnostics/metrics", "/api/settings/spotify", "/api/settings/media-players", "/api/updates", "/api/updates/status",
+    "/", "/logo.png", "/api/ha-status", "/api/history", "/api/history/export",
+    "/api/settings/export", "/api/settings/export-learning", "/api/settings/recovery", "/api/settings/recovery-learning", "/api/diagnostics", "/api/diagnostics/metrics", "/api/native/diagnostics/metrics", "/api/settings/spotify", "/api/settings/media-players", "/api/updates", "/api/updates/status",
 }
 POST_PATHS = {
-    "/api/chat", "/api/tts", "/api/stt", "/api/history/clear", "/api/voicepipeline",
-    "/api/voice-profiles", "/api/settings/import", "/api/history/intents", "/api/settings/spotify", "/api/settings/media-players", "/api/updates",
+    "/api/chat", "/api/tts", "/api/stt", "/api/history/clear",
+    "/api/settings/import", "/api/history/intents", "/api/settings/spotify", "/api/settings/media-players", "/api/updates",
 }
 SUPERVISOR_ADDRESS = "172.30.32.2"
 
@@ -89,7 +89,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             if self.headers.get_content_type() != expected or self.headers.get("Transfer-Encoding"):
                 self.send_error_json(415, f"Send {expected}.")
                 return
-            limit = 450000 if path == "/api/voice-profiles" else 640_000 if path == "/api/stt" else 196608 if path == "/api/settings/import" else 8192
+            limit = 640_000 if path == "/api/stt" else 196608 if path == "/api/settings/import" else 8192
             length = self.headers.get("Content-Length", "")
             if len(length) > 7 or not length.isascii() or not length.isdigit() or not 0 < int(length) <= limit:
                 self.send_error_json(400, "Invalid request size.")

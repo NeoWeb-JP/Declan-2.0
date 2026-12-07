@@ -15,7 +15,6 @@ from declan.ai.action_evidence_wire import action_evidence_to_wire
 # Repository root .data (shared across releases), not this package's folder.
 APP = Path(__file__).resolve().parents[2]
 DATABASE = APP / ".data" / "conversations.sqlite3"
-SPEAKER_THRESHOLD = 0.75
 SCHEMA_STATE = DatabaseSchemaState()
 
 
@@ -26,35 +25,15 @@ def retention_seconds():
     return int(value) * 24 * 60 * 60
 
 
-def _display_threshold():
-    """Settings -> Voice & learning can lower the label threshold below 0.75."""
-    try:
-        from declan.voice import speaker_settings
-        return speaker_settings.history_threshold()
-    except (ImportError, OSError, ValueError):
-        return SPEAKER_THRESHOLD
-
-
 def speaker_match(value):
-    """Keep display metadata only, and label uncertain identities Unknown."""
+    """Who spoke, as Ground Control Voice Match named them: {"name": ...}, or None."""
     if not isinstance(value, dict):
         return None
     name = value.get("name")
-    confidence = value.get("confidence")
-    interaction_id = value.get("interaction_id")
-    match: dict[str, str | int | float] = {"name": "Unknown"}
-    if isinstance(interaction_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", interaction_id):
-        match["interaction_id"] = interaction_id
-    if isinstance(confidence, (int, float)) and type(confidence) in (int, float) and math.isfinite(confidence) and 0 <= confidence <= 1:
-        match["confidence"] = confidence
-        if isinstance(name, str) and re.fullmatch(r"[^\W\d_][\w '\u2019-]{0,39}", name):
-            if name.casefold() not in {"unknown", "unidentified", "none"}:
-                display_name = name
-                if confidence >= _display_threshold():
-                    match["name"] = display_name
-                else:
-                    match["candidate"] = display_name
-    return match
+    if (isinstance(name, str) and re.fullmatch(r"[^\W\d_][\w '\u2019.-]{0,39}", name)
+            and name.casefold() not in {"unknown", "unidentified", "none"}):
+        return {"name": name}
+    return None
 
 
 def repair_data_location(logger=None):
@@ -321,41 +300,6 @@ def recent(before=None, limit=50):
             turn[field] = decoded if type(decoded) is expected_type else fallback
         valid_turns.append(turn)
     return valid_turns
-
-
-def verified_recording_turns(interaction_ids):
-    """Only expose unique, explicitly linked voice turns from the review window."""
-    if not isinstance(interaction_ids, list) or len(interaction_ids) > 100 or any(
-        not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value)
-        for value in interaction_ids
-    ):
-        raise ValueError("Invalid recording identifiers.")
-    requested = set(interaction_ids)
-    if not requested:
-        return {}
-    matches = {}
-    ambiguous = set()
-    now = time()
-    with database() as connection:
-        rows = connection.execute(
-            "SELECT id, speaker_match FROM turns WHERE source = 'assist' AND "
-            "created_at BETWEEN ? AND ? AND speaker_match IS NOT NULL",
-            (now - min(7 * 24 * 60 * 60, retention_seconds()), now),
-        )
-        for turn_id, encoded in rows:
-            try:
-                speaker = json.loads(encoded)
-            except (TypeError, ValueError):
-                continue
-            recording_id = speaker.get("interaction_id") if isinstance(speaker, dict) else None
-            if type(recording_id) is not str or recording_id not in requested:
-                continue
-            if recording_id in matches:
-                ambiguous.add(recording_id)
-            else:
-                matches[recording_id] = turn_id
-    return {key: value for key, value in matches.items() if key not in ambiguous}
-
 
 
 def edit_intent(phrase, target, previous):

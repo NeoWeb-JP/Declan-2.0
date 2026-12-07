@@ -7,7 +7,7 @@ from homeassistant.helpers import intent
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .ai_exposure import exposed_for_declan
 from .kiosk_people import kiosk_person
-from .speaker_models import snapshot_speaker_payload
+from .transcript_metadata import capture_payload
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,12 +35,11 @@ class DeclanTwoAgent(conversation.ConversationEntity):
         session_id = user_input.conversation_id
         error_reply = None
         continue_conversation = False
-        # Snapshot metadata before any text conversion can discard attributes.
-        transcript = user_input.text
-        speaker_data = snapshot_speaker_payload(transcript)
+        # Snapshot the capture level before any text conversion can discard it.
+        extra = capture_payload(user_input.text)
         heard = kiosk_person(self.hass, user_input.device_id)
         if heard is not None:
-            speaker_data["heard"] = heard
+            extra["heard"] = heard
         try:
             session = async_get_clientsession(self.hass)
             async with session.post(
@@ -52,7 +51,7 @@ class DeclanTwoAgent(conversation.ConversationEntity):
                     "satellite_id": getattr(user_input, "satellite_id", None),
                     "user_id": user_input.context.user_id,
                     "ai_exposed_entities": exposed_for_declan(self.hass),
-                    **speaker_data,
+                    **extra,
                 },
                 headers={"Authorization": f"Bearer {self._token}"},
                 allow_redirects=False,

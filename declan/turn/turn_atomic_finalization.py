@@ -1,4 +1,7 @@
 """Atomic turn context preparation, composition and persistence."""
+from declan.turn import heard_person
+
+
 def finalize(session_id, action_results, light_result, outcome, scope, message, effective_message, routine_reply, lighting_context, response_guest_mode, routine_turn, phrase, guest_mode, visitor_present, routine_voice_result, routine_status, status_target, information_context, pending_retry, source, body, *,
              sessions, session_lock, clock, turn_context_preparation, turn_finalization, turn_response_composition, turn_response_orchestration, personality_policy, personality_lines, music, routine_responses, lighting_intents, parse_light_command, command_responses, response_composition, turn_persistence_orchestration, unmatched_reply, retry_learning, history, diagnostics, session_turn_state, retry_training_persistence, conversation_persistence, log_error, converse):
     with session_lock:
@@ -42,7 +45,7 @@ def finalize(session_id, action_results, light_result, outcome, scope, message, 
             teach_phrase=history.teach_phrase, source=source,
             routine_status=routine_status,
             phrase_suggestion=phrase_suggestion,
-            speaker=body.get("speaker"), record=history.record,
+            speaker=heard_person.record(body), record=history.record,
             diagnostic_id=diagnostics.current_id,
             log_error=log_error, state_module=session_turn_state,
             training_module=retry_training_persistence,

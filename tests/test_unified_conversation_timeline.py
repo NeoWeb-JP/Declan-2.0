@@ -1,4 +1,4 @@
-"""Contract tests for one seven-day voice-recording review workspace."""
+"""Contract tests for the seven-day History list."""
 from pathlib import Path
 import unittest
 
@@ -13,47 +13,20 @@ class UnifiedTimelineTests(unittest.TestCase):
         self.assertIn("panel.hidden = panel.id !== 'panel-' + name;", JS)
         self.assertIn("this.closePageMenu();", JS)
 
-    def test_one_history_page_with_three_voice_review_categories(self):
-        for label in ("Unconfirmed", "Confirmed", "Rejected"):
-            self.assertIn("sectionFor('" + label + "'", TIMELINE)
-        self.assertIn("sectionFor('Other interactions');", TIMELINE)
-        self.assertNotIn("Saved phrase corrections", HISTORY)
-        self.assertNotIn('class="timeline-filter"', HISTORY)
-        self.assertIn("declan_two/history?recording_ids=", TIMELINE)
+    def test_history_is_the_conversation_list_without_recordings(self):
         self.assertIn('class="timeline-list"', HISTORY)
-
-    def test_unique_recordings_and_unlinked_conversation_rows(self):
-        self.assertIn("const recordings = new Map();", TIMELINE)
-        self.assertIn("recordings.set(String(item.id), {kind:'pending', item})", TIMELINE)
-        self.assertIn("!recordings.has(String(item.id))", TIMELINE)
-        self.assertIn("kind:'conversation'", TIMELINE)
-        self.assertIn("Never merge recordings and conversation turns by text or time", TIMELINE)
-
-    def test_seven_day_cutoff_for_all_statuses(self):
+        self.assertNotIn("Saved phrase corrections", HISTORY)
+        self.assertNotIn("voice-review", TIMELINE)
+        self.assertNotIn("recording_ids", TIMELINE)
         self.assertIn("Date.now() - 7 * 24 * 60 * 60 * 1000", TIMELINE)
-        self.assertIn("Number.isFinite(recorded)", TIMELINE)
-        self.assertIn("recent(item)", TIMELINE)
-        self.assertIn("No recordings from the last 7 days.", TIMELINE)
+        self.assertIn("Nothing from the last 7 days.", TIMELINE)
 
-    def test_per_phrase_collapsed_sections(self):
-        for section in ("Voice matching", "Teach Declan", "Declan's response", "Diagnostics"):
+    def test_each_request_can_teach_declan(self):
+        for section in ("Teach Declan", "Declan's response"):
             self.assertIn(section, TIMELINE)
-        self.assertIn("entry.open = pending;", TIMELINE)
-        self.assertIn("subsection(card, 'Voice matching', pending)", TIMELINE)
         self.assertIn("train.disabled = !verified;", TIMELINE)
-        self.assertIn("{recording_id:item.id, target:corrected}", TIMELINE)
-        self.assertIn("this._recordingReplies?.[String(turnId)]?.reply", TIMELINE)
-        self.assertIn("Recording ID:", TIMELINE)
-
-    def test_confirm_reject_play_and_speaker_correction(self):
-        self.assertIn("this.resolveVoice(item.id, select.value === suggested ? 'confirm' : 'assign', select.value)", TIMELINE)
-        self.assertIn("this.correctVoiceHistory(item, select.value)", TIMELINE)
-        self.assertIn("this.resolveVoice(item.id, 'dismiss', null)", TIMELINE)
-        self.assertNotIn("Enrol new speaker", TIMELINE)
-        self.assertIn("this.playVoice(item.id, play,", TIMELINE)
-        self.assertIn("select.disabled = reviewed;", TIMELINE)
-        self.assertIn("if (reviewed && !editing)", TIMELINE)
-        self.assertIn("cancel.textContent = 'Cancel';", TIMELINE)
+        self.assertIn("{turn_id:turnId, target:corrected}", TIMELINE)
+        self.assertIn("item.speaker", TIMELINE)  # who spoke, from Ground Control
 
     def test_settings_does_not_duplicate_review(self):
         settings = JS.split('id="panel-settings"', 1)[1].split('id="panel-updates"', 1)[0]

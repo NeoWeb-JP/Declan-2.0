@@ -2,8 +2,7 @@
   "domain": "declan_two",
   "name": "Declan 2.0 Assist Bridge",
   "after_dependencies": [
-    "ffmpeg",
-    "wyoming"
+    "ffmpeg"
   ],
   "codeowners": [
     "@NeoWeb-JP"

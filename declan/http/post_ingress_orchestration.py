@@ -21,8 +21,6 @@ from declan.turn import command_responses
 from declan.turn import routine_responses
 from declan.updates import updates
 from declan.voice import assist_auth_http
-from declan.voice import voice_profiles
-from declan.voice import voicepipeline
 def prepare(handler, *, services):
     if not post_entry_gates.enforce(
         handler, assist_token=os.environ.get("DECLAN_ASSIST_TOKEN", ""),
@@ -34,8 +32,6 @@ def prepare(handler, *, services):
     ):
         return
     try:
-        # Assist-token callers may review or resolve pending matches, but not
-        # perform destructive VoicePipeline management operations.
         authorized, body = post_payload_validation.read_authorized_body(
             handler, ingress=handler.has_ingress_access(),
         )
@@ -48,15 +44,12 @@ def prepare(handler, *, services):
             music=music, spotify_playlists=spotify_playlists,
             playlist_handler=music_playlists_post.handle_music_playlists,
             opener_factory=lambda: services.build_opener(services.ProxyHandler({})),
-            voice_manage=voicepipeline.manage,
-            pipeline_error=voicepipeline.PipelineError,
-            profiles_manage=voice_profiles.manage,
             preview=configuration.preview, apply=configuration.apply,
             command_responses=command_responses,
             routine_responses=routine_responses,
             discover=script_discovery.discover_result,
             connection=services.ha_device_connection, history=history,
-            voicepipeline=voicepipeline, unmatched_reply=services.UNMATCHED_REPLY,
+            unmatched_reply=services.UNMATCHED_REPLY,
             forget_intent=history.forget_intent,
             edit_intent=history.edit_intent,
             teach_intent=history.teach_intent,

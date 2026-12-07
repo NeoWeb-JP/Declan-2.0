@@ -87,7 +87,7 @@ class RouteTests(unittest.TestCase):
     def test_get_and_post_round_trip(self):
         handler = Handler("/api/settings/music")
         self.assertTrue(settings_read_routes.handles(handler.path))
-        settings_read_routes.dispatch(handler, voicepipeline=None, voice_profiles=None, diagnostics=None,
+        settings_read_routes.dispatch(handler, diagnostics=None,
                                       history=None, ai_budget=None, ai_settings=None, ai_credentials=None,
                                       spotify_playlists=None)
         self.assertEqual(handler.sent[-1][0], 200)

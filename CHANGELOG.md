@@ -4,6 +4,15 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **VoicePipeline speaker ID removed.** Kiosk Satellite Ground Control now knows who is talking, so Declan no longer talks to the old VoicePipeline service (WeSpeaker voice ID). Learning is unchanged: Teach Declan, learned phrases, retry learning and the AI's automatic lessons all stay.
+  - **History** lists your requests from the last 7 days, with who said each one when Ground Control recognised them, and Teach Declan on every row. The VoicePipeline recordings (Unconfirmed, Confirmed, Rejected, Play, Correct speaker) are gone. Ground Control keeps its own recordings on its Sessions page.
+  - **Understanding** shows how often Ground Control knew who was talking, instead of WeSpeaker's confidence.
+  - **Settings → Voice & learning** loses Voice profiles and the recognised-speaker threshold. Command style and Learned commands stay.
+  - **Two satellites hearing one request** are still told apart by how loudly each heard it, and now also by who Ground Control recognised.
+  - **Speech-to-text fallback:** the Wyoming speaker bridge option is gone. If OpenAI transcription fails, Declan falls back only to the local `stt.*` entity set in the integration's options (for example `stt.faster_whisper`), or none.
+  - Retired: `/api/voicepipeline`, `/api/voice-profiles`, `/api/settings/speaker`, `/api/history/recording-links`, `DECLAN_VOICEPIPELINE_URL`, `DECLAN_VOICEPIPELINE_TOKEN`, `DECLAN_SPEAKER_THRESHOLD` and `DECLAN_TRUSTED_SPEAKERS` (the last was never used to skip a confirmation).
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant. In Settings → Devices & services, remove any Wyoming integration entry that points at VoicePipeline, and make sure no Assist pipeline uses its speech-to-text. Then the VoicePipeline container can be shut down. You can delete `DECLAN_VOICEPIPELINE_URL` and `DECLAN_VOICEPIPELINE_TOKEN` from `/etc/declan/declan.env`; leaving them does nothing.
+
 - **Declan knows who's talking (FUT-07).** Kiosk Satellite Ground Control's Voice Match now reaches Declan: the integration reads the Speaker sensor of the kiosk that heard you and sends the name with the command.
   - **The AI knows your name.** The conversation agent is told who is speaking and uses your name now and then. A voice Ground Control doesn't recognise is treated as a possible guest: plain device and room names, and choices instead of assumptions. Same sass either way.
   - **"My usual" is yours.** "My usual for the lounge in the evening is play braai music" is now Jaco's or Edd's own usual. "The usual" runs the speaker's usual for that room and time first, then the room's household usual. "The usual for here is ..." stays the household's. Existing usuals are kept as the household's. Settings → Household shows whose each usual is; a personal usual can be forgotten there and is set by voice.

@@ -11,7 +11,7 @@ from declan.http import system_read_routes
 def dispatch(handler, *, assist_token, ingress, logo_path, health_readiness,
              ha_status, release_version, music, configuration, script_discovery,
              ha_connection, command_responses, history, logs, diagnostics,
-             updates, voicepipeline, voice_profiles, ai_budget, ai_settings,
+             updates, ai_budget, ai_settings,
              ai_credentials, spotify_playlists):
     if not get_access_gate_http.enforce_access(
         handler, ingress=ingress, token=assist_token,
@@ -39,8 +39,7 @@ def dispatch(handler, *, assist_token, ingress, logo_path, health_readiness,
         )
     elif settings_read_routes.handles(handler.path):
         settings_read_routes.dispatch(
-            handler, voicepipeline=voicepipeline, voice_profiles=voice_profiles,
-            diagnostics=diagnostics, history=history, ai_budget=ai_budget,
+            handler, diagnostics=diagnostics, history=history, ai_budget=ai_budget,
             ai_settings=ai_settings, ai_credentials=ai_credentials,
             spotify_playlists=spotify_playlists,
         )

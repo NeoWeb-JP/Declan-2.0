@@ -15,21 +15,15 @@ def enforce_access(handler, *, ingress, token):
         # existing Assist token. All write/export/update routes stay protected.
         history_auth = (
             (urlsplit(handler.path).path == "/api/history"
-             or urlsplit(handler.path).path == "/api/history/recording-links"
              or handler.path == "/api/history/quality")
             and len(token) >= 32
             and secrets.compare_digest(supplied.encode(), f"Bearer {token}".encode())
         )
         players_auth = (
             handler.path in {"/api/settings/media-players", "/api/settings/music-playlists", "/api/settings/ai",
-                             "/api/settings/music", "/api/settings/speaker",
+                             "/api/settings/music",
                              "/api/settings/command-style", "/api/settings/chat",
                              "/api/settings/household"}
-            and len(token) >= 32
-            and secrets.compare_digest(supplied.encode(), f"Bearer {token}".encode())
-        )
-        voice_review_auth = (
-            handler.path == "/api/voicepipeline"
             and len(token) >= 32
             and secrets.compare_digest(supplied.encode(), f"Bearer {token}".encode())
         )
@@ -49,12 +43,12 @@ def enforce_access(handler, *, ingress, token):
             and len(token) >= 32
             and secrets.compare_digest(supplied.encode(), f"Bearer {token}".encode())
         )
-        if not ingress and not native_settings_auth and not settings_status_auth and not capabilities_auth and not history_auth and not players_auth and not voice_review_auth and not updates_auth and handler.client_address[0] != "127.0.0.1":
+        if not ingress and not native_settings_auth and not settings_status_auth and not capabilities_auth and not history_auth and not players_auth and not updates_auth and handler.client_address[0] != "127.0.0.1":
             handler.send_json(403, {"error": "Local access only."})
             return False
-        if not ingress and not native_settings_auth and not history_auth and not players_auth and not voice_review_auth and not updates_auth and (
+        if not ingress and not native_settings_auth and not history_auth and not players_auth and not updates_auth and (
             handler.path.startswith("/api/history")
-            or handler.path.startswith("/api/settings/") or handler.path in {"/api/voice-profiles", "/api/voicepipeline"}
+            or handler.path.startswith("/api/settings/")
             or handler.path in {"/api/diagnostics", "/api/settings/spotify", "/api/updates", "/api/updates/status"}
         ) and handler.headers.get("Host") not in {
             f"127.0.0.1:{handler.server.server_port}", f"localhost:{handler.server.server_port}"

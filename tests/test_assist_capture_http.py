@@ -7,21 +7,11 @@ from declan.voice import assist_capture_http as capture
 
 
 class AssistCaptureHttpTests(unittest.TestCase):
-    def test_confident_speaker(self):
-        self.assertEqual(capture.trusted_speaker_name({"name": "Jaco", "confidence": 0.85}), "Jaco")
-
-    def test_low_confidence_and_invalid_speakers(self):
-        for value in (None, {}, {"name": "Jaco", "confidence": 0.84},
-                      {"name": "Jaco", "confidence": True},
-                      {"name": 123, "confidence": 0.99}):
-            with self.subTest(value=value):
-                self.assertIsNone(capture.trusted_speaker_name(value))
-
-    def invoke(self, *, source="assist", claim=True, session_id="existing"):
+    def invoke(self, *, source="assist", claim=True, session_id="existing", heard="Edd"):
         handler, arbiter, normalize, new_id = Mock(), Mock(), Mock(return_value="normalized"), Mock(return_value="new")
         arbiter.claim.return_value = claim
         result = capture.suppress_duplicate(
-            handler, source=source, body={"speaker": {"name": "Edd", "confidence": 0.9}, "capture": {"id": "1"}},
+            handler, source=source, body={"heard": {"via": "ground_control", "name": heard}, "capture": {"id": "1"}},
             message="Lights", session_id=session_id, satellite="kitchen",
             origin_device="bedroom", arbiter=arbiter, normalize=normalize, new_session_id=new_id,
         )
@@ -32,6 +22,10 @@ class AssistCaptureHttpTests(unittest.TestCase):
         self.assertFalse(result)
         arbiter.claim.assert_called_once_with("normalized", "kitchen", {"id": "1"}, "Edd")
         handler.send_json.assert_not_called()
+
+    def test_unrecognised_voice_claims_without_a_name(self):
+        _, _, arbiter, _ = self.invoke(heard="")
+        arbiter.claim.assert_called_once_with("normalized", "kitchen", {"id": "1"}, None)
 
     def test_duplicate_returns_empty_reply(self):
         result, handler, _, new_id = self.invoke(claim=False)

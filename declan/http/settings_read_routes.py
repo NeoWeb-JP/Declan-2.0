@@ -1,11 +1,11 @@
-"""Read-only voice, diagnostics, and AI/media settings routes."""
+"""Read-only diagnostics and AI/media settings routes."""
 import sqlite3
 
 ROUTES = frozenset({
-    "/api/voicepipeline", "/api/voice-profiles", "/api/diagnostics", "/api/diagnostics/metrics",
+    "/api/diagnostics", "/api/diagnostics/metrics",
     "/api/settings/spotify", "/api/settings/ai",
     "/api/settings/media-players", "/api/settings/music-playlists",
-    "/api/settings/music", "/api/settings/speaker",
+    "/api/settings/music",
     "/api/settings/command-style",
     "/api/settings/chat",
     "/api/settings/household",
@@ -16,20 +16,10 @@ def handles(path):
     return path in ROUTES
 
 
-def dispatch(handler, *, voicepipeline, voice_profiles, diagnostics, history,
+def dispatch(handler, *, diagnostics, history,
              ai_budget, ai_settings, ai_credentials, spotify_playlists):
     path = handler.path
-    if path == "/api/voicepipeline":
-        try:
-            handler.send_json(200, voicepipeline.listing())
-        except voicepipeline.PipelineError as error:
-            handler.send_json(error.status, {"error": str(error)})
-    elif path == "/api/voice-profiles":
-        try:
-            handler.send_json(200, voice_profiles.listing())
-        except (OSError, sqlite3.Error):
-            handler.send_json(503, {"error": "Voice profiles are unavailable."})
-    elif path == "/api/diagnostics/metrics":
+    if path == "/api/diagnostics/metrics":
         try:
             handler.send_json(200, {"metrics": diagnostics.metrics()})
         except (OSError, sqlite3.Error, ValueError):
@@ -111,9 +101,6 @@ def dispatch(handler, *, voicepipeline, voice_profiles, diagnostics, history,
         except (OSError, ValueError, TypeError, TimeoutError):
             payload["satellites"] = None
         handler.send_json(200, payload)
-    elif path == "/api/settings/speaker":
-        from declan.voice import speaker_settings
-        handler.send_json(200, speaker_settings.listing())
     elif path == "/api/settings/media-players":
         handler.approved_player_settings()
     elif path == "/api/settings/music-playlists":

@@ -38,7 +38,7 @@ class GetAccessGateTests(unittest.TestCase):
 
     def test_assist_token_scoped_to_read_only_routes(self):
         self.assertTrue(self.check("/api/history?before=42", bearer=self.TOKEN)[0])
-        self.assertTrue(self.check("/api/voicepipeline", bearer=self.TOKEN)[0])
+        self.assertFalse(self.check("/api/voicepipeline", bearer=self.TOKEN)[0])
         self.assertTrue(self.check("/api/settings/ai", bearer=self.TOKEN)[0])
         self.assertTrue(self.check("/api/capabilities", bearer=self.TOKEN)[0])
         self.assertFalse(self.check("/api/settings/export", bearer=self.TOKEN)[0])

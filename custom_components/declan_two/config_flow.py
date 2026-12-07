@@ -157,7 +157,6 @@ class DeclanTwoOptionsFlow(config_entries.OptionsFlowWithReload):
             except ValueError:
                 vocabulary = current.get("openai_stt_vocabulary", "")
                 errors["openai_stt_vocabulary"] = "invalid_stt_vocabulary"
-            host = user_input.get("wyoming_bridge_host", "").strip()
             local_stt = user_input.get('local_stt_entity', '').strip()
             if local_stt and not re.fullmatch(r'stt\.[a-z0-9_]+', local_stt):
                 errors['local_stt_entity'] = 'invalid_stt_provider'
@@ -169,8 +168,6 @@ class DeclanTwoOptionsFlow(config_entries.OptionsFlowWithReload):
                 or local_tts.startswith(("tts.jarvis_voice_manager", "tts.declan_voice_manager", "tts.declan_2_0_voice_manager"))
             ):
                 errors["local_tts"] = "invalid_local_tts"
-            if user_input.get("wyoming_bridge_enabled") and not host:
-                errors["wyoming_bridge_host"] = "wyoming_host_required"
             if user_input.get("tts_enabled") and (
                 not provider.startswith("tts.")
                 or provider.startswith(("tts.jarvis_voice_manager", "tts.declan_voice_manager", "tts.declan_2_0_voice_manager"))
@@ -190,10 +187,11 @@ class DeclanTwoOptionsFlow(config_entries.OptionsFlowWithReload):
             if enabled and not key:
                 errors["openai_stt_api_key"] = "openai_key_required"
             if not errors:
+                # The Wyoming speaker bridge (VoicePipeline) is retired: drop its saved options.
+                kept = {key: value for key, value in current.items() if not key.startswith("wyoming_bridge_")}
                 return self.async_create_entry(title="", data={
-                    **current,
+                    **kept,
                     **{key: value for key, value in user_input.items() if key != "openai_stt_api_key"},
-                    "wyoming_bridge_host": host,
                     "local_stt_entity": local_stt,
                     "primary_tts": provider,
                     "local_tts": local_tts,
@@ -218,11 +216,7 @@ class DeclanTwoOptionsFlow(config_entries.OptionsFlowWithReload):
             vol.Optional("openai_stt_api_key"): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
             ),
-            vol.Required("wyoming_bridge_enabled", default=values.get("wyoming_bridge_enabled", False)): bool,
             vol.Optional("local_stt_entity", default=values.get("local_stt_entity", "")): str,
-            vol.Required("wyoming_bridge_host", default=values.get("wyoming_bridge_host", "")): str,
-            vol.Required("wyoming_bridge_port", default=values.get("wyoming_bridge_port", 10300)):
-                vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
             vol.Required("tts_enabled", default=values.get("tts_enabled", False)): bool,
             vol.Required("primary_tts", default=values.get("primary_tts", DEFAULT_PROVIDER)): str,
             vol.Required("cache_enabled", default=values.get("cache_enabled", True)): bool,

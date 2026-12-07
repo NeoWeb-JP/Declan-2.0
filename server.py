@@ -50,8 +50,6 @@ from declan.core import configuration as configuration
 from declan.music import media_search_agents as media_search_agents
 from declan.ha import household_entities as household_entities
 from declan.http import health_readiness as health_readiness
-from declan.voice import voice_profiles as voice_profiles
-from declan.voice import voicepipeline as voicepipeline
 from declan.ha import device_status as device_status
 from declan.turn import retry_learning as retry_learning
 from declan.turn import retry_training_persistence as retry_training_persistence
@@ -525,8 +523,7 @@ class Handler(BaseHTTPRequestHandler):
             configuration=configuration, script_discovery=script_discovery,
             ha_connection=ha_device_connection, command_responses=command_responses,
             history=history, logs=declan_logs, diagnostics=diagnostics,
-            updates=updates, voicepipeline=voicepipeline,
-            voice_profiles=voice_profiles, ai_budget=ai_budget,
+            updates=updates, ai_budget=ai_budget,
             ai_settings=ai_settings, ai_credentials=ai_credentials,
             spotify_playlists=spotify_playlists,
         )

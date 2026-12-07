@@ -14,7 +14,7 @@ def handles(path):
 
 
 def dispatch(handler, body, *, command_responses, routine_responses,
-             discover, connection, history, voicepipeline, unmatched_reply,
+             discover, connection, history, unmatched_reply,
              forget_intent, edit_intent, teach_intent, storage_errors):
     path = handler.path
     if path == "/api/native/routine-responses":
@@ -29,8 +29,7 @@ def dispatch(handler, body, *, command_responses, routine_responses,
         )
     elif path == "/api/native/intents":
         native_training_post.handle_native_intents(
-            handler, body, history=history, voicepipeline=voicepipeline,
-            unmatched_reply=unmatched_reply,
+            handler, body, history=history, unmatched_reply=unmatched_reply,
         )
     elif path == "/api/history/intents":
         history_intents_post.handle_history_intents(

@@ -202,13 +202,12 @@ class RouteTests(unittest.TestCase):
         self.enterContext(patch.object(household_settings, "PATH", folder / "h.json"))
         handler = SimpleNamespace(path="/api/settings/household", sent=[])
         handler.send_json = lambda status, payload: handler.sent.append((status, payload))
-        settings_read_routes.dispatch(handler, voicepipeline=None, voice_profiles=None, diagnostics=None,
+        settings_read_routes.dispatch(handler, diagnostics=None,
                                       history=None, ai_budget=None, ai_settings=None, ai_credentials=None,
                                       spotify_playlists=None)
         self.assertEqual(handler.sent[-1][1]["generated"]["lines"], [])
         names = ("spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
-                 "playlist_handler", "opener_factory", "voice_manage", "pipeline_error", "profiles_manage",
-                 "preview", "apply")
+                 "playlist_handler", "opener_factory",      "preview", "apply")
         settings_voice_post.dispatch(handler, {"delete_line": {"key": "a", "line": "b"}}, **dict.fromkeys(names))
         self.assertEqual(handler.sent[-1], (200, {"deleted": False}))
         settings_voice_post.dispatch(handler, {"delete_line": {"key": 1}}, **dict.fromkeys(names))

@@ -37,7 +37,6 @@ class NativeIntentsTests(unittest.TestCase):
         self.assertNotIn('class="intents-list"', history_panel)
         self.assertNotIn('Saved phrase corrections', history_panel)
         self.assertIn("train.disabled = !verified;", JS)
-        self.assertIn("this._recordingTurnLinks", JS)
         self.assertNotIn('Advanced editing remains in the existing Declan app.', JS)
 
 if __name__=="__main__":

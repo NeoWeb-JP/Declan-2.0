@@ -21,8 +21,6 @@ from declan.core import diagnostics
 from declan.core import history
 import server
 import state_backup
-from declan.voice import voice_profiles
-from declan.voice import voicepipeline
 
 
 def wav(seconds=1, value=1000, rate=16000):
@@ -38,7 +36,7 @@ def wav(seconds=1, value=1000, rate=16000):
 class ManagementTests(TestCase):
     def setUp(self):
         self.directory = Path(self.enterContext(TemporaryDirectory()))
-        for module, name in ((history, 'history'), (diagnostics, 'diagnostics'), (voice_profiles, 'voice-profiles')):
+        for module, name in ((history, 'history'), (diagnostics, 'diagnostics')):
             self.enterContext(patch.object(module, 'DATABASE', self.directory / (name + '.sqlite3')))
 
     def missed(self):
@@ -168,53 +166,6 @@ class ManagementTests(TestCase):
             with diagnostics.request('/api/chat'):
                 self.assertTrue(True)
 
-    @patch.dict(os.environ, {'DECLAN_VOICE_AUDIO_KEY': base64.urlsafe_b64encode(b't' * 32).decode()})
-    def test_voice_samples_require_consent_review_and_can_be_exported_and_deleted(self):
-        self.assertEqual(voice_profiles.listing()['profiles'], [])
-        for body in ({'operation': 'create', 'name': 'Jaco'}, {'operation': 'create', 'name': '../bad', 'consent': True}):
-            with self.assertRaises(ValueError):
-                voice_profiles.manage(body)
-        result = voice_profiles.manage({'operation': 'create', 'name': 'Jaco', 'consent': True})
-        profile = result['profiles'][0]['id']
-        data = wav()
-        save = {'operation': 'save_sample', 'profile': profile, 'consent': True, 'audio': data}
-        result = voice_profiles.manage(save)
-        self.assertFalse(result['recogniser_connected'])
-        sample = result['profiles'][0]['samples'][0]['id']
-        for operation in ('preview', 'export'):
-            exported = voice_profiles.manage({'operation': operation, 'profile': profile, 'sample': sample})
-            self.assertEqual(exported['samples'][0]['audio'], data)
-        for body in (save, {**save, 'consent': False}, {'operation': 'create', 'name': 'Jaco', 'consent': True},
-                     {'operation': 'delete_profile', 'profile': profile},
-                     {'operation': 'delete_sample', 'profile': profile, 'sample': 'wrong', 'confirm': True}):
-            with self.assertRaises(ValueError):
-                voice_profiles.manage(body)
-        voice_profiles.manage({'operation': 'delete_sample', 'profile': profile, 'sample': sample, 'confirm': True})
-        voice_profiles.manage(save)
-        voice_profiles.manage({'operation': 'delete_profile', 'profile': profile, 'confirm': True})
-        self.assertEqual(voice_profiles.listing()['profiles'], [])
-        with closing(sqlite3.connect(voice_profiles.DATABASE)) as db, db:
-            self.assertEqual(db.execute('SELECT count(*) FROM samples').fetchone()[0], 0)
-        with self.assertRaises(ValueError):
-            voice_profiles.manage(save)
-
-    def test_voice_recordings_reject_silence_wrong_format_and_unbounded_samples(self):
-        for audio in (None, 'not base64!', base64.b64encode(b'not wav').decode(), wav(value=0),
-                      wav(rate=8000), wav(seconds=0.1), wav(seconds=11), 'A' * 427001):
-            with self.assertRaises(ValueError):
-                voice_profiles.validate_audio(audio)
-        profile = voice_profiles.manage({'operation': 'create', 'name': 'Edd', 'consent': True})['profiles'][0]['id']
-        with voice_profiles.database() as db:
-            db.executemany('INSERT INTO samples VALUES (?, ?, ?, ?, ?, ?)',
-                           [(str(n), profile, b'placeholder', 1, str(n), 0) for n in range(20)])
-        with self.assertRaises(ValueError):
-            voice_profiles.manage({'operation': 'save_sample', 'profile': profile, 'audio': wav(), 'consent': True})
-        with voice_profiles.database() as db:
-            db.executemany('INSERT INTO profiles VALUES (?, ?, ?)', [(str(n), 'Person' + str(n), 0) for n in range(9)])
-        with self.assertRaises(ValueError):
-            voice_profiles.manage({'operation': 'create', 'name': 'Another', 'consent': True})
-
-
 class ManagementAPITests(TestCase):
     def test_update_status_route_serializes_typed_snapshot_without_legacy_adapter(self):
         with patch.object(server.updates.RUNTIME, "job", {"state": "failed", "version": "1.2.3", "backup": "saved"}), \
@@ -227,7 +178,7 @@ class ManagementAPITests(TestCase):
 
     def setUp(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
-        for module, name in ((history, 'history'), (diagnostics, 'diagnostics'), (voice_profiles, 'voices')):
+        for module, name in ((history, 'history'), (diagnostics, 'diagnostics')):
             self.enterContext(patch.object(module, 'DATABASE', directory / (name + '.sqlite3')))
         http = self.enterContext(server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler))
         worker = Thread(target=http.serve_forever, daemon=True)
@@ -250,7 +201,6 @@ class ManagementAPITests(TestCase):
 
     def test_management_operations_need_browser_origin_and_never_dispatch_household_actions(self):
         for path, body in (('/api/settings/import', {'document': configuration.export()}),
-                           ('/api/voice-profiles', {'operation': 'create', 'name': 'Jaco', 'consent': True}),
                            ('/api/history/intents', {'phrase': 'a', 'target': 'b', 'previous': 'c'})):
             self.assertEqual(self.request(path, body, origin=False)[0], 403)
         with patch.object(server, 'ha_device_connection', side_effect=AssertionError('No HA action expected')):
@@ -260,9 +210,7 @@ class ManagementAPITests(TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(self.request('/api/settings/import', {'document': export, 'expected': preview['expected'], 'confirm': True})[0], 200)
             self.assertEqual(self.request('/api/settings/import', {'confirm': True})[0], 400)
-            self.assertEqual(self.request('/api/voice-profiles', {'operation': 'create', 'name': 'Jaco', 'consent': True})[0], 400)
-            self.assertEqual(self.request('/api/voice-profiles')[1]['profiles'], [])
-            self.assertEqual(self.request('/api/voice-profiles', {'operation': 'create'})[0], 400)
+            self.assertEqual(self.request('/api/voice-profiles', {'operation': 'create'})[0], 404)  # retired
         self.assertEqual(self.request('/api/diagnostics')[1], {'traces': []})
         self.assertEqual(self.request('/api/diagnostics', headers={'Host': 'attacker.invalid'})[0], 403)
 
@@ -274,24 +222,6 @@ class ManagementAPITests(TestCase):
         self.assertEqual(traces[0]['id'], result['diagnostic_id'])
         self.assertEqual(history.recent()[0]['diagnostic_id'], result['diagnostic_id'])
         self.assertNotIn('Hello Declan', json.dumps(traces))
-
-    def test_voicepipeline_routes_use_management_boundary_and_preserve_error_status(self):
-        with patch.object(voicepipeline, 'listing', return_value={'profiles': []}) as listing, patch.object(
-                voicepipeline, 'manage', return_value={'saved': True}) as manage:
-            self.assertEqual(self.request('/api/voicepipeline', headers={'Host': 'attacker.invalid'})[0], 403)
-            listing.assert_not_called()
-            self.assertEqual(self.request('/api/voicepipeline')[1], {'profiles': []})
-            self.assertEqual(self.request('/api/voicepipeline', {'operation': 'resolve'}, origin=False)[0], 403)
-            manage.assert_not_called()
-            self.assertEqual(self.request('/api/voicepipeline', {'operation': 'resolve'}, origin=False,
-                                          headers={'Authorization': 'Bearer assist-token'})[0], 403)
-            self.assertEqual(self.request('/api/voicepipeline', {'operation': 'history'})[1], {'saved': True})
-            manage.side_effect = voicepipeline.PipelineError('Refresh', 409)
-            self.assertEqual(self.request('/api/voicepipeline', {'operation': 'correct'})[0], 409)
-            manage.side_effect = ValueError('Invalid operation')
-            self.assertEqual(self.request('/api/voicepipeline', {'operation': 'invalid'})[0], 400)
-            listing.side_effect = voicepipeline.PipelineError('Unavailable', 503)
-            self.assertEqual(self.request('/api/voicepipeline')[0], 503)
 
     def test_prerelease_check_is_authenticated_read_only_and_install_requires_opt_in(self):
         with patch.object(server.updates, 'check', return_value=['0.11.0-rc.1']) as check, patch.object(

@@ -13,8 +13,7 @@ class TrainingHistoryPostTests(unittest.TestCase):
         self.kwargs = dict(
             command_responses=object(), routine_responses=object(),
             discover=lambda: None, connection=lambda: None,
-            history=SimpleNamespace(clear=lambda: None), voicepipeline=object(),
-            unmatched_reply="unknown", forget_intent=lambda: None,
+            history=SimpleNamespace(clear=lambda: None), unmatched_reply="unknown", forget_intent=lambda: None,
             edit_intent=lambda: None, teach_intent=lambda: None,
             storage_errors=(OSError,),
         )

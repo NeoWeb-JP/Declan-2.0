@@ -24,7 +24,6 @@ class HistoryReadTests(unittest.TestCase):
             recent=lambda before=None, limit=None: [dict(r) for r in self.rows[:limit]],
             learned_intents=lambda: ["alias"],
             normalize_phrase=lambda phrase: phrase,
-            verified_recording_turns=lambda ids: {ids[0]: 60},
         )
 
     def run_route(self, path):
@@ -50,19 +49,16 @@ class HistoryReadTests(unittest.TestCase):
         for cursor in ("0", "-1", "xyz", str(2**63)):
             self.assertEqual(self.run_route("/api/history?before=" + cursor)[0], 400)
 
-    def test_export_and_recording_links(self):
+    def test_export_and_retired_recording_links(self):
         result = self.run_route("/api/history/export")
         self.assertEqual(result[0], 200)
         self.assertEqual(result[1]["turns"][0]["id"], 1)
         self.assertEqual(result[3], "declan-conversation-history.json")
-        self.assertEqual(self.run_route("/api/history/recording-links?ids=abc")[1]["links"],
-                         {"abc": 60})
-        self.assertEqual(self.run_route("/api/history/recording-links?wrong=abc")[0], 400)
+        self.assertFalse(history_read_routes.handles("/api/history/recording-links?ids=abc"))
 
     def test_storage_errors(self):
         self.history.recent = lambda *a, **k: (_ for _ in ()).throw(OSError())
-        for path in ("/api/history", "/api/history/export",
-                     "/api/history/recording-links?ids=abc"):
+        for path in ("/api/history", "/api/history/export"):
             self.assertEqual(self.run_route(path)[0], 503)
 
 

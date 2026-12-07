@@ -1,17 +1,13 @@
-"""POST JSON body validation and VoicePipeline management access boundary."""
+"""POST JSON body validation."""
 
 from declan.http import post_payload_http
 from declan.http import post_validation_errors_http
 from declan.http import request_validation
-from declan.voice import voicepipeline_access_http
 
 
 def read_authorized_body(handler, *, ingress):
     """Return (authorized, body), keeping a valid JSON null distinct from denial."""
-    body = post_payload_http.read_json_body(handler)
-    if not voicepipeline_access_http.enforce_access(handler, body, ingress=ingress):
-        return False, None
-    return True, body
+    return True, post_payload_http.read_json_body(handler)
 
 
 def message_and_session(body):

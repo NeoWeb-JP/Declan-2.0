@@ -19,7 +19,7 @@ class NativeHistoryContractTests(unittest.TestCase):
         self.assertIn('urlsplit(handler.path).path == "/api/history"', gate)
         self.assertIn('len(token) >= 32', gate)
         self.assertIn('not ingress and not native_settings_auth and not history_auth', gate)
-        self.assertIn('if not ingress and not native_settings_auth and not history_auth and not players_auth and not voice_review_auth and not updates_auth and (', gate)
+        self.assertIn('if not ingress and not native_settings_auth and not history_auth and not players_auth and not updates_auth and (', gate)
         self.assertIn('settings_read_routes.handles(handler.path)', dispatcher)
         self.assertIn('"/api/settings/media-players"', (ROOT / "declan/http/settings_read_routes.py").read_text())
         self.assertIn('not ingress and not native_settings_auth and not settings_status_auth and not capabilities_auth and not history_auth and not players_auth', gate)

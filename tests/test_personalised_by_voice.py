@@ -38,10 +38,17 @@ class HeardPersonTests(unittest.TestCase):
             self.assertTrue(heard.unrecognised, name)
         self.assertFalse(heard_person.from_body({}, source="assist").unrecognised)  # not a kiosk at all
 
-    def test_recognition_is_never_a_trusted_speaker(self):
-        heard = kiosk("Jaco")["heard"]
-        with patch.dict("os.environ", {"DECLAN_TRUSTED_SPEAKERS": "jaco"}):
-            self.assertFalse(sensitive_confirmations.trusted_speaker(heard))
+    def test_recognition_never_skips_a_confirmation(self):
+        self.assertFalse(hasattr(sensitive_confirmations, "trusted_speaker"))
+        gate = sensitive_confirmations.ConfirmationGate()
+        decision, _ = gate.evaluate(session="s", origin="kitchen", phrase="run open garage", group="security",
+                                    speaker=heard_person.record(kiosk("Jaco")))
+        self.assertEqual(decision, "prompt")
+
+    def test_history_record_is_the_recognised_name(self):
+        self.assertEqual(heard_person.record(kiosk("Jaco")), {"name": "Jaco"})
+        self.assertIsNone(heard_person.record(kiosk("")))
+        self.assertIsNone(heard_person.record({}))
 
 
 class AgentContextTests(unittest.TestCase):
@@ -155,3 +162,29 @@ class KioskPeopleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaptureTranscriptTests(unittest.TestCase):
+    """The capture level still rides on the transcript for duplicate-capture arbitration."""
+
+    def load(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "transcript_metadata",
+            Path(__file__).resolve().parents[1] / "custom_components/declan_two/transcript_metadata.py")
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_capture_survives_until_text_is_changed(self):
+        module = self.load()
+        text = module.transcript_for_ha("lights on", {"duration": 1.5, "rms": 0.2})
+        self.assertEqual(module.capture_payload(text), {"capture": {"duration": 1.5, "rms": 0.2}})
+        self.assertEqual(module.capture_payload(text.lower()), {})
+        self.assertEqual(module.capture_payload("plain"), {})
+
+    def test_bad_capture_values_are_dropped(self):
+        module = self.load()
+        text = module.transcript_for_ha("x", {"rms": float("nan"), "duration": -1, "": 1, "level": True, "ok": 2})
+        self.assertEqual(module.capture_payload(text), {"capture": {"ok": 2}})

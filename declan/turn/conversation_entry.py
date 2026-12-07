@@ -130,7 +130,7 @@ def run(handler, body, *, message, session_id, source, scope, origin_device, sat
         normalized = history.normalize_phrase(command)
         session, _, _, reply = sensitive_confirmation_resolution.resolve_confirmation(
             command, normalized, session_id, source=source, satellite=satellite,
-            origin_device=origin_device, speaker=body.get("speaker"),
+            origin_device=origin_device, speaker=heard_person.record(body),
             confirm=sensitive_confirmation_turn.confirmation_turn_result,
             evaluate=sensitive_confirmation_decision.evaluate_result,
             confirmation_response=sensitive_confirmation_response.confirmation_response,

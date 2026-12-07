@@ -1,6 +1,5 @@
 """Admin-only read-only conversation history proxy for the native HA panel."""
 import logging
-import re
 
 import aiohttp
 from aiohttp import web
@@ -25,36 +24,6 @@ class DeclanHistoryView(HomeAssistantView):
             return web.json_response({"status": "not_configured"}, status=503)
         if request.query.get("quality") == "1":
             return await self._quality(hass, entries[0])
-        recording_ids = request.query.get("recording_ids")
-        if recording_ids is not None:
-            identifiers = recording_ids.split(",")
-            if (not 1 <= len(identifiers) <= 100 or any(
-                not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value) for value in identifiers
-            )):
-                return web.json_response({"status": "invalid_recording_ids"}, status=400)
-            entry = entries[0]
-            try:
-                async with async_get_clientsession(hass).get(
-                    entry.data["url"] + "/api/history/recording-links?ids=" + recording_ids,
-                    headers={"Authorization": f"Bearer {entry.data['token']}"},
-                    timeout=aiohttp.ClientTimeout(total=8),
-                    allow_redirects=False,
-                ) as response:
-                    if response.status != 200:
-                        return web.json_response({"status": "backend_unavailable"}, status=502)
-                    payload = await response.json(content_type="application/json")
-                    links = payload.get("links") if isinstance(payload, dict) else None
-                    if not isinstance(links, dict):
-                        raise ValueError("Invalid recording links")
-                    verified = {key: value for key, value in links.items()
-                                if key in identifiers and type(value) is int and value > 0}
-                    turns = payload.get("turns", {})
-                    safe_turns = {str(value): {"reply": str(turns.get(str(value), {}).get("reply") or "")[:4000],
-                                               "message": str(turns.get(str(value), {}).get("message") or "")[:1000]}
-                                  for value in verified.values()}
-                    return web.json_response({"links": verified, "turns": safe_turns}, headers={"Cache-Control": "no-store"})
-            except (aiohttp.ClientError, TimeoutError, ValueError, TypeError):
-                return web.json_response({"status": "backend_unavailable"}, status=502)
         before = request.query.get("before")
         if before is not None and (not before.isascii() or not before.isdecimal()
                                    or not 0 < int(before) < 2**63):
@@ -81,7 +50,8 @@ class DeclanHistoryView(HomeAssistantView):
                     turns.append({
                         "id": item.get("id") if type(item.get("id")) is int else None,
                         "created_at": str(item.get("created_at") or "")[:50],
-                        "recording_id": str((item.get("speaker_match") or {}).get("interaction_id") or "")[:80],
+                        # Who spoke, when Ground Control Voice Match recognised them.
+                        "speaker": str((item.get("speaker_match") or {}).get("name") or "")[:40],
                         "message": str(item.get("message") or "")[:1000],
                         "reply": str(item.get("reply") or "")[:4000],
                         "source": str(item.get("source") or "")[:50],
@@ -121,7 +91,7 @@ class DeclanHistoryView(HomeAssistantView):
                     return web.json_response({"status": "backend_unavailable"}, status=502)
                 payload = await response.json(content_type="application/json")
                 if (not isinstance(payload, dict) or not isinstance(payload.get("weeks"), list)
-                        or not isinstance(payload.get("speaker"), dict)):
+                        or not isinstance(payload.get("voice_match"), dict)):
                     raise ValueError("Invalid quality payload")
                 weeks = [{"turns": number(item.get("turns")) or 0,
                           "not_understood": number(item.get("not_understood")) or 0,
@@ -131,7 +101,7 @@ class DeclanHistoryView(HomeAssistantView):
                             "count": number(item.get("count")) or 0,
                             "learned": item.get("learned") is True}
                            for item in (payload.get("top_not_understood") or [])[:10] if isinstance(item, dict)]
-                speaker = payload["speaker"]
+                voice_match = payload["voice_match"]
                 raw_conversation = payload.get("conversation")
                 conversation = None
                 if isinstance(raw_conversation, dict):
@@ -147,12 +117,9 @@ class DeclanHistoryView(HomeAssistantView):
                     "trivia": trivia,
                     "weeks": weeks,
                     "top_not_understood": phrases,
-                    "speaker": {
-                        "threshold": number(speaker.get("threshold"), ratio=True),
-                        "samples": number(speaker.get("samples")) or 0,
-                        "median_confidence": number(speaker.get("median_confidence"), ratio=True),
-                        "highest_confidence": number(speaker.get("highest_confidence"), ratio=True),
-                        "recognised_share": number(speaker.get("recognised_share"), ratio=True),
+                    "voice_match": {
+                        "satellite_requests": number(voice_match.get("satellite_requests")) or 0,
+                        "recognised": number(voice_match.get("recognised")) or 0,
                     },
                 }, headers={"Cache-Control": "no-store"})
         except (aiohttp.ClientError, TimeoutError, ValueError, TypeError, AttributeError):

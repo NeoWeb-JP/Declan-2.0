@@ -116,8 +116,7 @@ class RouteTests(unittest.TestCase):
                 patch.object(lines, "line", return_value="Sleep lekker.") as said:
             settings_voice_post.dispatch(handler, {"line": {"context": "good_night"}}, **{name: None for name in (
                 "spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
-                "playlist_handler", "opener_factory", "voice_manage", "pipeline_error", "profiles_manage",
-                "preview", "apply")})
+                "playlist_handler", "opener_factory",     "preview", "apply")})
         self.assertEqual(handler.sent, [(200, {"text": "Sleep lekker."})])
         said.assert_called_once_with("good_night", connection="conn")
 

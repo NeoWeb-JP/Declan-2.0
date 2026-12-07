@@ -18,9 +18,6 @@ class Handler:
 
 class SettingsReadTests(unittest.TestCase):
     def setUp(self):
-        self.pipeline = SimpleNamespace(PipelineError=type("PipelineError", (Exception,), {}),
-                                        listing=lambda: {"matches": []})
-        self.profiles = SimpleNamespace(listing=lambda: ["profile"])
         self.diagnostics = SimpleNamespace(recent=lambda: ["trace"])
         self.history = SimpleNamespace(database=lambda: DummyDatabase())
         self.budget = SimpleNamespace(monthly_reserved=lambda db: 100)
@@ -31,26 +28,23 @@ class SettingsReadTests(unittest.TestCase):
     def run_route(self, path):
         h = Handler(path)
         settings_read_routes.dispatch(
-            h, voicepipeline=self.pipeline, voice_profiles=self.profiles,
-            diagnostics=self.diagnostics, history=self.history,
+            h, diagnostics=self.diagnostics, history=self.history,
             ai_budget=self.budget, ai_settings=self.ai_settings,
             ai_credentials=self.ai_credentials, spotify_playlists=self.playlists)
         return h
 
     def test_allowlist_and_delegation(self):
-        self.assertEqual(len(settings_read_routes.ROUTES), 13)
+        self.assertEqual(len(settings_read_routes.ROUTES), 10)
         self.assertFalse(settings_read_routes.handles("/api/settings/import"))
         with self.assertRaises(ValueError):
             self.run_route("/api/settings/import")
         self.run_route("/api/settings/spotify").spotify_settings.assert_called_once_with()
         self.run_route("/api/settings/media-players").approved_player_settings.assert_called_once_with()
 
-    def test_voice_and_diagnostics(self):
-        self.assertEqual(self.run_route("/api/voicepipeline").response, (200, {"matches": []}))
-        self.assertEqual(self.run_route("/api/voice-profiles").response, (200, ["profile"]))
+    def test_diagnostics_and_retired_voice_routes(self):
+        for path in ("/api/voicepipeline", "/api/voice-profiles", "/api/settings/speaker"):
+            self.assertFalse(settings_read_routes.handles(path), path)
         self.assertEqual(self.run_route("/api/diagnostics").response, (200, {"traces": ["trace"]}))
-        self.profiles.listing = lambda: (_ for _ in ()).throw(OSError())
-        self.assertEqual(self.run_route("/api/voice-profiles").response[0], 503)
         self.diagnostics.recent = lambda: (_ for _ in ()).throw(ValueError())
         self.assertEqual(self.run_route("/api/diagnostics").response[0], 503)
 

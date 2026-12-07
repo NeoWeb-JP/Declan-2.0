@@ -51,7 +51,7 @@ class RetryLearningTests(unittest.TestCase):
         return patch.object(server, 'handle_light_request_result', return_value=('Done', 'confirmed'))
 
     def test_successful_similar_retry_learns_and_preserves_both_responses(self):
-        first = self.ask('office light on it', speaker={'interaction_id':'clip', 'name':'Unknown', 'confidence':0.1})
+        first = self.ask('office light on it', heard={'via':'ground_control', 'name':'Jaco'})
         self.assertTrue(first['continue_conversation'])
         with self.succeed():
             second = self.ask('office light on', first['session_id'])
@@ -60,7 +60,7 @@ class RetryLearningTests(unittest.TestCase):
         self.assertEqual(history.learned_intent('office light on it'), 'office light on')
         turns = history.recent()
         self.assertEqual(turns[1]['reply'], server.UNMATCHED_REPLY)
-        self.assertEqual(turns[1]['speaker_match']['interaction_id'], 'clip')
+        self.assertEqual(turns[1]['speaker_match'], {'name': 'Jaco'})
         self.assertTrue(turns[0]['reply'])
         with patch.object(server, 'handle_light_request_result', return_value=('Done','confirmed')) as handle:
             self.ask('office light on it')
@@ -107,41 +107,12 @@ class RetryLearningTests(unittest.TestCase):
             history.teach_intent(turn_id, 'office light on', server.UNMATCHED_REPLY)
             self.assertEqual(history.learned_intent(source+' missed command'), 'office light on')
 
-    def test_older_unlinked_recording_can_be_taught_without_executing_a_command(self):
-        rows=[{'id':'old', 'transcript':'office light on it', 'status':'pending'}]
-        with patch.object(server.voicepipeline,'interactions',return_value=rows), self.succeed() as dispatch:
-            result=self.ask('unused',path='/api/native/intents',recording_id='old',target='office light on')
-        # Management requests use their exact allowlisted shape.
-        self.assertTrue(result['saved'])
+    def test_teaching_by_recording_is_retired(self):
+        with self.succeed() as dispatch:
+            result = self.ask('unused', path='/api/native/intents', recording_id='old', target='office light on',
+                              expected_status=400)
+        self.assertEqual(result, {'error': 'Invalid intention change.'})
         dispatch.assert_not_called()
-        self.assertEqual(history.learned_intent('office light on it'),'office light on')
-
-    def test_recording_review_statuses_preserve_teaching_and_rejection(self):
-        for status, blocked in (("dismissed", True), ("rejected", True), ("discarded", True),
-                                ("pending", False), ("resolved", False), ("future_status", False),
-                                ("DISMISSED", False), (None, False)):
-            with self.subTest(status=status):
-                rows = [{'id': 'old', 'transcript': 'office light on it', 'status': status}]
-                with patch.object(server.voicepipeline, 'interactions', return_value=rows), \
-                     patch.object(history, 'teach_phrase') as teach, self.succeed() as dispatch:
-                    result = self.ask('unused', path='/api/native/intents', recording_id='old',
-                                      target='office light on', expected_status=400 if blocked else 200)
-                if blocked:
-                    self.assertEqual(result, {'error': 'Refresh and choose a recording with a transcript.'})
-                    teach.assert_not_called()
-                else:
-                    self.assertEqual(result, {'saved': True})
-                    teach.assert_called_once_with('office light on it', 'office light on')
-                dispatch.assert_not_called()
-
-    def test_recording_lookup_still_rejects_missing_conflicting_or_discarded_copies(self):
-        row = {'id': 'old', 'transcript': 'office light on it', 'status': 'pending'}
-        for rows in ([], [row, {**row, 'transcript': 'different'}], [row, {**row, 'status': 'discarded'}]):
-            with self.subTest(rows=rows), patch.object(server.voicepipeline, 'interactions', return_value=rows), \
-                 patch.object(history, 'teach_phrase') as teach:
-                self.ask('unused', path='/api/native/intents', recording_id='old',
-                         target='office light on', expected_status=400)
-                teach.assert_not_called()
 
     def test_similarity_rejects_target_direction_and_number_changes(self):
         self.assertTrue(retry_learning.similar('please switch the lights on it', 'turn light on'))
