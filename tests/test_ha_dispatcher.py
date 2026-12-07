@@ -46,6 +46,21 @@ class DispatcherTests(unittest.TestCase):
                                    clock=lambda: next(ticks), wait=lambda _: None)
         self.assertEqual(result.status.value, "unverified")
 
+    def test_pause_on_a_quiet_speaker_is_done_without_a_command(self):
+        opener = Opener(["idle"])
+        result = dispatch_result(CandidateAction("media_player.kitchen", "media_pause"),
+                                 ("http://ha.local", {}, opener), authorised=lambda _: True,
+                                 clock=lambda: 0, wait=lambda _: None)
+        self.assertEqual(result.status.value, "confirmed")
+        self.assertFalse(any("/api/services/" in call for call in opener.calls))
+
+    def test_pause_that_goes_idle_counts(self):
+        opener = Opener(["playing", "idle"])
+        result = dispatch_result(CandidateAction("media_player.kitchen", "media_pause"),
+                                 ("http://ha.local", {}, opener), authorised=lambda _: True,
+                                 clock=lambda: 0, wait=lambda _: None)
+        self.assertEqual(result.status.value, "confirmed")
+
 
 if __name__ == "__main__":
     unittest.main()

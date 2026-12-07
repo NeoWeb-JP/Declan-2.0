@@ -311,6 +311,23 @@ class MusicTests(MusicFixture):
             resolve.assert_called_once()
         self.assertEqual(self.calls, [("media_next_track", {"entity_id": self.group})])
 
+    def test_satellite_pause_in_a_room_that_is_part_of_everywhere_pauses_the_group(self):
+        # "Pause the music" on the bedroom satellite while Everywhere plays: the group, not the AI agent.
+        self.players[self.bedroom].update(state="playing", attributes=self.track)
+        self.players[self.group].update(state="playing", attributes={**self.track, "group_members": [self.bedroom]})
+        reply, outcome = self.control("pause the music", assist=True, origin="satellite",
+                                      read_areas=lambda *_: {"Master Bedroom": set()})
+        self.assertNotEqual(outcome, "unresolved", reply)
+        self.assertEqual(self.calls[0], ("media_pause", {"entity_id": self.group}))
+
+    def test_satellite_pause_with_nothing_playing_here_pauses_the_one_playing_room(self):
+        self.players[self.bedroom].update(state="idle", attributes={})
+        self.players[self.kitchen].update(state="playing", attributes=self.track)
+        reply, outcome = self.control("pause the music", assist=True, origin="satellite",
+                                      read_areas=lambda *_: {"Master Bedroom": set()})
+        self.assertNotEqual(outcome, "unresolved", reply)
+        self.assertEqual(self.calls[0], ("media_pause", {"entity_id": self.kitchen}))
+
     def test_dislike_phrases_skip_without_blocking(self):
         for phrase in ("i do not like this song", "i don't like this song", "i don’t like this song"):
             self.assertEqual(music.parse_control(phrase), ("media_next_track", None))

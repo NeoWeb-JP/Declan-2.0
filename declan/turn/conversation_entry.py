@@ -68,6 +68,20 @@ def house_context(handler, body, *, origin_device, satellite, services):
     return connection, rows, context
 
 
+TRANSPORT = frozenset({"media_pause", "media_stop", "media_play"})
+
+
+def without_group_members(actions, rows):
+    """Pause the Everywhere group once, not again through each speaker in it."""
+    grouped: set[tuple[str, str]] = set()
+    for action in actions:
+        if action.service in TRANSPORT and action.entity_id.startswith("media_player."):
+            members = ((rows.get(action.entity_id) or {}).get("attributes") or {}).get("group_members")
+            if isinstance(members, list):
+                grouped.update((member, action.service) for member in members if member != action.entity_id)
+    return tuple(action for action in actions if (action.entity_id, action.service) not in grouped)
+
+
 def listener_persona(services):
     """Personality sliders for whoever is listening (household or guests)."""
     from declan.turn import personality_dials
@@ -103,7 +117,7 @@ def run(handler, body, *, message, session_id, source, scope, origin_device, sat
         return None
 
     def run_devices(actions, permitted_rows, live_connection):
-        checked = preflight(tuple(actions), list(permitted_rows.values()))
+        checked = preflight(without_group_members(tuple(actions), permitted_rows), list(permitted_rows.values()))
         results = execute_verified(checked, lambda action: ha_dispatcher.dispatch_result(
             action, live_connection, authorised=lambda candidate: candidate.entity_id in permitted_rows))
         summary = summarise_result(results)

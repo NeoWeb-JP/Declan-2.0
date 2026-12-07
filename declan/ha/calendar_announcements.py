@@ -46,6 +46,7 @@ Also (FUT-83 to FUT-85):
   settings. Only skipped when nobody's home (Guest mode doesn't hide bins).
 """
 import json
+import logging
 import secrets
 import re
 import sqlite3
@@ -54,6 +55,8 @@ from datetime import date, datetime, time as day_time, timedelta
 from pathlib import Path
 
 from declan.ha import briefing, house_info, satellites
+
+LOGGER = logging.getLogger(__name__)
 
 PATH = Path(__file__).resolve().parents[2] / ".data" / "calendar-announcements.sqlite3"
 LEAD = timedelta(minutes=15)
@@ -138,9 +141,36 @@ def _read_events(connection, entities, start, end, *, timeout=6):
                     and isinstance(row.get("start"), str)):
                 raw = row.get("location")
                 location = raw if isinstance(raw, str) else ""
-                rows.append((entity, row["start"], " ".join(row["summary"].split())[:60],
+                rows.append((entity, _all_day_start(row["start"], row.get("end")), " ".join(row["summary"].split())[:60],
                              " ".join(location.split())[:200]))
     return rows
+
+
+def _all_day_start(start, end):
+    """Some calendars (CalDAV, iCloud, Outlook feeds) send an all-day event as midnight to
+    midnight instead of a plain date. Treat it as the date, or it looks like a 00:00
+    meeting whose reminder falls in quiet hours and is never said."""
+    if len(start) == 10 or not isinstance(end, str) or len(end) == 10:
+        return start
+    try:
+        first, last = datetime.fromisoformat(start), datetime.fromisoformat(end)
+        if (first.time() == last.time() == day_time.min and first.utcoffset() == last.utcoffset()
+                and last - first >= timedelta(hours=23)):
+            return first.date().isoformat()  # midnight to midnight as sent (e.g. UTC in summer)
+        if first.tzinfo:
+            first = first.astimezone()
+        if last.tzinfo:
+            last = last.astimezone()
+        if first.tzinfo is not None and last.tzinfo is None:
+            last = last.replace(tzinfo=first.tzinfo)
+        elif first.tzinfo is None and last.tzinfo is not None:
+            first = first.replace(tzinfo=last.tzinfo)
+    except (ValueError, TypeError):
+        return start
+    midnight = day_time.min
+    if first.time() == midnight and last.time() == midnight and last - first >= timedelta(hours=23):
+        return first.date().isoformat()
+    return start
 
 
 def _parse(start, tz):
@@ -331,13 +361,20 @@ def due(connection, *, now=None, quiet=None, choose=None, path=None):
                        [(event[0], event[4], now.timestamp()) for event in fresh if event[1] == "soon" and event[4]])
     nobody_home = suspended({**house, "guest": "off"}) if isinstance(house, dict) else True
     if suspended(house):
+        if fresh:
+            LOGGER.info("Calendar announcement skipped (%s): %d event(s)",
+                        "nobody home" if nobody_home else "guest mode on or unreadable", len(fresh))
         fresh = []  # Guest mode or nobody home: the calendar stays quiet
     bins = [] if nobody_home else _bin_night(connection, now, path=path)
     fresh += bins
     if not fresh:
         return ""
     text = compose(fresh, now, choose=choose)
-    announce(connection, text)
+    if not announce(connection, text):
+        LOGGER.warning("Calendar announcement could not be said on any satellite: %s",
+                       ", ".join(sorted({event[1] for event in fresh})))
+    else:
+        LOGGER.info("Calendar announcement said: %s", ", ".join(sorted({event[1] for event in fresh})))
     return text
 
 

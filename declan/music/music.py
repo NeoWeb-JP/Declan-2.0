@@ -728,8 +728,14 @@ def _control_provider(command, connection, read_inventory, *, origin=None, read_
                     room = "everywhere"
                 elif room and players.get(destinations[room], {}).get("state") not in ACTIVE:
                     return ExecutionResult(f"No active playback in the {room}.", Outcome.UNAVAILABLE)
-            elif room is None:
-                return ExecutionResult("Which room should I control?", Outcome.UNRESOLVED)
+            elif action in {"media_pause", "media_stop", "media_play"} and room:
+                # "Pause the music" in a room that's part of Everywhere means the group;
+                # in a room with nothing playing, it means whatever is playing elsewhere.
+                if destinations[room] in members:
+                    room = "everywhere"
+                elif action != "media_play" and players.get(destinations[room], {}).get("state") not in ACTIVE:
+                    room = None
+            # No room from the satellite: fall through to "the one room that's playing".
         if room is None:
             active_rooms = [name for name, entity in destinations.items()
                       if (entity == group or entity not in members)

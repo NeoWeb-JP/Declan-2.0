@@ -16,7 +16,20 @@ EXPECTED = {
 ACCEPTED = {
     ("media_player", "turn_on"): frozenset({"on", "idle", "playing", "paused", "buffering"}),
     ("media_player", "turn_off"): frozenset({"off", "standby"}),
+    # Pausing or stopping something that isn't playing has nothing left to do.
+    ("media_player", "media_pause"): frozenset({"paused", "idle", "off", "standby"}),
+    ("media_player", "media_stop"): frozenset({"idle", "off", "standby", "paused"}),
 }
+SETTLED_FIRST = frozenset({("media_player", "media_pause"), ("media_player", "media_stop")})
+
+
+def _observed(url, entity_id, headers, opener):
+    read = Request(f"{url}/api/states/{entity_id}", headers=headers)
+    with opener.open(read, timeout=1.5) as response:
+        raw = response.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("State response too large")
+    return json.loads(raw).get("state")
 
 
 def dispatch_result(action, connection, *, authorised, clock=monotonic, wait=sleep):
@@ -39,6 +52,15 @@ def dispatch_result(action, connection, *, authorised, clock=monotonic, wait=sle
     if not object_id or domain not in SERVICES or action.service not in SERVICES[domain]:
         return DispatchResult(ActionStatus.FAILED, "Unsupported service")
     url = base_url.rstrip("/")
+    if (domain, action.service) in SETTLED_FIRST:
+        # A speaker that's already quiet is done: no command, no 3 second wait.
+        try:
+            if _observed(url, action.entity_id, headers, opener) in ACCEPTED[(domain, action.service)]:
+                return DispatchResult(ActionStatus.CONFIRMED, "Already not playing")
+        except HTTPError as error:
+            error.close()
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
     request = Request(f"{url}/api/services/{domain}/{action.service}",
                       headers=headers, data=json.dumps({"entity_id": action.entity_id}).encode(),
                       method="POST")
