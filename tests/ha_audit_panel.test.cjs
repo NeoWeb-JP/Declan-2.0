@@ -97,74 +97,54 @@ function responseProfile() {
       {default: phase === 'requested' ? [`${mode} response <img src=x>`] : [], start: [], end: [], toggle: []}]))]));
 }
 
-test('training loads actual linked replies and permits explicit teaching of older unlinked recordings', async t => {
+test('History lists the last week of requests with who spoke and teaches by turn', async t => {
   const {element, root, calls} = panel(t, {});
   const now = new Date().toISOString();
+  const old = new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString();
   element._hass.callApi = async (...args) => {
     calls.push(args);
     if (args[0] === 'POST') return {saved:true};
-    if (args[1].includes('recording_ids=')) return {links:{linked:77}, turns:{77:{message:'study light on it', reply:'Could you say it another way?'}}};
-    if (args[1] === 'declan_two/history') return {turns:[{id:77, recording_id:'linked', created_at:now,
-      message:'office light on it', reply:'Could you say it another way?'},
-      {id:78, recording_id:'', created_at:now, message:'typed request', reply:'A saved reply'}], next:null};
-    if (args[1].includes('history=1')) return {interactions:[]};
-    return {profiles:[], interactions:[{id:'linked', transcript:'office light on it',recorded_at:now},
-      {id:'old',transcript:'study light on it',recorded_at:now}]};
+    if (args[1] === 'declan_two/history') return {turns:[
+      {id:77, created_at:now, speaker:'Jaco', message:'office light on it', reply:'Could you say it another way?'},
+      {id:78, created_at:now, speaker:'', message:'typed request', reply:''},
+      {id:79, created_at:old, message:'too old', reply:'x'}], next:null};
+    throw new Error('unexpected ' + args[1]);
   };
   await element.loadTimeline();
-  assert.equal(root.querySelectorAll('.timeline-entry').length, 3);
+  assert.equal(root.querySelectorAll('.timeline-entry').length, 2);
+  assert.ok(calls.every(args => !String(args[1]).includes('voice-review') && !String(args[1]).includes('recording_ids')));
   const cards = [...root.querySelectorAll('.timeline-row')];
+  assert.match(root.querySelector('.timeline-entry summary').textContent, /office light on it · Jaco/);
   assert.match(cards[0].textContent, /Could you say it another way/);
-  assert.match(cards[0].textContent, /Training phrase: study light on it/);
+  assert.match(cards[0].textContent, /Training phrase: office light on it/);
   assert.match(cards[1].textContent, /No response was saved/);
-  const form = cards[1].querySelector('.training-form');
+  const form = cards[0].querySelector('.training-form');
   const input = form.querySelector('input');
   assert.equal(input.disabled, false);
-  assert.equal(form.querySelector('label').textContent, 'The command you meant');
-  input.value = 'turn study light on';
+  assert.equal(input.maxLength, 120);
+  input.value = 'turn office light on';
   form.querySelector('button').click();
   await new Promise(resolve => setImmediate(resolve));
   const post = calls.find(args => args[0] === 'POST');
-  assert.deepEqual(JSON.parse(JSON.stringify(post[2])), {recording_id:'old',target:'turn study light on'});
-  assert.match(cards[1].textContent, /Command learned/);
-  assert.equal(root.querySelector('.training-form input').maxLength, 120);
+  assert.equal(post[1], 'declan_two/management/intents');
+  assert.deepEqual(JSON.parse(JSON.stringify(post[2])), {turn_id:77, target:'turn office light on'});
+  assert.match(cards[0].textContent, /Command learned/);
+  assert.match(root.querySelector('.timeline-status').textContent, /2 interactions/);
 });
 
-test('conversation teaching remains available when both voice review sources fail', async t => {
+test('a History failure is visible and the next refresh recovers', async t => {
   const {element, root} = panel(t, {});
+  let failed = true;
   element._hass.callApi = async (method, path) => {
-    if (path === 'declan_two/history') return {turns:[{id:5,created_at:new Date().toISOString(),
-      message:'a keyboard command',reply:'saved response'}],next:null};
-    throw new Error('VoicePipeline offline');
+    if (failed) throw new Error('Backend offline');
+    return {turns:[], next:null};
   };
   await element.loadTimeline();
-  assert.equal(root.querySelectorAll('.timeline-entry').length,1);
-  assert.equal(root.querySelector('.training-form input').disabled,false);
-  assert.equal(root.querySelector('.timeline-subsection').hidden,true);
-  assert.match(root.querySelector('.timeline-status').textContent,/2 source/);
-});
-
-test('a response-link loading failure is visible and a successful refresh populates the saved reply', async t => {
-  const {element, root} = panel(t, {});
-  let failed=true;
-  const recorded_at=new Date().toISOString();
-  element._hass.callApi=async (method,path) => {
-    if (path.includes('recording_ids=')) {
-      if (failed) throw new Error('Backend rejected authentication');
-      return {links:{clip:77},turns:{77:{message:'office light on',reply:'The actual saved reply.'}}};
-    }
-    if (path==='declan_two/history') return {turns:[],next:null};
-    if (path.includes('history=1')) return {interactions:[]};
-    return {profiles:[],interactions:[{id:'clip',transcript:'office light on',recorded_at}]};
-  };
+  assert.match(root.querySelector('.timeline-status').textContent, /Could not load History/);
+  failed = false;
   await element.loadTimeline();
-  assert.match(root.querySelector('.timeline-row').textContent,/Could not load saved responses/);
-  assert.doesNotMatch(root.querySelector('.timeline-row').textContent,/No response was saved/);
-  assert.match(root.querySelector('.timeline-status').textContent,/1 source/);
-  failed=false;
-  await element.loadTimeline();
-  assert.match(root.querySelector('.timeline-row').textContent,/The actual saved reply/);
-  assert.doesNotMatch(root.querySelector('.timeline-status').textContent,/source.*unavailable/);
+  assert.match(root.querySelector('.timeline-list').textContent, /Nothing from the last 7 days/);
+  assert.match(root.querySelector('.timeline-status').textContent, /0 interactions/);
 });
 
 test('voice retry waits for the spoken prompt and cancellation prevents a late restart', async t => {
