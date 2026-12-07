@@ -56,16 +56,15 @@ class NativeTrainingPostTests(TestCase):
 
     def test_native_intent_edit_and_forget(self):
         history = Mock()
-        pipeline = Mock()
         routes.handle_native_intents(
             self.handler, {"phrase": "on", "target": "lights", "previous": "old"},
-            history=history, voicepipeline=pipeline, unmatched_reply="unknown",
+            history=history, unmatched_reply="unknown",
         )
         history.edit_intent.assert_called_once_with("on", "lights", "old")
         history.learned_intent.return_value = "lights"
         routes.handle_native_intents(
             self.handler, {"forget": "on", "previous": "lights"},
-            history=history, voicepipeline=pipeline, unmatched_reply="unknown",
+            history=history, unmatched_reply="unknown",
         )
         history.forget_intent.assert_called_once_with("on")
 
@@ -74,31 +73,16 @@ class NativeTrainingPostTests(TestCase):
         history.learned_intent.return_value = "changed"
         routes.handle_native_intents(
             self.handler, {"forget": "on", "previous": "old"},
-            history=history, voicepipeline=Mock(), unmatched_reply="unknown",
+            history=history, unmatched_reply="unknown",
         )
         self.handler.send_json.assert_called_once_with(
             400, {"error": "Intention changed. Refresh before forgetting."},
         )
 
-    def test_recording_teaches_only_reviewable_transcript(self):
-        history = Mock()
-        pipeline = Mock()
-        pipeline.identifier.return_value = "recording"
-        pipeline.interactions.side_effect = [
-            [{"id": "recording", "transcript": "turn on light", "status": "confirmed"}], [],
-        ]
-        pipeline.InteractionReviewResult.parse.return_value.blocks_teaching = False
-        routes.handle_native_intents(
-            self.handler, {"recording_id": "recording", "target": "light.on"},
-            history=history, voicepipeline=pipeline, unmatched_reply="unknown",
-        )
-        history.teach_phrase.assert_called_once_with("turn on light", "light.on")
-        self.handler.send_json.assert_called_once_with(200, {"saved": True})
-
     def test_turn_id_teaches_with_unmatched_reply(self):
         history = Mock()
         routes.handle_native_intents(
             self.handler, {"turn_id": 7, "target": "light.on"},
-            history=history, voicepipeline=Mock(), unmatched_reply="unknown",
+            history=history, unmatched_reply="unknown",
         )
         history.teach_intent.assert_called_once_with(7, "light.on", "unknown")

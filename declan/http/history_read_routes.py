@@ -7,7 +7,6 @@ from urllib.parse import parse_qs, urlsplit
 def handles(path):
     return (path == "/api/history/export"
             or path == "/api/history/quality"
-            or path.startswith("/api/history/recording-links?")
             or path == "/api/history"
             or path.startswith("/api/history?"))
 
@@ -27,29 +26,10 @@ def dispatch(handler, *, history):
     elif path == "/api/history/quality":
         from declan.core import understanding_quality
         from declan.turn.command_vocabulary import UNMATCHED_REPLY
-        from declan.voice import speaker_settings
         try:
-            handler.send_json(200, understanding_quality.summary(
-                unmatched_reply=UNMATCHED_REPLY,
-                speaker_threshold=speaker_settings.threshold(),
-            ))
+            handler.send_json(200, understanding_quality.summary(unmatched_reply=UNMATCHED_REPLY))
         except (OSError, sqlite3.Error, ValueError):
             handler.send_json(503, {"error": "Understanding summary is unavailable."})
-    elif path.startswith("/api/history/recording-links?"):
-        try:
-            params = parse_qs(urlsplit(path).query)
-            if set(params) != {"ids"} or len(params["ids"]) != 1:
-                raise ValueError("Missing recording identifiers.")
-            identifiers = params["ids"][0].split(",")
-            links = history.verified_recording_turns(identifiers)
-            linked = set(links.values())
-            turns = {str(row["id"]): row for row in history.recent(limit=None)
-                     if row["id"] in linked}
-            handler.send_json(200, {"links": links, "turns": turns})
-        except ValueError:
-            handler.send_json(400, {"error": "Invalid recording identifiers."})
-        except (OSError, sqlite3.Error):
-            handler.send_json(503, {"error": "Recording links unavailable."})
     elif path == "/api/history" or path.startswith("/api/history?"):
         try:
             params = parse_qs(urlsplit(path).query)

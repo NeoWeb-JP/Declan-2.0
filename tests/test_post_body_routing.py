@@ -10,9 +10,9 @@ from declan.http import post_body_routing
 def dependencies():
     names = (
         "spotify_save ai_replace_key ai_save ai_configured music spotify_playlists "
-        "playlist_handler opener_factory voice_manage pipeline_error profiles_manage "
+        "playlist_handler opener_factory "
         "preview apply command_responses routine_responses discover connection history "
-        "voicepipeline unmatched_reply forget_intent edit_intent teach_intent storage_errors"
+        "unmatched_reply forget_intent edit_intent teach_intent storage_errors"
     ).split()
     return {name: MagicMock(name=name) for name in names}
 
@@ -58,7 +58,7 @@ class PostBodyRoutingTests(unittest.TestCase):
             self.assertTrue(post_body_routing.dispatch(handler, {"rooms": []}, **deps))
         self.assertIs(settings.call_args.kwargs["spotify_save"], deps["spotify_save"])
         self.assertIs(settings.call_args.kwargs["opener_factory"], deps["opener_factory"])
-        self.assertIs(settings.call_args.kwargs["voice_manage"], deps["voice_manage"])
+        self.assertIs(settings.call_args.kwargs["preview"], deps["preview"])
 
 
 if __name__ == "__main__":

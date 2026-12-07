@@ -44,7 +44,7 @@ class VisibilityTests(unittest.TestCase):
 
     def test_understanding_summary_includes_conversation(self):
         general_chat.log_turn("answer", charged=120, duration_ms=800, general=True)
-        result = understanding_quality.summary(unmatched_reply=UNMATCHED_REPLY, speaker_threshold=0.85)
+        result = understanding_quality.summary(unmatched_reply=UNMATCHED_REPLY)
         self.assertEqual(result["conversation"]["answer"], 1)
         self.assertEqual(result["conversation"]["spent_micro_usd"], 120)
 

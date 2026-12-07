@@ -7,7 +7,6 @@ class SensitiveWriteState:
     """Serialize each sensitive write domain without cross-service blocking."""
 
     def __init__(self):
-        self.voice_reviews = Lock()
         self.ai_credentials = Lock()
 
 

@@ -336,10 +336,6 @@ class DeclanTwoNativePanel extends HTMLElement {
         .fresh-line { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 10px; border:1px solid rgba(145,227,255,.18); border-radius:10px; }
         .fresh-line small { display:block; color:#8fb3c4; }
         .fresh-line span { overflow-wrap:anywhere; }
-        .speaker-settings-form { display:grid; gap:10px; min-width:0; margin-top:14px; }
-        .speaker-settings-form label { display:grid; gap:7px; color:#c7e6f3; font-weight:600; }
-        .speaker-settings-form input { max-width:140px; min-height:40px; }
-        .speaker-settings-form button { justify-self:start; min-height:44px; }
         .music-settings-form { display:grid; gap:12px; min-width:0; }
         .music-settings-form .music-toggle { display:flex; align-items:center; gap:10px; min-width:0; line-height:1.45; color:#c7e6f3; font-weight:650; }
         .music-settings-form input[type=checkbox] { width:18px; height:18px; flex:0 0 18px; margin:0; accent-color:#64c8e9; }
@@ -394,15 +390,14 @@ class DeclanTwoNativePanel extends HTMLElement {
         .update-controls > label > select { width:100%; }
         .chat-settings-form .ai-field { max-width:100%; }
         .chat-settings-form .ai-field input { width:100%; max-width:240px; }
-        .command-style-form, .speaker-settings-form { display:grid; gap:10px; min-width:0; }
-        .command-style-form label, .speaker-settings-form label { display:grid; gap:7px; min-width:0; color:#c7e6f3; font-weight:600; }
+        .command-style-form { display:grid; gap:10px; min-width:0; }
+        .command-style-form label label { display:grid; gap:7px; min-width:0; color:#c7e6f3; font-weight:600; }
         .command-style-form select { width:100%; }
-        .speaker-settings-form input { width:100%; max-width:160px; }
-        .command-style-form .muted, .speaker-settings-form .muted { margin:0; line-height:1.55; overflow-wrap:anywhere; }
-        .command-style-form button, .speaker-settings-form button { justify-self:start; min-height:44px; }
+        .command-style-form .muted .muted { margin:0; line-height:1.55; overflow-wrap:anywhere; }
+        .command-style-form button button { justify-self:start; min-height:44px; }
         .intents-search { max-width:100%; }
         .intents-search input { width:100%; max-width:420px; }
-        @media(max-width:520px) { .command-style-form button, .speaker-settings-form button { width:100%; } }
+        @media(max-width:520px) { .command-style-form button button { width:100%; } }
 </style>
       <div class="wrap">
         <header>
@@ -413,7 +408,7 @@ class DeclanTwoNativePanel extends HTMLElement {
         </header>
         <nav id="declan-pages" class="page-navigation" aria-label="Declan pages" hidden>
           <button type="button" class="page-choice" data-page="overview">Overview</button>
-          <button type="button" class="page-choice" data-page="conversations">History &amp; Voice Recognition</button>
+          <button type="button" class="page-choice" data-page="conversations">History</button>
           <button type="button" class="page-choice" data-page="players">Media players</button>
           <button type="button" class="page-choice" data-page="audit">Home Assistant Audit</button>
           <button type="button" class="page-choice" data-page="responses">Responses</button>
@@ -441,18 +436,18 @@ class DeclanTwoNativePanel extends HTMLElement {
           </div>
         </section>
         <section class="card panel" id="panel-conversations" role="region" aria-label="Declan page" hidden>
-          <h2>Chat History &amp; Voice Recognition</h2>
+          <h2>Chat History</h2>
           <div class="understanding" aria-label="How well Declan understood requests">
             <h3>Understanding</h3>
             <p class="understanding-headline" role="status" aria-live="polite">Open History to load the last four weeks.</p>
             <p class="understanding-weeks muted"></p>
             <div class="understanding-phrases"></div>
-            <p class="understanding-speaker muted"></p>
+            <p class="understanding-voice-match muted"></p>
             <p class="understanding-conversation muted"></p>
           </div>
-          <div class="history-actions"><button class="timeline-refresh" type="button">Refresh recordings</button></div>
-          <p class="timeline-status muted" role="status" aria-live="polite">Open History & Voice Recognition to load the last seven days of recordings.</p>
-          <div class="timeline-list" aria-label="Voice recording review"></div>
+          <div class="history-actions"><button class="timeline-refresh" type="button">Refresh</button></div>
+          <p class="timeline-status muted" role="status" aria-live="polite">Open History to load the last seven days.</p>
+          <div class="timeline-list" aria-label="Requests from the last 7 days"></div>
         </section>
         <section class="panel card" id="panel-responses" hidden>
           <h2>Responses</h2>
@@ -543,10 +538,9 @@ class DeclanTwoNativePanel extends HTMLElement {
           </details>
 
             <details class="settings-section settings-section--voice">
-              <summary><span class="settings-section-icon" aria-hidden="true">◉</span><span class="settings-section-title">Voice &amp; learning<small>Profiles, reviewed recordings and learned commands</small></span></summary>
+              <summary><span class="settings-section-icon" aria-hidden="true">◉</span><span class="settings-section-title">Voice &amp; learning<small>Command style and learned commands</small></span></summary>
               <div class="settings-section-content">
-                <div class="settings-subsection"><h3>Voice profiles</h3><p class="muted">Manage speakers and review their recognition records.</p>
-                  <button class="voices-refresh" type="button">Refresh voice profiles</button><p class="voices-status muted" role="status" aria-live="polite"></p><div class="voices-list"></div>
+                <div class="settings-subsection"><h3>Voice commands</h3><p class="muted">Who is talking comes from Kiosk Satellite Ground Control's Voice Match.</p>
                   <form class="command-style-form">
                     <label>Voice command style<select name="style">
                       <option value="any">Any wording (default)</option>
@@ -557,12 +551,6 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <p class="muted">Applies to satellites and Echo Shows only, not typed chat. A command in another style is ignored silently: nothing runs and Declan stops listening. "Stop", "cancel", yes/no answers, real questions ("what time is it") and replies to Declan's own questions always work.</p>
                     <button type="submit">Save command style</button>
                     <p class="command-style-status muted" role="status" aria-live="polite"></p>
-                  </form>
-                  <form class="speaker-settings-form">
-                    <label>Recognised-speaker threshold (%)<input name="threshold" type="number" min="30" max="99" step="1" inputmode="numeric" required></label>
-                    <p class="muted">A voice match at or above this confidence counts as that person in History and when two satellites hear the same request. Compare it with each speaker's average confidence above. Sensitive routine confirmations always need 85%, whatever this is set to.</p>
-                    <button type="submit">Save threshold</button>
-                    <p class="speaker-settings-status muted" role="status" aria-live="polite"></p>
                   </form>
                 </div>
                 <div class="settings-subsection"><h3>Learned commands</h3><p class="muted">Every phrase Declan has learned, however old, with when and how it was last trained. Edit the command or forget the phrase.</p>
@@ -851,9 +839,6 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.bindPanelEvent('.command-style-form', 'submit', event => {
         event.preventDefault(); void this.saveCommandStyle();
       });
-      this.bindPanelEvent('.speaker-settings-form', 'submit', event => {
-        event.preventDefault(); void this.saveSpeakerSettings();
-      });
       this.bindPanelEvent('.music-settings-form', 'submit', event => {
         event.preventDefault(); void this.saveMusicSettings();
       });
@@ -893,7 +878,6 @@ class DeclanTwoNativePanel extends HTMLElement {
         void this.sendChat();
       });
       this.bindPanelEvent('.timeline-refresh', 'click', () => { void this.loadTimeline(); void this.loadUnderstanding(); });
-      this.bindPanelEvent('.voices-refresh', 'click', () => this.loadVoices());
       this.bindPanelEvent('.intents-refresh', 'click', () => this.loadLearnedIntents());
       this.bindPanelEvent('.intents-filter', 'input', () => this.filterLearnedIntents());
 
@@ -1015,7 +999,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     if (name === 'players' && !this._playersLoaded) void this.loadPlayers();
     if (name === 'audit') { void this.loadHAAudit(); void this.loadScriptSync(); }
     if (name === 'responses' && !this._responseRoutinesLoaded) void this.loadResponseRoutines();
-    if (name === 'settings') { void this.loadSettingsStatus(); void this.loadAISettings(); void this.loadChatSettings(); void this.loadMusicSettings(); void this.loadSpeakerSettings(); void this.loadCommandStyle(); void this.loadHousehold(); void this.loadLearnedIntents(); if (!this._voicesLoaded) void this.loadVoices(); }
+    if (name === 'settings') { void this.loadSettingsStatus(); void this.loadAISettings(); void this.loadChatSettings(); void this.loadMusicSettings(); void this.loadCommandStyle(); void this.loadHousehold(); void this.loadLearnedIntents(); }
     if (name === 'updates') void this.openUpdatesPage();
     else this.stopUpdatePolling();
 
@@ -1838,203 +1822,6 @@ class DeclanTwoNativePanel extends HTMLElement {
 
 
 
-  async resolveVoice(interactionId, action, assignedTo) {
-    if (this._voicesPending || !this._hass) return;
-    if (action === 'dismiss' && !window.confirm('Reject this recording?')) return;
-    this._voicesPending = true;
-    const status = this.shadowRoot.querySelector('.voices-status');
-    status.textContent = 'Submitting voice review…';
-    let feedback = 'Review saved.';
-    try {
-      const result = await this._hass.callApi('POST', 'declan_two/voice-review', {
-        operation: 'resolve', interaction_id: interactionId, action,
-        assigned_to: assignedTo, confirm: true
-      });
-      if (!result || result.saved !== true) throw new Error('Not confirmed');
-    } catch (error) {
-      feedback = error?.message || 'Could not confirm the review. Refresh before retrying.';
-    } finally {
-      this._voicesPending = false;
-      await this.loadVoices();
-      status.textContent = feedback;
-    }
-  }
-
-  async playVoice(interactionId, button, feedbackStatus = null) {
-    if (!this._hass || this._voicesPending) return;
-    button.disabled = true;
-    const status = feedbackStatus || this.shadowRoot.querySelector('.voices-status');
-    status.textContent = 'Loading recording…';
-    try {
-      const result = await this._hass.callApi('POST', 'declan_two/voice-review', {
-        operation: 'audio', interaction_id: interactionId
-      });
-      if (!result || typeof result.audio !== 'string' || !result.audio) throw new Error('No audio returned');
-      if (this._voiceAudio) this._voiceAudio.pause();
-      const binary = atob(result.audio);
-      const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-      const blob = new Blob([bytes], {type: 'audio/wav'});
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      this._voiceAudio = audio;
-      audio.addEventListener('ended', () => URL.revokeObjectURL(url), {once: true});
-      audio.addEventListener('error', () => URL.revokeObjectURL(url), {once: true});
-      await audio.play();
-      status.textContent = 'Playing recording.';
-    } catch {
-      status.textContent = 'Could not play the recording. Check VoicePipeline availability and browser audio permissions.';
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  async correctVoiceHistory(item, speaker) {
-    if (this._voiceHistoryPending || !this._hass || !item.id || !speaker) return;
-    if (!window.confirm('Correct this reviewed recording to ' + speaker + '?')) return;
-    const status = this.shadowRoot.querySelector('.voices-history-status');
-    this._voiceHistoryPending = true;
-    status.textContent = 'Saving historical correction…';
-    try {
-      const result = await this._hass.callApi('POST', 'declan_two/voice-review', {
-        operation: 'correct', interaction_id: item.id, assigned_to: speaker,
-        expected_resolution_id: item.current_resolution_id || null, confirm: true
-      });
-      if (!result || result.saved !== true) throw new Error('Save not confirmed');
-      this._voiceHistoryPending = false;
-      await this.loadVoiceHistory();
-      status.textContent = 'Historical speaker correction saved.';
-    } catch (error) {
-      this._voiceHistoryPending = false;
-      status.textContent = 'Correction failed or recording changed. Refresh and retry. ' + (error?.message || '');
-    }
-  }
-
-  async loadVoiceHistory() {
-    if (!this._hass || this._voiceHistoryPending) return;
-    this._voiceHistoryPending = true;
-    const status = this.shadowRoot.querySelector('.voices-history-status');
-    const list = this.shadowRoot.querySelector('.voices-history-list');
-    status.textContent = 'Loading reviewed recordings…';
-    try {
-      const data = await this._hass.callApi('GET', 'declan_two/voice-review?history=1');
-      if (!data || !Array.isArray(data.interactions)) throw new Error('Invalid history');
-      list.replaceChildren();
-      const heading = document.createElement('h3');
-      heading.textContent = 'Reviewed recordings';
-      list.append(heading);
-      for (const item of data.interactions) {
-        const card = document.createElement('article');
-        card.className = 'turn';
-        const transcript = document.createElement('p');
-        transcript.textContent = item.transcript || '(No transcript)';
-        const detail = document.createElement('p');
-        detail.className = 'muted';
-        detail.textContent = 'Speaker: ' + (item.current_assigned_to || item.matched_speaker || 'Unassigned') +
-          ' · Status: ' + (item.status || 'Unknown') + ' · Recorded: ' + (item.recorded_at || 'Unknown');
-        card.append(transcript, detail);
-        if (item.id) {
-          const playback = document.createElement('button');
-          playback.type = 'button';
-          playback.textContent = 'Play recording';
-          playback.setAttribute('aria-label', 'Play reviewed recording');
-          playback.addEventListener('click', () => void this.playVoice(item.id, playback, status));
-          card.append(playback);
-        }
-        if (item.id && item.current_resolution_id) {
-          const actions = document.createElement('div');
-          actions.className = 'history-actions';
-          const select = document.createElement('select');
-          select.setAttribute('aria-label', 'Correct reviewed speaker');
-          const placeholder = document.createElement('option');
-          placeholder.value = '';
-          placeholder.textContent = 'Choose corrected speaker…';
-          select.append(placeholder);
-          for (const profile of (this._voiceProfiles || [])) {
-            if (!profile.name) continue;
-            const option = document.createElement('option');
-            option.value = profile.name;
-            option.textContent = profile.name;
-            select.append(option);
-          }
-          const correct = document.createElement('button');
-          correct.type = 'button';
-          correct.textContent = 'Correct speaker';
-          correct.disabled = true;
-          select.addEventListener('change', () => { correct.disabled = !select.value; });
-          correct.addEventListener('click', () => void this.correctVoiceHistory(item, select.value));
-          actions.append(select, correct);
-          card.append(actions);
-        }
-        list.append(card);
-      }
-      status.textContent = data.interactions.length
-        ? 'Showing ' + data.interactions.length + ' reviewed recordings (read-only).'
-        : 'No reviewed recordings found.';
-    } catch {
-      status.textContent = 'Could not load reviewed recordings. Check VoicePipeline availability.';
-    } finally {
-      this._voiceHistoryPending = false;
-    }
-  }
-
-  async loadVoices() {
-    if (this._voicesPending || !this._hass || typeof this._hass.callApi !== 'function') return;
-    this._voicesPending = true;
-    const status = this.shadowRoot.querySelector('.voices-status');
-    const list = this.shadowRoot.querySelector('.voices-list');
-    status.textContent = 'Loading VoicePipeline profiles…';
-    try {
-      const data = await this._hass.callApi('GET', 'declan_two/voice-review');
-      if (!data || !Array.isArray(data.profiles) || !Array.isArray(data.interactions)) throw new Error('Invalid response');
-      this._voiceProfiles = data.profiles;
-      list.replaceChildren();
-      const heading = document.createElement('h3');
-      heading.textContent = 'Enrolled speakers';
-      list.append(heading);
-      for (const profile of data.profiles) {
-        const card = document.createElement('article');
-        card.className = 'turn';
-        const name = document.createElement('strong');
-        name.textContent = profile.name || 'Unnamed speaker';
-        const details = document.createElement('p');
-        const avg = Number.isFinite(profile.avg_confidence) ? (profile.avg_confidence * 100).toFixed(1) + '%' : 'Not available';
-        details.textContent = 'Average confidence: ' + avg + ' · Reference clips: ' + (profile.reference_clip_count ?? 'Unknown') + ' · Interactions: ' + (profile.interaction_count ?? 'Unknown');
-        const match = document.createElement('p');
-        match.className = 'muted';
-        match.textContent = this.matchRateText(data.match_rates, data.match_rates?.speakers?.[profile.name]);
-        card.append(name, details, match);
-        list.append(card);
-      }
-      if (!data.profiles.length) {
-        const empty = document.createElement('p');
-        empty.textContent = 'No enrolled speakers found.';
-        list.append(empty);
-      } else if (data.match_rates?.overall) {
-        const overall = document.createElement('p');
-        overall.className = 'muted';
-        overall.textContent = 'All speakers — ' + this.matchRateText(data.match_rates, data.match_rates.overall);
-        list.append(overall);
-      }
-      this._voicesLoaded = true;
-      status.textContent = 'Speaker profiles loaded. Review recordings in History & Voice Recognition.';
-    } catch {
-      status.textContent = 'Could not load VoicePipeline data. Check the backend connection and HA admin permissions.';
-    } finally {
-      this._voicesPending = false;
-    }
-  }
-
-  matchRateText(rates, entry) {
-    // HIS-11: reviewed attributions where the suggested speaker was kept.
-    if (!rates) return 'Match rate: not available (VoicePipeline history unreachable).';
-    const minimum = Number.isInteger(rates.minimum_reviews) ? rates.minimum_reviews : 5;
-    const reviewed = Number.isInteger(entry?.reviewed) ? entry.reviewed : 0;
-    if (!Number.isFinite(entry?.rate)) {
-      return 'Match rate: n/a (' + reviewed + ' reviewed; needs ' + minimum + ').';
-    }
-    return 'Match rate: ' + Math.round(entry.rate * 100) + '% (kept ' + entry.kept + ' of ' + reviewed + ' reviewed).';
-  }
-
   async refreshPlaylists(category) {
     if (this._playlistsPending || !this._hass || !category) return;
     const status = this.shadowRoot.querySelector('.playlists-status');
@@ -2643,13 +2430,13 @@ class DeclanTwoNativePanel extends HTMLElement {
     const headline = root.querySelector('.understanding-headline');
     const weeksLine = root.querySelector('.understanding-weeks');
     const phrases = root.querySelector('.understanding-phrases');
-    const speakerLine = root.querySelector('.understanding-speaker');
+    const voiceLine = root.querySelector('.understanding-voice-match');
     const conversationLine = root.querySelector('.understanding-conversation');
     const percent = value => Number.isFinite(value) ? Math.round(value * 100) + '%' : 'n/a';
     headline.textContent = 'Loading…';
     try {
       const data = await this._hass.callApi('GET', 'declan_two/history?quality=1');
-      if (!data || !Array.isArray(data.weeks) || !data.weeks.length || !data.speaker) throw new Error('Invalid summary');
+      if (!data || !Array.isArray(data.weeks) || !data.weeks.length || !data.voice_match) throw new Error('Invalid summary');
       const week = data.weeks[0];
       headline.textContent = week.turns
         ? 'Last 7 days: ' + week.not_understood + ' of ' + week.turns + ' requests not understood (' + percent(week.rate) + ').'
@@ -2670,11 +2457,10 @@ class DeclanTwoNativePanel extends HTMLElement {
         }
         phrases.append(label, list);
       }
-      const speaker = data.speaker;
-      speakerLine.textContent = speaker.samples
-        ? 'Speaker ID this week: median confidence ' + percent(speaker.median_confidence) + ', highest ' + percent(speaker.highest_confidence) +
-          '. ' + percent(speaker.recognised_share) + ' of ' + speaker.samples + ' satellite requests reached the ' + percent(speaker.threshold) + ' recognised-speaker threshold.'
-        : 'Speaker ID this week: no satellite requests carried a speaker match.';
+      const match = data.voice_match;
+      voiceLine.textContent = match.satellite_requests
+        ? 'Voice Match this week: Ground Control knew who was talking in ' + match.recognised + ' of ' + match.satellite_requests + ' satellite requests.'
+        : 'Voice Match this week: no satellite requests.';
       conversationLine.textContent = this.conversationSummary(data.conversation);
       if (data.trivia && Number.isFinite(data.trivia.spent_micro_usd)) {
         conversationLine.textContent += ' Facts and jokes this month: $' + (data.trivia.spent_micro_usd / 1e6).toFixed(2) +
@@ -2682,7 +2468,7 @@ class DeclanTwoNativePanel extends HTMLElement {
       }
     } catch {
       headline.textContent = 'Could not load the understanding summary.';
-      weeksLine.textContent = ''; speakerLine.textContent = ''; conversationLine.textContent = ''; phrases.replaceChildren();
+      weeksLine.textContent = ''; voiceLine.textContent = ''; conversationLine.textContent = ''; phrases.replaceChildren();
     } finally {
       this._understandingPending = false;
     }
@@ -3152,39 +2938,6 @@ class DeclanTwoNativePanel extends HTMLElement {
       conversation.general_questions + ' general questions). Cost ' + cost + '. Typical AI reply time ' + time + '.';
   }
 
-  async loadSpeakerSettings() {
-    if (!this._hass) return;
-    const form = this.shadowRoot.querySelector('.speaker-settings-form');
-    const status = this.shadowRoot.querySelector('.speaker-settings-status');
-    status.textContent = 'Loading speaker threshold…';
-    try {
-      const response = await this._hass.callApi('GET', 'declan_two/speaker-settings');
-      form.elements.namedItem('threshold').value = Math.round(response.threshold * 100);
-      this._speakerSettingsLoaded = true;
-      status.textContent = response.source === 'saved' ? 'Saved here.' : response.source === 'environment'
-        ? 'From declan.env until saved here.' : 'Default (' + Math.round(response.default * 100) + '%).';
-    } catch {
-      this._speakerSettingsLoaded = false;
-      status.textContent = 'Could not load the speaker threshold. Changes are not saved.';
-    }
-  }
-
-  async saveSpeakerSettings() {
-    const form = this.shadowRoot.querySelector('.speaker-settings-form');
-    const status = this.shadowRoot.querySelector('.speaker-settings-status');
-    if (!this._speakerSettingsLoaded) { status.textContent = 'Load settings before saving.'; return; }
-    const value = Number(form.elements.namedItem('threshold').value);
-    if (!Number.isInteger(value) || value < 30 || value > 99) { status.textContent = 'Enter a whole number from 30 to 99.'; return; }
-    status.textContent = 'Saving…';
-    try {
-      const response = await this._hass.callApi('POST', 'declan_two/speaker-settings', {settings: {threshold: value / 100}});
-      form.elements.namedItem('threshold').value = Math.round(response.threshold * 100);
-      status.textContent = 'Saved. It applies to the next request.';
-    } catch {
-      status.textContent = 'Could not save the speaker threshold.';
-    }
-  }
-
   chatSettingsSummary(response) {
     const spent = Number.isInteger(response.month_spent_micro_usd) ? '$' + (response.month_spent_micro_usd / 1e6).toFixed(2) : 'unknown';
     return (response.settings.enabled ? 'On' : 'Off') + '. Conversation spend this month: ' + spent + ' of $' + response.settings.monthly_budget_usd + '.';
@@ -3505,69 +3258,26 @@ class DeclanTwoNativePanel extends HTMLElement {
     if (!this._hass || this._timelinePending) return;
     this._timelinePending = true;
     const status = this.shadowRoot.querySelector('.timeline-status');
-    status.textContent = 'Loading recordings from the last 7 days…';
+    status.textContent = 'Loading the last 7 days…';
     try {
-      const [pending, reviewed] = await Promise.allSettled([
-        this._hass.callApi('GET', 'declan_two/voice-review'),
-        this._hass.callApi('GET', 'declan_two/voice-review?history=1')
-      ]);
-      // Conversation history remains available when VoicePipeline is offline.
-      this._voiceProfiles = pending.status === 'fulfilled' && Array.isArray(pending.value.profiles) ? pending.value.profiles : [];
-      const pendingRows = pending.status === 'fulfilled' && Array.isArray(pending.value.interactions) ? pending.value.interactions : [];
-      const reviewedRows = reviewed.status === 'fulfilled' && Array.isArray(reviewed.value.interactions) ? reviewed.value.interactions : [];
       const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      const recent = item => {
-        const recorded = Date.parse(item.recorded_at || '');
-        return Number.isFinite(recorded) && recorded >= cutoff && recorded <= Date.now();
-      };
-      // Recording IDs are authoritative. Never merge recordings and conversation turns by text or time.
-      // A current pending state takes precedence over a stale reviewed-history copy.
-      const recordings = new Map();
-      for (const item of pendingRows) if (item.id && recent(item)) recordings.set(String(item.id), {kind:'pending', item});
-      for (const item of reviewedRows) if (item.id && recent(item) && !recordings.has(String(item.id))) recordings.set(String(item.id), {kind:'reviewed', item});
-      // Never infer a conversation turn from transcript text or timestamps.
-      // Unique links attach saved replies. Older unlinked transcripts can be taught explicitly.
-      this._recordingTurnLinks = {};
-      this._recordingReplies = {};
-      this._recordingRepliesUnavailable = false;
-      const ids = [...recordings.keys()].filter(id => /^[A-Za-z0-9_-]{1,80}$/.test(id));
-      try {
-        for (let offset = 0; offset < ids.length; offset += 100) {
-          const result = await this._hass.callApi('GET',
-            'declan_two/history?recording_ids=' + encodeURIComponent(ids.slice(offset, offset + 100).join(',')));
-          if (result && result.links && typeof result.links === 'object') {
-            Object.assign(this._recordingTurnLinks, result.links);
-            Object.assign(this._recordingReplies, result.turns || {});
-          }
+      const rows = [];
+      let before = null;
+      do {
+        const history = await this._hass.callApi('GET', 'declan_two/history' + (before ? '?before=' + before : ''));
+        for (const turn of history.turns || []) {
+          if (Date.parse(turn.created_at) < cutoff) continue;
+          rows.push(turn);
         }
-      } catch {
-        // Explicit teaching can still use the recording's own transcript.
-        this._recordingRepliesUnavailable = true;
-      }
-      const conversationRows = [];
-      let historyUnavailable = false;
-      try {
-        let before = null;
-        do {
-          const history = await this._hass.callApi('GET', 'declan_two/history' + (before ? '?before=' + before : ''));
-          for (const turn of history.turns || []) {
-            if (Date.parse(turn.created_at) < cutoff) continue;
-            if (turn.recording_id && recordings.has(turn.recording_id)) continue;
-            conversationRows.push({kind:'conversation', item:{...turn, turn_id:turn.id,
-              transcript:turn.message, recorded_at:turn.created_at, id:null}});
-          }
-          before = history.next;
-          if (!history.turns?.length || Date.parse(history.turns.at(-1).created_at) < cutoff) break;
-        } while (before);
-      } catch { historyUnavailable = true; }
-      this._timelineRows = [...recordings.values(), ...conversationRows].sort((a,b) => Date.parse(b.item.recorded_at) - Date.parse(a.item.recorded_at));
+        before = history.next;
+        if (!history.turns?.length || Date.parse(history.turns.at(-1).created_at) < cutoff) break;
+      } while (before);
+      this._timelineRows = rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
       this._timelineLoaded = true;
       this.renderTimeline();
-      const missing = [pending, reviewed].filter(result => result.status !== 'fulfilled').length + Number(historyUnavailable) + Number(this._recordingRepliesUnavailable);
-      status.textContent = this._timelineRows.length + ' interactions from the last 7 days' +
-        (missing ? ' · ' + missing + ' source(s) unavailable; some recordings may be missing.' : '');
-    } catch (error) {
-      status.textContent = 'Could not load recordings. Check the VoicePipeline connection and HA permissions.';
+      status.textContent = rows.length + ' interactions from the last 7 days';
+    } catch {
+      status.textContent = 'Could not load History. Check the Declan connection and HA permissions.';
     } finally {
       this._timelinePending = false;
     }
@@ -3577,27 +3287,6 @@ class DeclanTwoNativePanel extends HTMLElement {
     const list = this.shadowRoot.querySelector('.timeline-list');
     list.replaceChildren();
     const rows = this._timelineRows || [];
-    const groups = new Map();
-    const groupFor = row => row.kind === 'conversation' ? 'Other interactions' : row.kind === 'pending' ? 'Unconfirmed' :
-      /dismiss|reject|discard/.test(String(row.item.status || '').toLowerCase()) ? 'Rejected' : 'Confirmed';
-    const sectionFor = (title, open = false) => {
-      const details = document.createElement('details');
-      details.className = 'timeline-group';
-      details.open = open;
-      const summary = document.createElement('summary');
-      summary.textContent = title;
-      const count = document.createElement('span');
-      count.className = 'timeline-count';
-      count.textContent = String(rows.filter(row => groupFor(row) === title).length);
-      summary.append(count);
-      details.append(summary);
-      list.append(details);
-      groups.set(title, details);
-    };
-    sectionFor('Unconfirmed', true);
-    sectionFor('Confirmed');
-    sectionFor('Rejected');
-    sectionFor('Other interactions');
     const subsection = (parent, title, open = false) => {
       const details = document.createElement('details');
       details.className = 'timeline-subsection';
@@ -3608,117 +3297,30 @@ class DeclanTwoNativePanel extends HTMLElement {
       parent.append(details);
       return details;
     };
-    for (const {item,kind} of rows) {
-      const group = groupFor({item,kind});
-      const pending = kind === 'pending';
-      const rejected = group === 'Rejected';
-      const speaker = item.current_assigned_to || (pending ? '' : item.matched_speaker) || '';
+    for (const item of rows) {
       const entry = document.createElement('details');
       entry.className = 'timeline-entry';
-      entry.open = pending;
       const summary = document.createElement('summary');
-      summary.textContent = (item.transcript || '(No transcript)') + ' · ' +
-        (kind === 'conversation' ? 'Recorded' : pending ? 'Needs review' : rejected ? 'Rejected' : speaker || 'Confirmed');
+      // Who spoke, when Ground Control Voice Match recognised them.
+      summary.textContent = (item.message || '(No transcript)') + (item.speaker ? ' · ' + item.speaker : '');
       entry.append(summary);
       const card = document.createElement('article');
-      card.className = 'timeline-row timeline-row--' + (pending ? 'pending' : rejected ? 'rejected' : 'confirmed');
+      card.className = 'timeline-row timeline-row--confirmed';
       const heading = document.createElement('div');
       heading.className = 'timeline-heading';
-      const state = document.createElement('span');
-      state.className = 'timeline-status-label timeline-status-label--' + (pending ? 'pending' : rejected ? 'rejected' : 'confirmed');
-      state.textContent = kind === 'conversation' ? 'Recorded' : pending ? 'Needs review' : rejected ? 'Rejected' : 'Confirmed';
-      heading.append(state);
       const recorded = document.createElement('span');
       recorded.className = 'muted';
-      recorded.textContent = new Date(item.recorded_at).toLocaleString();
+      recorded.textContent = new Date(item.created_at).toLocaleString() + (item.speaker ? ' · ' + item.speaker : '');
       heading.append(recorded);
       card.append(heading);
-      const voice = subsection(card, 'Voice matching', pending);
-      voice.hidden = kind === 'conversation';
-      const controls = document.createElement('div');
-      controls.className = 'timeline-controls';
-      const select = document.createElement('select');
-      select.className = 'timeline-speaker';
-      select.setAttribute('aria-label', 'Speaker for recording');
-      const placeholder = document.createElement('option');
-      placeholder.value = '';
-      placeholder.textContent = 'Choose speaker';
-      select.append(placeholder);
-      for (const profile of this._voiceProfiles) {
-        if (!profile.name) continue;
-        const option = document.createElement('option');
-        option.value = profile.name;
-        option.textContent = profile.name;
-        select.append(option);
-      }
-      const suggested = item.matched_speaker || '';
-      const selected = item.current_assigned_to || suggested;
-      if ([...select.options].some(option => option.value === selected)) select.value = selected;
-      controls.append(select);
-      const confidence = document.createElement('span');
-      confidence.className = 'muted';
-      confidence.textContent = Number.isFinite(item.match_confidence) ? (item.match_confidence * 100).toFixed(1) + '% match' : 'Match unavailable';
-      controls.append(confidence);
-      const reviewed = kind === 'reviewed';
-      const originalSpeaker = item.current_assigned_to || (reviewed ? '' : suggested) || '';
-      select.disabled = reviewed;
-      const save = document.createElement('button');
-      save.type = 'button';
-      let editing = false;
-      const syncSave = () => {
-        save.disabled = reviewed ? (editing && (!select.value || select.value === originalSpeaker)) : !select.value;
-        save.textContent = reviewed ? (editing ? 'Save change' : 'Change speaker') : 'Confirm';
-      };
-      syncSave();
-      select.addEventListener('change', syncSave);
-      save.addEventListener('click', async () => {
-        if (reviewed && !editing) { editing = true; select.disabled = false; syncSave(); select.focus(); return; }
-        if (!select.value) return;
-        save.disabled = true;
-        if (pending) await this.resolveVoice(item.id, select.value === suggested ? 'confirm' : 'assign', select.value);
-        else await this.correctVoiceHistory(item, select.value);
-        await this.loadTimeline();
-      });
-      controls.append(save);
-      if (reviewed) {
-        const cancel = document.createElement('button');
-        cancel.type = 'button';
-        cancel.textContent = 'Cancel';
-        cancel.hidden = true;
-        save.addEventListener('click', () => { cancel.hidden = !editing; });
-        cancel.addEventListener('click', () => { editing = false; select.value = originalSpeaker; select.disabled = true; cancel.hidden = true; syncSave(); });
-        controls.append(cancel);
-      }
-      if (item.id) {
-        const play = document.createElement('button');
-        play.type = 'button';
-        play.textContent = 'Play';
-        play.setAttribute('aria-label', 'Play voice recording');
-        play.addEventListener('click', () => void this.playVoice(item.id, play, this.shadowRoot.querySelector('.timeline-status')));
-        controls.append(play);
-      }
-      if (pending && item.id) {
-        const reject = document.createElement('button');
-        reject.type = 'button';
-        reject.textContent = 'Reject recording';
-        reject.addEventListener('click', async () => {
-          if (!window.confirm('Reject this recording as bad audio or a false trigger?')) return;
-          await this.resolveVoice(item.id, 'dismiss', null);
-          await this.loadTimeline();
-        });
-        controls.append(reject);
-
-      }
-      voice.append(controls);
+      const turnId = item.id;
+      const verified = Number.isSafeInteger(turnId) && turnId > 0 && !!item.message;
       const training = subsection(card, 'Teach Declan');
       const trainStatus = document.createElement('p');
       trainStatus.className = 'muted';
-      const turnId = item.turn_id || this._recordingTurnLinks?.[String(item.id)];
-      const trainingPhrase = this._recordingReplies?.[String(turnId)]?.message || item.transcript;
-      const verified = !rejected && !!item.transcript && (Number.isSafeInteger(turnId) && turnId > 0 || !!item.id);
       trainStatus.textContent = verified
         ? 'Enter a command Declan understands. Saving teaches this phrase without running the command.'
-        : 'A transcript is needed to teach Declan. Rejected recordings cannot be used for training.';
+        : 'This request has no saved phrase to teach.';
       const target = document.createElement('input');
       target.type = 'text';
       target.maxLength = 120;
@@ -3737,15 +3339,13 @@ class DeclanTwoNativePanel extends HTMLElement {
         }
         train.disabled = true;
         try {
-          const result = await this._hass.callApi('POST', 'declan_two/management/intents',
-            Number.isSafeInteger(turnId) ? {turn_id:turnId, target:corrected} : {recording_id:item.id, target:corrected});
+          const result = await this._hass.callApi('POST', 'declan_two/management/intents', {turn_id:turnId, target:corrected});
           if (result?.saved !== true) throw new Error('Not saved');
           trainStatus.textContent = 'Command learned. Future requests will use your correction.';
-          train.disabled = false;
         } catch {
           trainStatus.textContent = 'Training was not confirmed. Refresh before retrying.';
-          train.disabled = false;
         }
+        train.disabled = false;
       });
       const form = document.createElement('div');
       form.className = 'training-form';
@@ -3755,26 +3355,19 @@ class DeclanTwoNativePanel extends HTMLElement {
       form.append(label, train);
       const phrase = document.createElement('p');
       phrase.className = 'muted';
-      phrase.textContent = 'Training phrase: ' + (trainingPhrase || '(No transcript)');
+      phrase.textContent = 'Training phrase: ' + (item.message || '(No transcript)');
       training.append(phrase, trainStatus, form);
-      const response = subsection(card, "Declan's response");
+      const response = subsection(card, "Declan's response", true);
       const reply = document.createElement('p');
-      reply.textContent = item.reply || this._recordingReplies?.[String(turnId)]?.reply ||
-        (this._recordingRepliesUnavailable ? 'Could not load saved responses. Refresh to try again.' : 'No response was saved for this recording.');
+      reply.textContent = item.reply || 'No response was saved.';
       response.append(reply);
-      const diagnostics = subsection(card, 'Diagnostics');
-      const diagnosticText = document.createElement('p');
-      diagnosticText.textContent = 'Recording ID: ' + item.id + ' · Recorded: ' + item.recorded_at +
-        ' · Review status: ' + (item.status || kind) + ' · Suggested speaker: ' + (suggested || 'Unknown') +
-        ' · Match confidence: ' + confidence.textContent;
-      diagnostics.append(diagnosticText);
       entry.append(card);
-      groups.get(group).append(entry);
+      list.append(entry);
     }
     if (!rows.length) {
       const empty = document.createElement('p');
       empty.className = 'muted';
-      empty.textContent = 'No recordings from the last 7 days.';
+      empty.textContent = 'Nothing from the last 7 days.';
       list.append(empty);
     }
   }

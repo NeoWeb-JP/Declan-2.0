@@ -14,13 +14,6 @@ class NativeNavigationTests(unittest.TestCase):
                 self.assertIn(f'id="panel-{name}"', JS)
         self.assertIn("this.selectTab(button.dataset.page)", JS)
 
-    def test_voice_review_is_in_conversation_timeline(self):
-        self.assertIn('class="timeline-list"', JS)
-        self.assertIn('data-page="conversations"', JS)
-        self.assertIn('class="overview-chat-heading"', JS)
-        self.assertIn('class="voices-list"', JS)
-        self.assertNotIn('id="tab-voices"', JS)
-
     def test_mobile_and_accessibility(self):
         self.assertIn('aria-label="Open Declan pages"', JS)
         self.assertIn("selectTab(name)", JS)

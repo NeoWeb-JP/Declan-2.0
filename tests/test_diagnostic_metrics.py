@@ -89,8 +89,7 @@ class DiagnosticMetricsTests(unittest.TestCase):
                                     logs=Mock(), diagnostics=provider)
         native.send_json.assert_called_once_with(200, {"metrics": expected})
         settings = Mock(path="/api/diagnostics/metrics")
-        settings_read_routes.dispatch(settings, voicepipeline=Mock(), voice_profiles=Mock(),
-                                      diagnostics=provider, history=Mock(), ai_budget=Mock(),
+        settings_read_routes.dispatch(settings, diagnostics=provider, history=Mock(), ai_budget=Mock(),
                                       ai_settings=Mock(), ai_credentials=Mock(),
                                       spotify_playlists=Mock())
         settings.send_json.assert_called_once_with(200, {"metrics": expected})

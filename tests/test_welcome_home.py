@@ -155,8 +155,7 @@ class RouteTests(unittest.TestCase):
         handler = self.handler()
         settings_voice_post.dispatch(handler, body, **{name: None for name in (
             "spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
-            "playlist_handler", "opener_factory", "voice_manage", "pipeline_error", "profiles_manage",
-            "preview", "apply")})
+            "playlist_handler", "opener_factory", "preview", "apply")})
         return handler.sent
 
     def test_welcome_action(self):

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from declan.turn import (
     command_style,
+    heard_person,
     learned_intent_resolution,
     retry_cancellation_access,
     sensitive_confirmation_resolution,
@@ -38,7 +39,7 @@ def resolve(handler, body, *, message, session_id, scope, source,
     if pending_retry and normalize(message) in cancel_phrases:
         cancellation = retry_cancellation_access.cancel_pending_retry(
             message=message, session_id=session_id, scope=scope,
-            source=source, speaker=body.get("speaker"),
+            source=source, speaker=heard_person.record(body),
             lock=lock, converse=converse, record=record,
             log_error=handler.log_error, cancel=cancel_retry,
         )
@@ -48,7 +49,7 @@ def resolve(handler, body, *, message, session_id, scope, source,
         sensitive_confirmation_resolution.resolve_confirmation(
             message, phrase, session_id, source=source,
             satellite=satellite, origin_device=origin_device,
-            speaker=body.get("speaker"), confirm=confirm,
+            speaker=heard_person.record(body), confirm=confirm,
             evaluate=evaluate, confirmation_response=confirmation_response,
             normalize=normalize, guest_commands=guest_commands,
             confirmations=confirmations, record=record,
@@ -98,7 +99,7 @@ def _ignored_by_command_style(handler, body, *, message, session_id, source,
     session_id = session_id if isinstance(session_id, str) and session_id else secrets.token_urlsafe(24)
     try:
         record(session_id, source, message, "", "ignored",
-               speaker=body.get("speaker") if source == "assist" else None)
+               speaker=heard_person.record(body) if source == "assist" else None)
     except (OSError, sqlite3.Error):
         handler.log_error("Could not save conversation history.")
     handler.send_json(200, {"reply": "", "session_id": session_id, "outcome": "ignored",

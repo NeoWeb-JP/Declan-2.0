@@ -21,8 +21,7 @@ def invoke(handler):
         health_readiness=None, ha_status=None, release_version="test",
         music=None, configuration=None, script_discovery=None,
         ha_connection=None, command_responses=None, history=None,
-        logs=None, diagnostics=None, updates=None, voicepipeline=None,
-        voice_profiles=None, ai_budget=None, ai_settings=None,
+        logs=None, diagnostics=None, updates=None, ai_budget=None, ai_settings=None,
         ai_credentials=None, spotify_playlists=None,
     )
 

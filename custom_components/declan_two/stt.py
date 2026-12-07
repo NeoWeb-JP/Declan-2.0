@@ -9,7 +9,7 @@ import wave
 
 from .stt_vocabulary import DEFAULT_PROMPT, automatic_terms, prompt
 from .capture_level import CaptureLevel
-from .speaker_models import SpeakerMetadata, metadata_from_transcript, transcript_for_ha
+from .transcript_metadata import transcript_for_ha
 
 import aiohttp
 from homeassistant.components import stt
@@ -36,18 +36,8 @@ def pcm_to_wav(raw: bytes, *, sample_rate: int = 16000) -> bytes:
         return buffer.getvalue()
 
 
-def _load_wyoming_bridge():
-    from .wyoming_speaker_stt import DeclanWyomingVoiceBridge
-
-    return DeclanWyomingVoiceBridge
-
-
 async def async_setup_entry(hass, entry, async_add_entities):
     """Expose the configured speech engines independently."""
-    if entry.options.get("wyoming_bridge_enabled") and entry.options.get("wyoming_bridge_host"):
-        # Importing wyoming reads package metadata from disk; keep that off the event loop.
-        bridge = await hass.async_add_executor_job(_load_wyoming_bridge)
-        async_add_entities([bridge(entry)])
     if entry.options.get("openai_stt_enabled") and entry.options.get("openai_stt_api_key"):
         async_add_entities([DeclanOpenAISTT(hass, entry)])
 
@@ -120,7 +110,7 @@ class DeclanOpenAISTT(stt.SpeechToTextEntity):
             text = text.strip() if isinstance(text, str) else ""
             if not text:
                 raise ValueError('Cloud transcription was empty')
-            return stt.SpeechResult(transcript_for_ha(text, SpeakerMetadata(None, level.snapshot())), stt.SpeechResultState.SUCCESS)
+            return stt.SpeechResult(transcript_for_ha(text, level.snapshot()), stt.SpeechResultState.SUCCESS)
         except Exception as error:  # noqa: BLE001 - any cloud fault must reach the local fallback
             # CancelledError is a BaseException and still propagates. Log the
             # failure type only: never the audio, transcript or API key.
@@ -183,7 +173,7 @@ class DeclanOpenAISTT(stt.SpeechToTextEntity):
             return stt.SpeechResult(None, stt.SpeechResultState.ERROR)
 
     async def _local_engine(self):
-        """The configured stt.* entity, else the Wyoming bridge when configured."""
+        """The configured local stt.* entity, or None."""
         options = self.entry.options
         entity_id = (options.get('local_stt_entity') or '').strip()
         if entity_id:
@@ -191,9 +181,6 @@ class DeclanOpenAISTT(stt.SpeechToTextEntity):
             if engine is not None and engine is not self and not isinstance(engine, DeclanOpenAISTT):
                 return engine
             _LOGGER.warning('Declan local STT entity %s is unavailable', entity_id)
-        if options.get('wyoming_bridge_enabled') and options.get('wyoming_bridge_host'):
-            bridge = await self.hass.async_add_executor_job(_load_wyoming_bridge)
-            return bridge(self.entry)
         return None
 
     async def _run_fallback(self, metadata, raw, capture):
@@ -212,11 +199,7 @@ class DeclanOpenAISTT(stt.SpeechToTextEntity):
                 result = await engine.async_process_audio_stream(metadata, replay())
             if (result is not None and result.result == stt.SpeechResultState.SUCCESS
                     and isinstance(result.text, str) and result.text.strip()):
-                speaker_metadata = metadata_from_transcript(result.text)
-                text = transcript_for_ha(
-                    result.text, SpeakerMetadata(speaker_metadata.speaker, capture),
-                )
-                return stt.SpeechResult(text, stt.SpeechResultState.SUCCESS)
+                return stt.SpeechResult(transcript_for_ha(result.text, capture), stt.SpeechResultState.SUCCESS)
         except TimeoutError:
             _LOGGER.warning('Declan local STT fallback timed out')
         else:

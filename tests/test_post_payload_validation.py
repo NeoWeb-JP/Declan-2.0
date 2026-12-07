@@ -11,26 +11,16 @@ class PostPayloadValidationTests(unittest.TestCase):
     def setUp(self):
         self.handler = SimpleNamespace(path="/api/chat")
 
-    def test_authorized_body_is_returned_unchanged(self):
+    def test_body_is_returned_unchanged(self):
         body = {"message": "hello"}
-        with patch.object(post_payload_validation.post_payload_http, "read_json_body", return_value=body) as read, \
-             patch.object(post_payload_validation.voicepipeline_access_http, "enforce_access", return_value=True) as gate:
+        with patch.object(post_payload_validation.post_payload_http, "read_json_body", return_value=body) as read:
             self.assertEqual(post_payload_validation.read_authorized_body(self.handler, ingress=True), (True, body))
         read.assert_called_once_with(self.handler)
-        gate.assert_called_once_with(self.handler, body, ingress=True)
 
-    def test_denied_body_is_not_dispatched(self):
-        body = {"action": "delete"}
-        with patch.object(post_payload_validation.post_payload_http, "read_json_body", return_value=body), \
-             patch.object(post_payload_validation.voicepipeline_access_http, "enforce_access", return_value=False):
-            self.assertEqual(post_payload_validation.read_authorized_body(self.handler, ingress=False), (False, None))
-
-    def test_parsing_error_does_not_bypass_authorization(self):
-        with patch.object(post_payload_validation.post_payload_http, "read_json_body", side_effect=ValueError("invalid")), \
-             patch.object(post_payload_validation.voicepipeline_access_http, "enforce_access") as gate:
+    def test_parsing_error_propagates(self):
+        with patch.object(post_payload_validation.post_payload_http, "read_json_body", side_effect=ValueError("invalid")):
             with self.assertRaises(ValueError):
                 post_payload_validation.read_authorized_body(self.handler, ingress=False)
-        gate.assert_not_called()
 
     def test_message_validation_preserves_result_and_exception(self):
         with patch.object(post_payload_validation.request_validation, "message_and_session", return_value=("hi", "s")) as validate:

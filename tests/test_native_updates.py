@@ -43,7 +43,7 @@ class NativeUpdaterTests(unittest.TestCase):
     def test_backend_update_routes_require_valid_bearer_or_existing_local_access(self):
         self.assertIn('handler.path == "/api/updates/status"', (ROOT / "declan/http/get_access_gate_http.py").read_text())
         self.assertIn('not updates_auth and handler.client_address', (ROOT / "declan/http/get_access_gate_http.py").read_text())
-        self.assertIn('not voice_review_auth and not updates_auth and (', (ROOT / "declan/http/get_access_gate_http.py").read_text())
+        self.assertIn('not players_auth and not updates_auth and (', (ROOT / "declan/http/get_access_gate_http.py").read_text())
         self.assertIn('"/api/updates"', AUTH)
         self.assertIn('len(token) >= 32', AUTH)
         self.assertIn('secrets.compare_digest(', AUTH)
@@ -156,9 +156,8 @@ class NativeUpdaterTests(unittest.TestCase):
 
 
 class HaEventLoopBlockingTests(unittest.TestCase):
-    def test_integration_keeps_disk_reads_and_wyoming_import_off_the_event_loop(self):
+    def test_integration_keeps_disk_reads_off_the_event_loop(self):
         stt_source = (ROOT / "custom_components/declan_two/stt.py").read_text()
-        self.assertIn("async_add_executor_job(_load_wyoming_bridge)", stt_source)
-        self.assertEqual(stt_source.count("from .wyoming_speaker_stt import"), 1)
+        self.assertNotIn("wyoming", stt_source)  # the Wyoming speaker bridge is retired
         self.assertIn("async_add_executor_job(_integration_version)", VIEW)
         self.assertNotIn("manifest = json.loads", VIEW)

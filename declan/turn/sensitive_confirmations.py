@@ -23,16 +23,6 @@ def groups():
     return {x.strip().casefold() for x in raw.split(",") if x.strip()}
 
 
-def trusted_speaker(speaker):
-    if not isinstance(speaker, dict):
-        return False
-    name = speaker.get("name")
-    confidence = speaker.get("confidence")
-    allowed = {x.strip().casefold() for x in os.environ.get("DECLAN_TRUSTED_SPEAKERS", "").split(",") if x.strip()}
-    return (isinstance(name, str) and bool(name.strip()) and name.strip().casefold() in allowed
-            and isinstance(confidence, (int, float)) and type(confidence) in (int, float) and 0.85 <= confidence <= 1.0)
-
-
 def _mapped_sensitive(name):
     try:
         from declan.turn import routine_registry

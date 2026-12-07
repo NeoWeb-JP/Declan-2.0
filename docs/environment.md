@@ -12,8 +12,6 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_BIND_ADDRESS` | Optional server bind address override | Configure for your network |
 | `DECLAN_RELEASE_VERSION` | Optional release version override for server reporting | Leave unset unless needed |
 | `DECLAN_INGRESS_TOKEN` | Separate bearer token used by the Home Assistant Ingress proxy | Generate with `openssl rand -hex 32` |
-| `DECLAN_VOICEPIPELINE_URL` | Optional URL of the VoicePipeline management API | `http://127.0.0.1:8000` |
-| `DECLAN_VOICEPIPELINE_TOKEN` | Optional VoicePipeline API bearer token, if authentication is enabled | Leave empty when not required |
 | `DECLAN_ALLOW_UNCONFIGURED_MA` | Allows the Music Assistant path without its usual configuration guard when set to `1` | Leave unset unless deliberately testing |
 | `DECLAN_SPOTIFY_CLIENT_ID` | Spotify API application client ID | Keep secret where applicable |
 | `DECLAN_SPOTIFY_CLIENT_SECRET` | Spotify API application client secret | Keep secret |
@@ -37,7 +35,6 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_BINS_ENTITY` | Also in Settings. The bin collection `calendar` or `sensor` entity. Unset: no bin line | Set in Settings instead |
 | `DECLAN_BRIEFING_IN_GOOD_MORNING` | Also in Settings. `off` stops the briefing following Good Morning. Default on | Set in Settings instead |
 | `DECLAN_ENTRANCE_SATELLITE` | Also in Settings → Household → Entrance themes; a value saved there wins. The `assist_satellite` entity that plays entrance themes when someone gets home (FUT-46). Unset: no themes | Optional |
-| `DECLAN_SPEAKER_THRESHOLD` | Also in Settings → Voice & learning; a value saved there wins over this variable. VoicePipeline match confidence (`0.30`–`0.99`, same scale as a speaker's average confidence) at which a speaker counts as recognised for History labels and duplicate-capture arbitration. Default `0.85` (VOI-08). History labels never need more than `0.75`. Sensitive-routine confirmations always keep their own `0.85` floor | Leave unset; lower it in Settings once the History → Understanding card shows your real confidence range |
 | `DECLAN_SPOTIFY_SEARCH_CACHE_DAYS` | Days a resolved Spotify track/album/artist search is remembered; `0` disables; default `7` | `7` |
 | `DECLAN_SPOTIFY_MARKET` | Spotify two-letter country market; code defaults to `GB` | `GB` |
 | `DECLAN_SPOTIFY_PRESETS` | JSON object of Spotify preset definitions | `{}` |
@@ -64,7 +61,6 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_UPDATE_ROOT` | Optional updater installation root override | Leave unset |
 | `DECLAN_UPDATE_SUPERVISED` | Set to `1` only for the supervised updater process | Leave unset |
 | `DECLAN_SENSITIVE_ROUTINES` | Sensitive routine categories that need a spoken yes; a saved routine policy takes precedence. `security` covers homelab, server, camera, CCTV and alarm routines | `guest,security` |
-| `DECLAN_TRUSTED_SPEAKERS` | Comma-separated trusted speaker labels used by legacy confirmation checks; voice identity is not authentication | Leave empty |
 | `DECLAN_HISTORY_RETENTION_DAYS` | Voice and transcript history retention in days; accepts 1–30 | `30` |
 | `DECLAN_BROWSER_TIMER_SATELLITE` | Optional satellite identifier for browser timer announcements | Leave empty |
 | `DECLAN_TIMER_ALARM_MEDIA_ID` | Optional media identifier used for timer alarm playback | Leave empty |
@@ -128,14 +124,11 @@ describe runtime behaviour, not merely the presence of an inventory entry.
 | DECLAN_BINS_ENTITY | Used only when nothing is saved in Settings. Must be `calendar.<name>` or `sensor.<name>` | Mentioned only when a collection is today or tomorrow | `tests/test_briefing.py` |
 | DECLAN_BRIEFING_IN_GOOD_MORNING | Used only when nothing is saved in Settings. `on`/`off`; anything else means on | Adds the briefing to a successful Good Morning reply | `tests/test_briefing.py` |
 | DECLAN_ENTRANCE_SATELLITE | Unset, empty or not an `assist_satellite.<name>` entity means no entrance themes | A value saved in Settings wins, including an empty one (themes off) | `tests/test_entrance_themes.py` |
-| DECLAN_SPEAKER_THRESHOLD | Used only when Settings → Voice & learning has no saved threshold (`.data/speaker-settings.json`). Values outside `0.30`–`0.99` or non-numbers are ignored and `0.85` applies | Capture arbitration uses the threshold; History labels use the lower of it and `0.75`; `DECLAN_TRUSTED_SPEAKERS` confirmations stay at `0.85` | `tests/test_speaker_threshold_and_understanding.py` |
 | DECLAN_SPOTIFY_SEARCH_CACHE_DAYS | Defaults to 7 days when unset or invalid; `0` disables; capped at 365 | Repeat lookups of the same title/artist/market return the remembered result without calling Spotify; expired or disliked entries are dropped; playlist picks are never cached | `tests/test_spotify_search_cache.py` |
 | DECLAN_SPOTIFY_MARKET  | Defaults to `GB` when unset | Trims and uppercases a two-letter code; empty or invalid codes fail before a search request | `tests/test_spotify_market_environment_defaults.py` |
 | DECLAN_INGRESS_TOKEN  | Missing or short tokens cannot authenticate | Requires an exact token match of at least 32 characters and must differ from the Assist token | `tests/test_ingress_token_environment_defaults.py` |
 | DECLAN_BROWSER_TIMER_SATELLITE | Unset or blank browser satellite disables timer output resolution | Trims configured satellite ID, rejects malformed IDs before contacting HA, and rejects mismatched HA resolution | `tests/test_browser_timer_satellite_environment.py` |
 | DECLAN_TIMER_ALARM_MEDIA_ID | Unset or blank uses a spoken timer announcement | Trims media-source IDs; unsupported schemes or rejected media playback fall back to speech | `tests/test_timer_alarm_media_environment.py` |
-| DECLAN_VOICEPIPELINE_URL | Missing or blank URL fails before network access | Trims trailing slash and whitespace; malformed or unsafe URLs fail before network access | `tests/test_voicepipeline_environment_defaults.py` |
-| DECLAN_VOICEPIPELINE_TOKEN | Unset or blank omits the Authorization header | Trims nonempty tokens and sends them as bearer credentials | `tests/test_voicepipeline_environment_defaults.py` |
 | DECLAN_VOICE_AUDIO_KEY | No default; missing or blank fails key validation and release readiness | Requires valid base64url encoding of exactly 32 bytes; no whitespace trimming, auto-generation or automatic key rotation (rotation is an explicit `--rewrap` step). Wrong keys fail sample authentication. Local samples only, not shared VoicePipeline storage | `tests/test_voice_audio_encryption.py`, `tests/test_voice_encryption_readiness.py` |
 | DECLAN_VOICE_AUDIO_KEY_ID | Unset keeps the original DVAE1 sample format | Trimmed; must be 1-32 of `A-Za-z0-9_.-`, otherwise key validation and release readiness fail. When set, new samples use DVAE2 with the ID bound to the ciphertext | `tests/test_voice_key_rotation.py` |
 | DECLAN_VOICE_AUDIO_PREVIOUS_KEYS | Unset means no retired keys | Comma-separated unique `id:base64key` entries, each exactly 32 bytes; must not repeat the current key ID. Used only to decrypt; malformed values fail validation | `tests/test_voice_key_rotation.py` |
@@ -145,7 +138,6 @@ describe runtime behaviour, not merely the presence of an inventory entry.
 | DECLAN_UPDATE_SUPERVISED | Missing or blank blocks installation | Only exact `1` passes the supervisor gate; other values fail before release selection or staging | `tests/test_update_supervised_environment_gate.py` |
 | DECLAN_RELEASE_VERSION | Optional configured fallback when no valid installed release marker exists | A valid installed `.declan-release` marker takes precedence; missing, invalid or unreadable markers preserve the fallback | `tests/test_installed_release_version_defaults.py` |
 | DECLAN_SENSITIVE_ROUTINES | Defaults to `guest,security` (Good Night needs no confirmation); explicitly empty disables group defaults | Comma-separated values are trimmed, case-folded and deduplicated; explicitly saved routine policies take precedence | `tests/test_sensitive_environment_boundaries.py` |
-| DECLAN_TRUSTED_SPEAKERS | Missing or empty means no speaker is trusted by the legacy confirmation gate | Names are trimmed and case-folded; membership also requires numeric confidence from 0.85 through 1.0, excluding booleans | `tests/test_sensitive_environment_boundaries.py` |
 | DECLAN_TRUSTED_RELEASES | Defaults to `/etc/declan/trusted-releases.json` | Requires an absolute POSIX path and a root-owned, non-group/world-writable, non-symlink file and parent chain; malformed allow-list content fails closed | `tests/test_trusted_releases_environment.py` |
 | DECLAN_HA_URL, DECLAN_HA_TOKEN | Missing or blank credentials yield an unconfigured status, or a recent-Assist fallback; guest and visitor state are unknown | URL is trimmed and must use HTTP(S) without embedded credentials, query or fragment; invalid settings fail before network access | `tests/test_ha_status_environment_defaults.py`, `tests/test_ha_presence_environment_defaults.py` |
 | DECLAN_VISITORS_ENTITY | Uses the persisted configuration value or built-in visitor entity default; this is not a direct process-environment read | Only `input_boolean.` IDs with lowercase letters, digits and underscores are accepted; invalid IDs fail before HA requests | `tests/test_visitor_entity_configuration.py` |

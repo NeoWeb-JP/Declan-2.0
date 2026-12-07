@@ -51,6 +51,15 @@ def clean_name(value):
     return name
 
 
+def record(body):
+    """History's speaker for an Assist turn: {"name": ...} when Voice Match recognised someone, else None.
+
+    Only Assist turns keep it (History drops it for every other source).
+    """
+    heard = from_body(body, source="assist")
+    return {"name": heard.name} if heard.name else None
+
+
 def from_body(body, *, source):
     if source != "assist" or not isinstance(body, dict):
         return NOBODY

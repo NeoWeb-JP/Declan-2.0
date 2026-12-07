@@ -109,30 +109,12 @@ class STTFallbackPathTests(IsolatedAsyncioTestCase):
                     result = await entity._fallback(None, b"\0\0", {})
                 self.assertEqual(result.result, "error")
 
-    async def test_unavailable_configured_entity_uses_wyoming_bridge_when_configured(self):
+    async def test_blank_or_missing_local_entity_means_no_fallback(self):
         provider = self._provider()
-        wyoming = import_module("custom_components.declan_two.wyoming_speaker_stt")
-        self.entry.options = {"local_stt_entity": "stt.renamed_or_disabled",
-                              "wyoming_bridge_enabled": True, "wyoming_bridge_host": "local.test"}
-        engine = self._engine(provider)
-        entity = provider.DeclanOpenAISTT(self._hass_with_executor(), self.entry)
-        with patch.object(provider.stt, "async_get_speech_to_text_entity", return_value=None, create=True), \
-                patch.object(wyoming, "DeclanWyomingVoiceBridge", return_value=engine):
-            result = await entity._fallback(None, b"\0\0", {})
-        self.assertEqual((result.result, result.text), ("success", "hello"))
-        # Without a Wyoming bridge there is nothing else to try.
-        self.entry.options = {"local_stt_entity": "stt.renamed_or_disabled"}
-        with patch.object(provider.stt, "async_get_speech_to_text_entity", return_value=None, create=True):
-            self.assertEqual((await entity._fallback(None, b"\0\0", {})).result, "error")
-
-    async def test_blank_or_missing_local_entity_option_is_tolerated(self):
-        provider = self._provider()
-        wyoming = import_module("custom_components.declan_two.wyoming_speaker_stt")
-        engine = self._engine(provider)
         entity = provider.DeclanOpenAISTT(self._hass_with_executor(), self.entry)
         for value in (None, "", "   "):
             with self.subTest(value=value):
+                # A retired Wyoming bridge option left in the entry is ignored.
                 self.entry.options = {"local_stt_entity": value,
                                       "wyoming_bridge_enabled": True, "wyoming_bridge_host": "local.test"}
-                with patch.object(wyoming, "DeclanWyomingVoiceBridge", return_value=engine):
-                    self.assertEqual((await entity._fallback(None, b"\0\0", {})).result, "success")
+                self.assertEqual((await entity._fallback(None, b"\0\0", {})).result, "error")

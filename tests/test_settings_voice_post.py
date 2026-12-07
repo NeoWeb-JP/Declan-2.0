@@ -14,8 +14,7 @@ class SettingsVoicePostTests(unittest.TestCase):
             ai_save=lambda: None, ai_configured=lambda: None,
             music=object(), spotify_playlists=object(),
             playlist_handler=lambda: None, opener_factory=lambda: None,
-            voice_manage=lambda: None, pipeline_error=ValueError,
-            profiles_manage=lambda: None, preview=lambda: None,
+            preview=lambda: None,
             apply=lambda: None,
         )
 
@@ -23,6 +22,8 @@ class SettingsVoicePostTests(unittest.TestCase):
         for path in routes.ROUTES:
             self.assertTrue(routes.handles(path), path)
         self.assertFalse(routes.handles("/api/assist"))
+        for path in ("/api/voicepipeline", "/api/voice-profiles", "/api/settings/speaker"):
+            self.assertFalse(routes.handles(path), path)
         self.handler.path = "/api/assist"
         with self.assertRaises(ValueError):
             routes.dispatch(self.handler, self.body, **self.kwargs)
@@ -31,8 +32,6 @@ class SettingsVoicePostTests(unittest.TestCase):
         cases = (
             ("/api/native/spotify-credentials", routes.operational_post_routes, "handle_spotify_credentials"),
             ("/api/settings/ai", routes.ai_settings_post, "handle_ai_settings"),
-            ("/api/voicepipeline", routes.voice_post_routes, "handle_voicepipeline"),
-            ("/api/voice-profiles", routes.voice_post_routes, "handle_voice_profiles"),
             ("/api/settings/import", routes.settings_import_post, "handle_settings_import"),
             ("/api/native/settings-import", routes.settings_import_post, "handle_settings_import"),
         )

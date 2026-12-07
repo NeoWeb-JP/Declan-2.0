@@ -35,7 +35,7 @@ def handle_routine_responses(handler, body, *, command_responses, routine_respon
         handler.send_json(503, {"error": "Routine responses unavailable."})
 
 
-def handle_native_intents(handler, body, *, history, voicepipeline, unmatched_reply):
+def handle_native_intents(handler, body, *, history, unmatched_reply):
     try:
         if not isinstance(body, dict):
             raise ValueError("Invalid intention change.")
@@ -47,16 +47,6 @@ def handle_native_intents(handler, body, *, history, voicepipeline, unmatched_re
                     or history.learned_intent(phrase) != body["previous"]):
                 raise ValueError("Intention changed. Refresh before forgetting.")
             history.forget_intent(phrase)
-        elif set(body) == {"recording_id", "target"}:
-            recording_id = voicepipeline.identifier(body["recording_id"])
-            rows = voicepipeline.interactions() + voicepipeline.interactions(history=True)
-            matches = [row for row in rows if row.get("id") == recording_id]
-            transcripts = {row.get("transcript") for row in matches}
-            if (len(transcripts) != 1 or not matches or any(
-                    voicepipeline.InteractionReviewResult.parse(row.get("status")).blocks_teaching
-                    for row in matches)):
-                raise ValueError("Refresh and choose a recording with a transcript.")
-            history.teach_phrase(transcripts.pop(), body["target"])
         elif set(body) == {"turn_id", "target"} and type(body["turn_id"]) is int:
             history.teach_intent(body["turn_id"], body["target"], unmatched_reply)
         else:
@@ -64,7 +54,5 @@ def handle_native_intents(handler, body, *, history, voicepipeline, unmatched_re
         handler.send_json(200, {"saved": True})
     except ValueError as error:
         handler.send_json(400, {"error": str(error)})
-    except voicepipeline.PipelineError as error:
-        handler.send_json(error.status, {"error": str(error)})
     except (OSError, sqlite3.Error):
         handler.send_json(503, {"error": "Intention change unavailable."})

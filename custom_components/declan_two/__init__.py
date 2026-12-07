@@ -15,12 +15,10 @@ from .media_players_view import DeclanMediaPlayersView
 from .music_playlists_view import DeclanMusicPlaylistsView
 from .ai_settings_view import DeclanAISettingsView
 from .music_settings_view import DeclanMusicSettingsView
-from .speaker_settings_view import DeclanSpeakerSettingsView
 from .command_style_view import DeclanCommandStyleView
 from .chat_settings_view import DeclanChatSettingsView
 from .household_view import DeclanHouseholdView, refresh as refresh_household
 from .ai_locations_view import DeclanAILocationsView
-from .voice_review_view import DeclanVoiceReviewView
 from .updates_view import DeclanUpdatesView
 from .microphone_view import DeclanMicrophoneView
 from .settings_status_view import DeclanSettingsStatusView
@@ -44,12 +42,10 @@ async def async_setup(hass, config):
     hass.http.register_view(DeclanMusicPlaylistsView())
     hass.http.register_view(DeclanAISettingsView())
     hass.http.register_view(DeclanMusicSettingsView())
-    hass.http.register_view(DeclanSpeakerSettingsView())
     hass.http.register_view(DeclanCommandStyleView())
     hass.http.register_view(DeclanChatSettingsView())
     hass.http.register_view(DeclanHouseholdView())
     hass.http.register_view(DeclanAILocationsView())
-    hass.http.register_view(DeclanVoiceReviewView())
     hass.http.register_view(DeclanUpdatesView())
     hass.http.register_view(DeclanMicrophoneView())
     hass.http.register_view(DeclanSettingsStatusView())

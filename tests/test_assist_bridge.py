@@ -149,16 +149,11 @@ class AssistBridgeTests(IsolatedAsyncioTestCase):
         self.assertFalse(self.session.post.call_args.kwargs["allow_redirects"])
         self.intent.IntentResponse.return_value.async_set_speech.assert_called_once_with("Morning")
         self.assertNotIn("speaker", self.session.post.call_args.kwargs["json"])
-        class SpeakerTranscript(str):
-            jarvis_speaker = ("match-123", "Ed", 0.91)
-
-        user_input.text = SpeakerTranscript("good morning")
-        user_input.text.capture_level = {"ended_at": 123, "duration": 2, "rms": 0.4}
+        models = import_module("custom_components.declan_two.transcript_metadata")
+        user_input.text = models.transcript_for_ha("good morning", {"ended_at": 123, "duration": 2, "rms": 0.4})
         await agent.async_process(user_input)
         self.assertEqual(self.session.post.call_args.kwargs["json"]["capture"], user_input.text.capture_level)
-        self.assertEqual(self.session.post.call_args.kwargs["json"]["speaker"], {
-            "interaction_id": "match-123", "name": "Ed", "confidence": 0.91,
-        })
+        self.assertNotIn("speaker", self.session.post.call_args.kwargs["json"])  # who spoke comes from Ground Control
         self.response.json.return_value = {"reply": 42, "session_id": "wrong"}
         result = await agent.async_process(user_input)
         self.assertEqual(result.conversation_id, "old")
@@ -310,13 +305,12 @@ class AssistBridgeTests(IsolatedAsyncioTestCase):
 
     async def test_cloud_failure_replays_audio_to_local_stt_once_and_preserves_capture(self):
         provider = import_module('custom_components.declan_two.stt')
-        models = import_module('custom_components.declan_two.speaker_models')
         self.entry.options = {'openai_stt_api_key': 'key', 'local_stt_entity': 'stt.local'}
         entity = provider.DeclanOpenAISTT(object(), self.entry)
         received = []
         async def local(metadata, stream):
             received.append(b''.join([chunk async for chunk in stream]))
-            return provider.stt.SpeechResult(models.SpeakerTranscript('hello', ('id', 'Edd', .9)), 'success')
+            return provider.stt.SpeechResult('hello', 'success')
         engine = SimpleNamespace(check_metadata=Mock(return_value=True), async_process_audio_stream=AsyncMock(side_effect=local))
         async def audio():
             yield b'\x00\x01' * 100
@@ -328,7 +322,7 @@ class AssistBridgeTests(IsolatedAsyncioTestCase):
                 self.response.json.return_value = {'text': ''}
                 result = await entity.async_process_audio_stream(SimpleNamespace(language='en'), audio())
                 self.assertEqual(result.result, 'success')
-                self.assertEqual(result.text.jarvis_speaker, ('id', 'Edd', .9))
+                self.assertEqual(str(result.text), 'hello')
                 self.assertAlmostEqual(result.text.capture_level['duration'], 100 / 16000)
         self.assertEqual(engine.async_process_audio_stream.await_count, 4)
         self.assertEqual(received, [b'\x00\x01' * 100] * 4)
@@ -349,16 +343,6 @@ class AssistBridgeTests(IsolatedAsyncioTestCase):
         async def run(func, *args):
             return func(*args)
         return SimpleNamespace(async_add_executor_job=run)
-
-    async def test_wyoming_configuration_is_used_as_local_fallback(self):
-        provider = import_module('custom_components.declan_two.stt')
-        bridge = import_module('custom_components.declan_two.wyoming_speaker_stt')
-        self.entry.options = {'wyoming_bridge_enabled': True, 'wyoming_bridge_host': 'local.test'}
-        engine = SimpleNamespace(check_metadata=Mock(return_value=True), async_process_audio_stream=AsyncMock(
-            return_value=provider.stt.SpeechResult('hello', 'success')))
-        with patch.object(bridge, 'DeclanWyomingVoiceBridge', return_value=engine):
-            result = await provider.DeclanOpenAISTT(self._hass_with_executor(), self.entry)._fallback(None, b'\0\0', {})
-        self.assertEqual(result.result, 'success')
 
     async def test_local_fallback_deadline_and_external_cancellation(self):
         import asyncio
@@ -611,38 +595,6 @@ class AssistBridgeTests(IsolatedAsyncioTestCase):
         flow.config_entry.options = saved
         unchanged = await flow.async_step_init(fields)
         self.assertEqual(unchanged["guest_mode_entity"], "input_boolean.house_sitters")
-
-    async def test_wyoming_is_registered_and_retains_speaker_event(self):
-        provider = import_module("custom_components.declan_two.stt")
-        bridge = import_module("custom_components.declan_two.wyoming_speaker_stt")
-        self.entry.options = {
-            "wyoming_bridge_enabled": True, "wyoming_bridge_host": "192.168.0.43",
-            "wyoming_bridge_port": 10300,
-        }
-        add = Mock()
-        await provider.async_setup_entry(self._hass_with_executor(), self.entry, add)
-        entity = add.call_args.args[0][0]
-        bridge.Transcript.is_type.side_effect = lambda name: name == "transcript"
-        bridge.Transcript.from_event.return_value.text = "What's the time?"
-        client = bridge.AsyncTcpClient.return_value.__aenter__ = AsyncMock()
-        client.return_value.write_event = AsyncMock()
-        client.return_value.read_event = AsyncMock(side_effect=[
-            SimpleNamespace(type="jarvis-speaker", data={
-                "speaker": "Jaco", "confidence": 0.32, "interaction_id": "match-1",
-            }),
-            SimpleNamespace(type="transcript"),
-        ])
-        bridge.AsyncTcpClient.return_value.__aexit__ = AsyncMock()
-
-        async def audio():
-            yield b"\x00\x01"
-
-        transcript, status = await entity.async_process_audio_stream(SimpleNamespace(language="en"), audio())
-        self.assertEqual((transcript, status), ("What's the time?", "success"))
-        self.assertEqual(transcript.jarvis_speaker, ("match-1", "Jaco", 0.32))
-        self.assertEqual(transcript.capture_level["duration"], 1 / 16000)
-        self.assertGreater(transcript.capture_level["rms"], 0)
-        bridge.AsyncTcpClient.assert_called_once_with("192.168.0.43", 10300)
 
     async def test_tts_entity_flushes_fallback_usage_on_unload(self):
         platform = import_module("custom_components.declan_two.tts")

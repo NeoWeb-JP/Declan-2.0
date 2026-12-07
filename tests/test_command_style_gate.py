@@ -80,7 +80,7 @@ class PreflightTests(unittest.TestCase):
         handler.send_json = lambda status, payload: handler.sent.append((status, payload))
         record = Mock()
         ignored = turn_preflight._ignored_by_command_style(
-            handler, {"speaker": {"name": "Jaco"}}, message=message, session_id="s1", source=source,
+            handler, {"heard": {"via": "ground_control", "name": "Jaco"}}, message=message, session_id="s1", source=source,
             pending_retry=pending_retry, preprocess=preprocess_speech, record=record, mode=mode)
         return ignored, handler.sent, record
 
@@ -166,13 +166,12 @@ class SettingsTests(unittest.TestCase):
         handler = SimpleNamespace(path="/api/settings/command-style", sent=[])
         handler.send_json = lambda status, payload: handler.sent.append((status, payload))
         self.assertTrue(settings_read_routes.handles(handler.path))
-        settings_read_routes.dispatch(handler, voicepipeline=None, voice_profiles=None, diagnostics=None,
+        settings_read_routes.dispatch(handler, diagnostics=None,
                                       history=None, ai_budget=None, ai_settings=None, ai_credentials=None,
                                       spotify_playlists=None)
         self.assertEqual(handler.sent[-1], (200, {"style": "any", "source": "default"}))
         names = ("spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
-                 "playlist_handler", "opener_factory", "voice_manage", "pipeline_error", "profiles_manage",
-                 "preview", "apply")
+                 "playlist_handler", "opener_factory",      "preview", "apply")
         for body, status in (({"settings": {"style": "question"}}, 200), ({"settings": {"style": "x"}}, 400), ({}, 400)):
             settings_voice_post.dispatch(handler, body, **dict.fromkeys(names))
             self.assertEqual(handler.sent[-1][0], status)

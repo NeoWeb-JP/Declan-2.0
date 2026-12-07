@@ -1,27 +1,17 @@
-"""Regression tests for speaker labels stored in conversation history."""
+"""History keeps who spoke as Ground Control Voice Match named them (FUT-07)."""
 import unittest
 
 from declan.core.history import speaker_match
 
 
 class SpeakerMatchTests(unittest.TestCase):
-    def test_preserves_recognized_speaker_name(self):
-        self.assertEqual(
-            speaker_match({"name": "Ed", "confidence": 0.9}),
-            {"name": "Ed", "confidence": 0.9},
-        )
+    def test_keeps_a_recognised_name_only(self):
+        self.assertEqual(speaker_match({"name": "Edd"}), {"name": "Edd"})
+        self.assertEqual(speaker_match({"name": "Jaco", "confidence": 0.2, "interaction_id": "x"}), {"name": "Jaco"})
 
-    def test_preserves_candidate_name_below_threshold(self):
-        self.assertEqual(
-            speaker_match({"name": "Ed", "confidence": 0.5}),
-            {"name": "Unknown", "candidate": "Ed", "confidence": 0.5},
-        )
-
-    def test_rejects_unknown_identity(self):
-        self.assertEqual(
-            speaker_match({"name": "unknown", "confidence": 0.9}),
-            {"name": "Unknown", "confidence": 0.9},
-        )
+    def test_no_name_means_no_label(self):
+        for value in (None, {}, {"name": ""}, {"name": "unknown"}, {"name": "<b>"}, {"name": 7}):
+            self.assertIsNone(speaker_match(value), value)
 
 
 if __name__ == "__main__":

@@ -151,7 +151,7 @@ class SettingsTests(Base):
             handler.sent.append((status, payload))
 
         handler.send_json = send_json
-        settings_read_routes.dispatch(handler, voicepipeline=None, voice_profiles=None, diagnostics=None,
+        settings_read_routes.dispatch(handler, diagnostics=None,
                                       history=None, ai_budget=None, ai_settings=None, ai_credentials=None,
                                       spotify_playlists=None)
         self.assertEqual(handler.sent[-1][1]["blocked_artists"], ["AC/DC"])
