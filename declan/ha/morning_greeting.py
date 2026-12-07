@@ -130,8 +130,8 @@ def said_today(*, now=None, path=None, household_only=False):
     day, _ = _today(now)
     try:
         with closing(_connect(path)) as db:
-            rows = db.execute("SELECT briefed FROM said WHERE day = ?" + (" AND source != 'face'" if household_only
-                                                                        else ""), (day,)).fetchall()
+            rows = db.execute("SELECT briefed FROM said WHERE day = ? AND (? = 0 OR source != 'face')",
+                              (day, int(household_only))).fetchall()
     except (OSError, sqlite3.Error):
         return False, False
     return bool(rows), any(row[0] for row in rows)
