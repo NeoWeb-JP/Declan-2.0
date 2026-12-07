@@ -186,6 +186,24 @@ def decide(message, context, *, session_id, scope, checks, settings=None, config
     return decision, permitted
 
 
+def spoken_partial(summary, say):
+    """What to say when not every device confirmed. Never the internal tally such as "1 confirmed, 6 unverified"."""
+    from declan.core.execution_results import ActionStatus
+    statuses = [getattr(action, "status", None) for action in getattr(summary, "actions", ())]
+    confirmed = statuses.count(ActionStatus.CONFIRMED)
+    failed = statuses.count(ActionStatus.FAILED) + statuses.count(ActionStatus.SKIPPED_DEPENDENCY)
+    unsure = statuses.count(ActionStatus.UNVERIFIED)
+    if not statuses:
+        return summary.reply
+    if confirmed and not failed:
+        return f"{say or 'Done.'} I couldn't check {'that one' if unsure == 1 else f'{unsure} of them'}, though."
+    if confirmed:
+        return f"Partly done. {failed} of them didn't work."
+    if not failed:
+        return "I sent it, but I couldn't check it worked."
+    return "That didn't work." if failed == len(statuses) else f"{failed} of them didn't work."
+
+
 def execute(decision, permitted, *, connection, dispatch_command, confirm_command,
             run_devices, result_factory):
     """Carry out an act decision. Returns AgentTurn.
@@ -215,7 +233,7 @@ def execute(decision, permitted, *, connection, dispatch_command, confirm_comman
                 replies.append(decision.say or "Done.")
                 outcomes.append(Outcome.CONFIRMED)
             else:
-                replies.append(summary.reply)
+                replies.append(spoken_partial(summary, decision.say))
                 outcomes.append(summary.outcome)
             if summary is not None:
                 # "Turn them off" / "make them brighter" next: remember confirmed lights.

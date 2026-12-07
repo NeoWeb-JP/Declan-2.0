@@ -46,3 +46,17 @@ class ExecutorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpokenPartialTests(unittest.TestCase):
+    """The tally ("1 confirmed, 0 failed, 6 unverified and 0 skipped.") is never spoken."""
+
+    def test_unverified_extras_say_done(self):
+        from declan.core.execution_results import ActionResult, ActionStatus
+        from declan.ai.action_executor import summarise_result
+        from declan.turn.conversation_turn import spoken_partial
+        results = [ActionResult(0, "media_player.everywhere", "media_pause", ActionStatus.CONFIRMED)] + [
+            ActionResult(i, f"media_player.room_{i}", "media_pause", ActionStatus.UNVERIFIED) for i in range(1, 7)]
+        line = spoken_partial(summarise_result(results), "Paused.")
+        self.assertEqual(line, "Paused. I couldn't check 6 of them, though.")
+        self.assertNotIn("unverified", line)

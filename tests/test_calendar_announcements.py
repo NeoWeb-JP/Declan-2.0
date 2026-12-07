@@ -326,3 +326,26 @@ class CalendarAnnouncementTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MidnightAllDayEvents(unittest.TestCase):
+    """CalDAV/iCloud send all-day events as midnight to midnight; they're still all-day."""
+
+    def test_midnight_to_midnight_is_all_day(self):
+        from datetime import datetime, timezone
+        from declan.ha import calendar_announcements as ca
+        start = ca._all_day_start("2026-12-07T00:00:00+00:00", "2026-12-08T00:00:00+00:00")
+        self.assertEqual(start, "2026-12-07")
+        morning = datetime(2026, 12, 7, 7, 1, tzinfo=timezone.utc)
+        self.assertEqual([e[1] for e in ca.due_events([("calendar.shared", start, "Edd's birthday", "")], morning)],
+                         ["day"])
+        evening = datetime(2026, 12, 6, 19, 1, tzinfo=timezone.utc)
+        self.assertEqual([e[1] for e in ca.due_events([("calendar.shared", start, "Edd's birthday", "")], evening)],
+                         ["eve"])
+
+    def test_timed_event_unchanged(self):
+        from declan.ha import calendar_announcements as ca
+        self.assertEqual(ca._all_day_start("2026-12-07T10:30:00+00:00", "2026-12-07T11:00:00+00:00"),
+                         "2026-12-07T10:30:00+00:00")
+        self.assertEqual(ca._all_day_start("2026-12-07T00:00:00+00:00", "2026-12-07T01:00:00+00:00"),
+                         "2026-12-07T00:00:00+00:00")
