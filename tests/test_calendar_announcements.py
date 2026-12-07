@@ -88,6 +88,8 @@ class CalendarAnnouncementTests(unittest.TestCase):
         folder = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.object(house_info, "PATH", folder / "house-info.json"))
         self.enterContext(patch.object(calendar, "PATH", folder / "calendar.sqlite3"))
+        from declan.ha import announcement_mute
+        self.enterContext(patch.object(announcement_mute, "PATH", folder / "mute.sqlite3"))
         self.enterContext(patch.dict(os.environ, {key: "" for key in house_info.ENVIRONMENT.values()}))
         self.enterContext(patch.object(calendar.satellites, "from_connection", return_value=SATELLITES))
         house_info.save({"bins": "calendar.bins"})
@@ -119,6 +121,15 @@ class CalendarAnnouncementTests(unittest.TestCase):
         self.assertEqual(self.run_at(ha, 2026, 12, 8, 7, 0), "Morning diary check. Today: Edd's birthday.")
         self.assertEqual(self.run_at(ha, 2026, 12, 8, 7, 45), "")
         self.assertEqual(len(ha.announced), 2)
+
+    def test_muted_for_days_drops_reminders_until_it_ends(self):
+        from declan.ha import announcement_mute
+        announcement_mute.mute(1, datetime(2026, 12, 7, 6, 0, tzinfo=UTC))  # until Tue 06:00
+        ha = FakeHA(EVENTS)
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 15), "")
+        self.assertEqual(self.run_at(ha, 2026, 12, 7, 19, 0), "")
+        self.assertEqual(ha.announced, [])
+        self.assertEqual(self.run_at(ha, 2026, 12, 8, 7, 0), "Morning diary check. Today: Edd's birthday.")
 
     def test_all_day_reminder_more_than_thirty_minutes_late_is_skipped(self):
         self.assertEqual(self.run_at(FakeHA(EVENTS), 2026, 12, 8, 7, 31), "")

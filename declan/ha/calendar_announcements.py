@@ -367,6 +367,10 @@ def due(connection, *, now=None, quiet=None, choose=None, path=None):
         fresh = []  # Guest mode or nobody home: the calendar stays quiet
     bins = [] if nobody_home else _bin_night(connection, now, path=path)
     fresh += bins
+    if fresh and _muted(now):
+        # "Mute announcements for 3 days": dropped, not said late (already marked announced).
+        LOGGER.info("Calendar announcement muted: %s", ", ".join(sorted({event[1] for event in fresh})))
+        fresh = []
     if not fresh:
         return ""
     text = compose(fresh, now, choose=choose)
@@ -376,6 +380,11 @@ def due(connection, *, now=None, quiet=None, choose=None, path=None):
     else:
         LOGGER.info("Calendar announcement said: %s", ", ".join(sorted({event[1] for event in fresh})))
     return text
+
+
+def _muted(now):
+    from declan.ha import announcement_mute
+    return announcement_mute.muted(now)
 
 
 def _setting(key):
