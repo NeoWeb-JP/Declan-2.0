@@ -72,6 +72,8 @@ def handle_post(handler, *, services):
     from declan.turn import self_report
     report_request = (self_report.match(effective_message)
                       if help_request is None and house_request is None else None)
+    from declan.ha import announcement_mute
+    mute_request = announcement_mute.match(effective_message) if help_request is None else None
     trivia_request = (_trivia_match(effective_message)
                       if help_request is None and christmas_request is None and report_request is None
                       and list_request is None else None)
@@ -89,6 +91,9 @@ def handle_post(handler, *, services):
         from declan.turn import conversation_entry
         reply, outcome = braai.run(braai_request, dispatch)
         dispatch_result = conversation_entry._result_factory(reply, outcome)
+    elif mute_request is not None:
+        # "Mute announcements for 3 days": the calendar and bin night stay quiet until then.
+        dispatch_result = _announcement_mute(mute_request)
     elif christmas_request is not None:
         dispatch_result = _christmas(christmas_request)
     elif list_request is not None:
@@ -355,6 +360,21 @@ def _usual(request, dispatch, services, origin):
     outcome = Outcome.CONFIRMED if request[0] in {"set", "forget"} and not reply.startswith(
         ("Nice try", "Which room", "There wasn't")) else Outcome.CHAT_ANSWER
     return conversation_entry._result_factory(reply, outcome)
+
+
+def _announcement_mute(request):
+    from declan.core.execution_results import Outcome
+    from declan.ha import announcement_mute, household_language
+    from declan.turn import conversation_entry
+    try:
+        reply = announcement_mute.answer(request)
+    except (OSError, ValueError, TypeError) as error:
+        LOGGER.warning("Announcement mute failed (%s)", type(error).__name__)
+        return conversation_entry._result_factory("I couldn't change the announcements just now.", Outcome.FAILED)
+    changed = request[0] == "unmute" or (request[0] == "mute" and request[1] is not None
+                                          and request[1] <= announcement_mute.MAX_DAYS)
+    return conversation_entry._result_factory(household_language.render(reply),
+                                              Outcome.CONFIRMED if changed else Outcome.CHAT_ANSWER)
 
 
 def _christmas(request):
