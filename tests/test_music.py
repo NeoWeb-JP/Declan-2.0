@@ -656,7 +656,7 @@ class MusicTests(MusicFixture):
         ]}
         self.assertEqual(self.play("play heart london in the kitchen on tunein")[1], "confirmed")
         self.assertEqual(self.calls, [("play_media", {
-            "entity_id": self.kitchen, "media_id": "tunein://radio/heart", "media_type": "radio", "enqueue": "play",
+            "entity_id": self.kitchen, "media_id": "tunein://radio/heart", "media_type": "radio", "enqueue": "replace",
         })])
         self.assertEqual(self.searches[0]["media_type"], ["radio"])
         self.assertEqual(self.players[self.bedroom]["state"], "playing")
