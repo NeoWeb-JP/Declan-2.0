@@ -30,7 +30,7 @@ class MusicAssistantSearchTests(music_fixture.MusicFixture):
         reply, outcome = self.play_from("play coldplay", self.kitchen)
         self.assertEqual(outcome, "confirmed", reply)
         self.assertEqual(self.play_media_calls(),
-                         [{"entity_id": self.kitchen, "media_id": "coldplay", "enqueue": "play"}])
+                         [{"entity_id": self.kitchen, "media_id": "coldplay", "enqueue": "replace"}])
         self.assertEqual(self.spotify_requests, 0)
         self.assertEqual(self.searches, [])
         self.assertIn("in the kitchen", reply)
@@ -54,12 +54,26 @@ class MusicAssistantSearchTests(music_fixture.MusicFixture):
         self.play_from("play yellow by coldplay in the kitchen", None)
         self.play_from("play country music in the bedroom", None)
         self.assertEqual(self.play_media_calls(), [
-            {"entity_id": self.kitchen, "media_id": "yellow", "enqueue": "play",
+            {"entity_id": self.kitchen, "media_id": "yellow", "enqueue": "replace",
              "media_type": "track", "artist": "coldplay"},
-            {"entity_id": self.bedroom, "media_id": "country music", "enqueue": "play",
+            {"entity_id": self.bedroom, "media_id": "country music", "enqueue": "replace",
              "media_type": "playlist"},
         ])
         self.assertEqual(self.spotify_requests, 0)
+
+    def test_new_request_replaces_the_old_queue_and_genres_ask_for_playlists(self):
+        self.players[self.bedroom].update(state="idle", attributes={})
+        for phrase, media_id in (("play christmas carols in the kitchen", "christmas carols"),
+                                 ("play 80s in the kitchen", "80s"),
+                                 ("play party hits in the kitchen", "party hits")):
+            with self.subTest(phrase=phrase):
+                self.calls.clear()
+                for row in self.players.values():
+                    row.update(state="idle", attributes={})
+                self.play_from(phrase, None)
+                self.assertEqual(self.play_media_calls(), [
+                    {"entity_id": self.kitchen, "media_id": media_id, "enqueue": "replace",
+                     "media_type": "playlist"}])
 
     def test_works_without_spotify_credentials_and_bypasses_saved_links(self):
         self.players[self.bedroom].update(state="idle", attributes={})

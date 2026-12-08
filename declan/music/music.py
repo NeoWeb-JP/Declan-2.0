@@ -445,11 +445,17 @@ def music_assistant_search_enabled():
     return music_settings.enabled(music_settings_path(), "music_assistant_search")
 
 
+# Names that ask for a run of songs ("Christmas carols", "80s", "party hits"),
+# not one track: Music Assistant should look for a playlist, not a song title.
+PLAYLIST_SUFFIXES = (" music", " playlist", " songs", " carols", " hits", " mix", " classics", " tunes")
+DECADE = re.compile(r"\b(?:19|20)?[0-9]0'?s\b")
+
+
 def music_assistant_media_type(title, artist):
     """Best type hint for a Music Assistant name search, or None to let it decide."""
     if artist:
         return "track"
-    if title.endswith(" music") or title.endswith(" playlist"):
+    if title.endswith(PLAYLIST_SUFFIXES) or DECADE.search(title):
         return "playlist"
     return None
 
@@ -1186,14 +1192,16 @@ def _play_provider(command, connection, read_inventory, *, origin=None):
                 stopped = True
                 if source == destination:
                     previous_state = "idle"
+            # "replace" clears the old queue. "play" only slots the new item in front
+            # of it, so after one song the previous playlist carried on.
             if ma_search and not uri:
-                data = {"entity_id": destination, "media_id": title, "enqueue": "play"}
+                data = {"entity_id": destination, "media_id": title, "enqueue": "replace"}
                 if kind:
                     data["media_type"] = kind
                 if artist:
                     data["artist"] = artist
             else:
-                data = {"entity_id": destination, "media_id": uri, "media_type": kind, "enqueue": "play"}
+                data = {"entity_id": destination, "media_id": uri, "media_type": kind, "enqueue": "replace"}
             path = "/api/services/music_assistant/play_media"
         _lower_start_volume(connection, destination, players)
         timed_out = False
