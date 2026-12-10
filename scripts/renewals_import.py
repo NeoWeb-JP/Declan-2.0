@@ -13,7 +13,7 @@ Reads the env file the renewal probe used and saves into Declan's own files:
 
 Secrets stay in .data/renewals-credentials.json (0600), owned like the rest of
 Declan's .data folder so the service can read them. Nothing is printed back.
-Then click Check now in Settings -> Household -> Domain renewals.
+Then click Check now in Settings -> NeoWeb -> Domain renewals.
 """
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def main(argv: list[str]) -> int:
         return 1
     print("Imported: " + ", ".join(done) + ".")
     if "phone" not in done and not renewals.settings()["notify"]:
-        print("Still to do: set your phone in Settings -> Household -> Domain renewals.")
+        print("Still to do: set your phone in Settings -> NeoWeb -> Domain renewals.")
     print("Then click Check now there. If it says QuickBooks needs connecting again, use Connect QuickBooks.")
     return 0
 

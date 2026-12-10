@@ -20,7 +20,7 @@ charges anything.
   invoice"; tried again every hour.
 - By voice: "any renewals due?", "what's due for Crowmarsh?", "ignore
   brucenicholson dot co dot uk", "stop ignoring …". Not for guests.
-- Settings -> Household -> Domain renewals: switch, phone, 20i key, Connect
+- Settings -> NeoWeb -> Domain renewals: switch, phone, 20i key, Connect
   QuickBooks, lapse list, client corrections, check now.
 """
 from __future__ import annotations
@@ -144,7 +144,7 @@ def listing() -> dict[str, Any]:
 
 
 def save(payload: Any) -> dict[str, Any]:
-    """Settings -> Household -> Domain renewals. Secrets are write-only; empty keeps the saved one."""
+    """Settings -> NeoWeb -> Domain renewals. Secrets are write-only; empty keeps the saved one."""
     if not isinstance(payload, dict) or not payload:
         raise ValueError("Send domain renewal settings.")
     payload = dict(payload)
@@ -526,7 +526,7 @@ def result(request, connection, *, guest: bool):
     if guest:
         return ExecutionResult("That's business, not guest business.", Outcome.REJECTED)
     if not saved.get("checked_at"):
-        return ExecutionResult("I haven't checked the domain renewals yet. Set them up in Settings, under Household.",
+        return ExecutionResult("I haven't checked the domain renewals yet. Set them up in Settings, under NeoWeb.",
                                Outcome.NOT_CONFIGURED)
     stale = saved.get("error") and saved.get("day") != datetime.now().astimezone().date().isoformat()
     note = " That's from the last check; today's didn't work." if stale else ""

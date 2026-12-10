@@ -94,7 +94,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "Is it a good day to hang the washing?", "can I put the washing out?", "will the washing dry tomorrow?"
 - No if rain is likely, risky at 30–49%, otherwise yes, with a word about wind, cold or a late start
 
-**Client domain renewals** (20i and QuickBooks; set up in Settings, Household, Domain renewals; not for guests):
+**Client domain renewals** (20i and QuickBooks; set up in Settings, NeoWeb; not for guests):
 - "Any renewals due?", "what domains are expiring?": what needs you in the next 30 days, and how many are covered by recurring invoices
 - "What's due for Crowmarsh?": that client's domains and what to do
 - "Ignore example dot co dot uk", "let Bruce Nicholson's domain lapse", "stop ignoring example dot co dot uk"

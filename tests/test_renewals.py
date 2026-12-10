@@ -405,7 +405,7 @@ if __name__ == "__main__":
 
 
 class SettingsRouteTest(Store):
-    """The Settings -> Household route and the Home Assistant proxy's checks."""
+    """The Settings route (NeoWeb section) and the Home Assistant proxy's checks."""
 
     def test_backend_route(self):
         from declan.voice import settings_voice_post

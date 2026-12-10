@@ -747,28 +747,6 @@ class DeclanTwoNativePanel extends HTMLElement {
                   </form>
                   <p class="briefing-status muted" role="status" aria-live="polite"></p>
                 </details>
-                <details class="renewals"><summary>Domain renewals</summary>
-                  <p class="muted">Once a day after 09:00, Declan checks every domain in your 20i reseller account against QuickBooks, so none expires without being invoiced, paid and renewed. Reminders at 30, 14 and 7 days before expiry and on expiry day go to the phone below only; on expiry day it's also said on the satellites (not in Guest mode, not when nobody's home, not in quiet hours). Domains covered by a recurring invoice that goes out before they expire need nothing. Declan only reads: he never renews, invoices or charges anything. Ask "any renewals due?", "what's due for Crowmarsh?" or "ignore example dot co dot uk".</p>
-                  <form class="renewals-form">
-                    <label class="household-toggle"><input type="checkbox" name="renewals_enabled"> Check domain renewals</label>
-                    <label>Your phone<input name="notify" type="text" maxlength="90" autocomplete="off" spellcheck="false" placeholder="notify.mobile_app_your_phone"></label>
-                    <label>20i General API key<input name="twentyi_key" type="password" maxlength="300" autocomplete="new-password" spellcheck="false"></label>
-                    <label>QuickBooks Client ID (Production)<input name="client_id" type="text" maxlength="100" autocomplete="off" spellcheck="false"></label>
-                    <label>QuickBooks Client secret (Production)<input name="client_secret" type="password" maxlength="300" autocomplete="new-password" spellcheck="false"></label>
-                    <label>QuickBooks redirect address<input name="redirect_uri" type="url" maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://yourdomain.co.uk/declan-quickbooks"></label>
-                    <label>Domains being left to lapse<textarea name="ignore" rows="3" spellcheck="false" placeholder="One per line, e.g. example.co.uk"></textarea></label>
-                    <button type="submit">Save domain renewals</button>
-                  </form>
-                  <p class="muted">Connecting QuickBooks: add the redirect address above to your Intuit app (Settings, Redirect URIs, Production). It can be any https address on your own website; the page doesn't need to exist. Click Connect QuickBooks, sign in and pick your company, then copy the whole address from the browser's address bar and paste it here.</p>
-                  <form class="renewals-connect-form">
-                    <button type="button" class="renewals-connect">Connect QuickBooks</button>
-                    <label>Address you landed on<input name="callback" type="text" maxlength="3000" autocomplete="off" spellcheck="false" placeholder="https://yourdomain.co.uk/declan-quickbooks?code=…&amp;state=…&amp;realmId=…"></label>
-                    <button type="submit">Finish connecting</button>
-                  </form>
-                  <button type="button" class="renewals-check">Check now</button>
-                  <p class="renewals-status muted" role="status" aria-live="polite"></p>
-                  <div class="fresh-lines-list renewals-list" aria-label="Domains due"></div>
-                </details>
                 <details class="heating"><summary>Heating</summary>
                   <p class="muted">Controls your Hive through your Home Assistant "Hive heating control" script, which stays the only thing that sets the Hive. Hold keeps a temperature until the hold timer runs out; Boost is 30 minutes at 22°C.</p>
                   <div class="heating-control" aria-label="Heating controller">
@@ -817,6 +795,32 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <p class="fresh-lines-status muted" role="status" aria-live="polite"></p>
                   <div class="fresh-lines-list" aria-label="Lines Declan wrote"></div>
                 </details>
+              </div>
+            </details>
+            <details class="settings-section settings-section--neoweb">
+              <summary><span class="settings-section-icon" aria-hidden="true">◎</span><span class="settings-section-title">NeoWeb<small>Client domain renewals from 20i and QuickBooks</small></span></summary>
+              <div class="settings-section-content renewals">
+                <h3>Domain renewals</h3>
+                <p class="muted">Once a day after 09:00, Declan checks every domain in your 20i reseller account against QuickBooks, so none expires without being invoiced, paid and renewed. Reminders at 30, 14 and 7 days before expiry and on expiry day go to the phone below only; on expiry day it's also said on the satellites (not in Guest mode, not when nobody's home, not in quiet hours). Domains covered by a recurring invoice that goes out before they expire need nothing. Declan only reads: he never renews, invoices or charges anything. Ask "any renewals due?", "what's due for Crowmarsh?" or "ignore example dot co dot uk".</p>
+                <form class="renewals-form">
+                  <label class="household-toggle"><input type="checkbox" name="renewals_enabled"> Check domain renewals</label>
+                  <label>Your phone<input name="notify" type="text" maxlength="90" autocomplete="off" spellcheck="false" placeholder="notify.mobile_app_your_phone"></label>
+                  <label>20i General API key<input name="twentyi_key" type="password" maxlength="300" autocomplete="new-password" spellcheck="false"></label>
+                  <label>QuickBooks Client ID (Production)<input name="client_id" type="text" maxlength="100" autocomplete="off" spellcheck="false"></label>
+                  <label>QuickBooks Client secret (Production)<input name="client_secret" type="password" maxlength="300" autocomplete="new-password" spellcheck="false"></label>
+                  <label>QuickBooks redirect address<input name="redirect_uri" type="url" maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://yourdomain.co.uk/declan-quickbooks"></label>
+                  <label>Domains being left to lapse<textarea name="ignore" rows="3" spellcheck="false" placeholder="One per line, e.g. example.co.uk"></textarea></label>
+                  <button type="submit">Save domain renewals</button>
+                </form>
+                <p class="muted">Connecting QuickBooks: add the redirect address above to your Intuit app (Settings, Redirect URIs, Production). It can be any https address on your own website; the page doesn't need to exist. Click Connect QuickBooks, sign in and pick your company, then copy the whole address from the browser's address bar and paste it here.</p>
+                <form class="renewals-connect-form">
+                  <button type="button" class="renewals-connect">Connect QuickBooks</button>
+                  <label>Address you landed on<input name="callback" type="text" maxlength="3000" autocomplete="off" spellcheck="false" placeholder="https://yourdomain.co.uk/declan-quickbooks?code=…&amp;state=…&amp;realmId=…"></label>
+                  <button type="submit">Finish connecting</button>
+                </form>
+                <button type="button" class="renewals-check">Check now</button>
+                <p class="renewals-status muted" role="status" aria-live="polite"></p>
+                <div class="fresh-lines-list renewals-list" aria-label="Domains due"></div>
               </div>
             </details>
             <details class="settings-section">
