@@ -218,8 +218,9 @@ def _query(token: str, realm: str, sql: str, entity: str, *, opener=None) -> lis
 def quickbooks(client_id: str, *, today: date, path: Path | None = None, opener=None) -> dict[str, list[Any]]:
     token, realm = access_token(client_id, path=path, opener=opener)
     since = (today - timedelta(days=450)).isoformat()
+    invoices = "SELECT * FROM Invoice WHERE TxnDate >= '" + since + "'"  # nosec B608 - a date Declan made, no input
     return {
         "customers": _query(token, realm, "SELECT * FROM Customer", "Customer", opener=opener),
-        "invoices": _query(token, realm, f"SELECT * FROM Invoice WHERE TxnDate >= '{since}'", "Invoice", opener=opener),
+        "invoices": _query(token, realm, invoices, "Invoice", opener=opener),
         "recurring": _query(token, realm, "SELECT * FROM RecurringTransaction", "RecurringTransaction", opener=opener),
     }
