@@ -32,6 +32,7 @@ import datetime as dt
 import json
 import os
 import re
+import ssl
 import sys
 import urllib.error
 import urllib.parse
@@ -50,7 +51,7 @@ TODAY = dt.datetime.now().astimezone().date()
 # or anything VPS-related (some GET samples there start or stop machines).
 TWENTYI_LISTS = {"domain": "/domain", "package": "/package"}
 DOMAIN_DETAIL = ["/domain/{id}", "/domain/{id}/upstreamExpiry"]
-PACKAGE_DETAIL = ["/package/{id}", "/package/{id}/web/certificates", "/package/{id}/web/externalSSL"]
+PACKAGE_DETAIL = ["/package/{id}", "/package/{id}/web/certificates"]
 DETAIL_LIMIT = 300
 
 shapes: list[str] = []
@@ -105,7 +106,19 @@ def http(method: str, url: str, headers: dict[str, str], body: bytes | None = No
         return status, {"_text": raw[:2000]}
 
 
+SECRET_KEY_RE = re.compile(r"pass|secret|pem|authcode|token|private", re.IGNORECASE)
+
+
+def redact(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: ("<redacted>" if SECRET_KEY_RE.search(k) else redact(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v) for v in value]
+    return value
+
+
 def save_raw(name: str, data: Any) -> None:
+    data = redact(data)
     os.makedirs(os.path.join(OUT, "raw"), exist_ok=True)
     safe = re.sub(r"[^A-Za-z0-9._-]+", "_", name)
     with open(os.path.join(OUT, "raw", safe + ".json"), "w", encoding="utf-8") as fh:
@@ -113,6 +126,25 @@ def save_raw(name: str, data: Any) -> None:
 
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+DOMAIN_KEY_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$", re.IGNORECASE)
+CERT_TIME_RE = re.compile(rb"\x17\x0d(\d{12})Z|\x18\x0f(\d{14})Z")
+
+
+def cert_not_after(pem: str) -> dt.date | None:
+    """notAfter from a PEM certificate, stdlib only: the 2nd time field in the DER."""
+    try:
+        der = ssl.PEM_cert_to_DER_cert(pem)
+    except (ValueError, TypeError):
+        return None
+    times = CERT_TIME_RE.findall(der[:600])
+    if len(times) < 2:
+        return None
+    utc, gen = times[1]
+    text = gen.decode() if gen else ("20" if int(utc[:2]) < 50 else "19") + utc.decode()
+    try:
+        return dt.date(int(text[:4]), int(text[4:6]), int(text[6:8]))
+    except ValueError:
+        return None
 
 
 def describe(value: Any, depth: int = 0, max_depth: int = 5) -> Any:
@@ -120,7 +152,8 @@ def describe(value: Any, depth: int = 0, max_depth: int = 5) -> Any:
     if depth > max_depth:
         return "..."
     if isinstance(value, dict):
-        return {k: describe(v, depth + 1) for k, v in list(value.items())[:60]}
+        return {("<domain>" if DOMAIN_KEY_RE.match(k) else k): describe(v, depth + 1)
+                for k, v in list(value.items())[:60]}
     if isinstance(value, list):
         if not value:
             return []
@@ -233,14 +266,34 @@ def probe_20i(key: str) -> list[dict[str, Any]]:
                         shaped.add(tmpl)
                     if st != 200:
                         continue
+                    if "certificates" in tmpl:
+                        for cert in as_list(det):
+                            if not isinstance(cert, dict):
+                                continue
+                            provider = str(cert.get("provider") or "")
+                            if "letsencrypt" in provider.lower().replace("'", "").replace(" ", ""):
+                                continue  # free, renews itself: nothing to bill
+                            end = cert_not_after(str(cert.get("certificatePem") or ""))
+                            if end and (not ssl_exp or end < ssl_exp[1]):
+                                ssl_exp = (f"certificate notAfter ({provider or 'unknown provider'}, "
+                                           f"{cert.get('commonName')})", end)
+                        continue
                     hit = find_expiry(det)
-                    if "certificate" in tmpl.lower() or "ssl" in tmpl.lower():
+                    if "ssl" in tmpl.lower():
                         ssl_exp = ssl_exp or hit
                     elif hit and not exp:
                         exp = hit
                     if isinstance(det, (int, float, str)) and not exp:
                         d = parse_date(det)
                         exp = (tmpl, d) if d else None
+            if kind == "package" and not exp:
+                created = parse_date(item.get("created"))
+                if created:
+                    nxt = created.replace(year=TODAY.year) if not (created.month == 2 and created.day == 29) \
+                        else dt.date(TODAY.year, 2, 28)
+                    if (nxt - TODAY).days < -45:
+                        nxt = nxt.replace(year=TODAY.year + 1)
+                    exp = ("created anniversary (assumed)", nxt)
             raw_names = item.get("names")
             names: list[Any] = raw_names if isinstance(raw_names, list) else [name]
             services.append({
