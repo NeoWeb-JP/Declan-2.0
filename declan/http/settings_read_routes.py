@@ -98,7 +98,7 @@ def dispatch(handler, *, diagnostics, history,
             payload["renewals"] = None
         from declan.ha import heating
         try:
-            payload["heating"] = heating.listing()  # FUT-90
+            payload["heating"] = heating.listing(heating.connection())  # FUT-90
         except (OSError, ValueError):
             payload["heating"] = None
         from declan.ha import satellites
