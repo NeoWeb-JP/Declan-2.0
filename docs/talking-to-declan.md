@@ -94,6 +94,12 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "Is it a good day to hang the washing?", "can I put the washing out?", "will the washing dry tomorrow?"
 - No if rain is likely, risky at 30–49%, otherwise yes, with a word about wind, cold or a late start
 
+**Client domain renewals** (20i and QuickBooks; set up in Settings, Household, Domain renewals; not for guests):
+- "Any renewals due?", "what domains are expiring?": what needs you in the next 30 days, and how many are covered by recurring invoices
+- "What's due for Crowmarsh?": that client's domains and what to do
+- "Ignore example dot co dot uk", "let Bruce Nicholson's domain lapse", "stop ignoring example dot co dot uk"
+- Reminders come by themselves at 30, 14 and 7 days and on expiry day, on your phone; on expiry day also on the satellites
+
 **Sunrise wake-up** (ask from the bedroom satellite; one per room):
 - "Wake me at 6:30 with the sunrise": the dimmable lights brighten over the 15 minutes before 6:30, warming to daylight, then Declan says good morning and quiet music fades in
 - Add "on weekdays", "at weekends" or "every day"; "... and play Afrikaans" picks the music; "... without music"
