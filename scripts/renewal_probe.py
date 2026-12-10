@@ -512,8 +512,8 @@ def match(services: list[dict[str, Any]], qbo: dict[str, list[Any]], window: int
                 state = "annual plan invoice UNPAID - chase"
                 detail = f"'{name}' invoice {made[0].get('DocNumber')} {made[0].get('TxnDate')} ({link}); next {nxt}"
             else:
-                state = "annual plan, no invoice found yet"
-                detail = f"'{name}' next {nxt}"
+                state = "ANNUAL PLAN STARTS AFTER EXPIRY - invoice this renewal"
+                detail = f"'{name}' first invoice {nxt}, domain expires {exp}"
         elif by_cust:
             inv = by_cust[0]
             paid = float(inv.get("Balance") or 0) == 0
