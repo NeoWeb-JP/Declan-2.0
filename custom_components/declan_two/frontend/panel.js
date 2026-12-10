@@ -2919,9 +2919,9 @@ class DeclanTwoNativePanel extends HTMLElement {
     const notes = [];
     if (!info.settings.notify) notes.push('Set your phone, or there are no reminders.');
     if (!info.configured.twentyi) notes.push('Add the 20i API key.');
-    notes.push(info.configured.quickbooks ? 'QuickBooks connected.' : 'QuickBooks not connected.');
-    if (info.reconnect) notes.push('QuickBooks needs connecting again.');
-    if (info.error) notes.push(`Last check failed: ${info.error}.`);
+    if (info.reconnect) notes.push('QuickBooks needs connecting again: use Connect QuickBooks below.');
+    else notes.push(info.configured.quickbooks ? 'QuickBooks connected.' : 'QuickBooks not connected.');
+    if (info.error && !info.reconnect) notes.push(`Last check failed: ${info.error}.`);
     if (info.checked_at) notes.push(`Checked ${new Date(info.checked_at * 1000).toLocaleString()}.`);
     if (info.checked_at && !info.renewals.length) notes.push('Nothing due in the next 30 days.');
     status.textContent = notes.join(' ');
