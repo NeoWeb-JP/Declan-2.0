@@ -369,6 +369,9 @@ class VoiceTest(Store):
     def test_matching(self):
         self.assertEqual(renewals.match("Any renewals due?"), ("list", ""))
         self.assertEqual(renewals.match("what domains are expiring"), ("list", ""))
+        for phrase in ("What is due for renewal?", "what's due for renewal", "anything due for renewal this month",
+                       "what needs renewing"):
+            self.assertEqual(renewals.match(phrase), ("list", ""), phrase)
         self.assertEqual(renewals.match("what's due for crowmarsh"), ("client", "crowmarsh"))
         self.assertEqual(renewals.match("ignore bruce nicholson dot co dot uk"),
                          ("ignore", "bruce nicholson dot co dot uk"))
@@ -405,7 +408,7 @@ if __name__ == "__main__":
 
 
 class SettingsRouteTest(Store):
-    """The Settings -> Household route and the Home Assistant proxy's checks."""
+    """The Settings route (NeoWeb section) and the Home Assistant proxy's checks."""
 
     def test_backend_route(self):
         from declan.voice import settings_voice_post
@@ -456,3 +459,31 @@ class SettingsRouteTest(Store):
         self.assertTrue(view.valid_renewals(listing))
         self.assertTrue(view.valid_renewals(None))
         self.assertFalse(view.valid_renewals({**listing, "renewals": [{"domain": 1}]}))
+
+
+class ImportTest(Store):
+    """scripts/renewals_import.py: the probe's env file into Declan's settings."""
+
+    def test_import(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("renewals_import", Path("scripts/renewals_import.py"))
+        assert spec and spec.loader
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        env = Path(self.folder.name) / "probe.env"
+        env.write_text("TWENTYI_API_KEY=key-20i\nQBO_CLIENT_ID=ABCDEFGHIJKLMNOP\nQBO_CLIENT_SECRET=secret\n"
+                       "QBO_REFRESH_TOKEN=AB11refresh\nQBO_REALM_ID=1234\nQBO_ACCESS_TOKEN=ignored\n"
+                       "IGNORE_DOMAINS=brucenicholson.co.uk\n", encoding="utf-8")
+        with patch("builtins.print") as said:
+            self.assertEqual(tool.main(["x", str(env)]), 0)
+        printed = " ".join(str(call.args[0]) for call in said.call_args_list)
+        self.assertNotIn("key-20i", printed)
+        self.assertIn("QuickBooks connection", printed)
+        self.assertIn("set your phone", printed)
+        self.assertEqual(sources.configured(), {"twentyi": True, "client_secret": True, "quickbooks": True})
+        self.assertEqual(sources.credentials()["refresh_token"], "AB11refresh")
+        self.assertEqual(renewals.settings()["client_id"], "ABCDEFGHIJKLMNOP")
+        self.assertEqual(renewals.settings()["ignore"], ["brucenicholson.co.uk"])
+        env.write_text("QBO_REALM_ID=abc\nQBO_REFRESH_TOKEN=x\n", encoding="utf-8")
+        with patch("builtins.print"):
+            self.assertEqual(tool.main(["x", str(env)]), 1)

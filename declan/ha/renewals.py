@@ -20,7 +20,7 @@ charges anything.
   invoice"; tried again every hour.
 - By voice: "any renewals due?", "what's due for Crowmarsh?", "ignore
   brucenicholson dot co dot uk", "stop ignoring …". Not for guests.
-- Settings -> Household -> Domain renewals: switch, phone, 20i key, Connect
+- Settings -> NeoWeb -> Domain renewals: switch, phone, 20i key, Connect
   QuickBooks, lapse list, client corrections, check now.
 """
 from __future__ import annotations
@@ -144,7 +144,7 @@ def listing() -> dict[str, Any]:
 
 
 def save(payload: Any) -> dict[str, Any]:
-    """Settings -> Household -> Domain renewals. Secrets are write-only; empty keeps the saved one."""
+    """Settings -> NeoWeb -> Domain renewals. Secrets are write-only; empty keeps the saved one."""
     if not isinstance(payload, dict) or not payload:
         raise ValueError("Send domain renewal settings.")
     payload = dict(payload)
@@ -443,7 +443,9 @@ def check_soon(connection) -> None:
 _LIST = re.compile(
     r"(?:are there |have i got |do i have )?(?:any|what|which)(?: domain)? renewals(?: are)?(?: due| coming up| this month)?"
     r"|(?:any|what|which) domains? (?:are |is )?(?:due|expiring|up for renewal)(?: soon| this month)?"
-    r"|(?:domain|client) renewals|what renewals do i have")
+    r"|(?:domain|client) renewals|what renewals do i have"
+    r"|(?:what(?:'s| is| are)|is (?:there )?anything|anything|what's) (?:due|coming up) for renewal(?: soon| this month)?"
+    r"|what needs renewing(?: soon| this month)?")
 _CLIENT = re.compile(r"(?:what(?:'s| is) due|what needs renewing|any renewals?) for (?P<who>.+)"
                      r"|when (?:does|is) (?P<who2>.+?)(?:'s)? domain (?:due|expiring|up for renewal|expire)")
 _IGNORE = re.compile(r"(?:ignore|stop reminding me about) (?P<what>.+?)(?:'s)?(?: domain)?(?: renewal)?"
@@ -526,7 +528,7 @@ def result(request, connection, *, guest: bool):
     if guest:
         return ExecutionResult("That's business, not guest business.", Outcome.REJECTED)
     if not saved.get("checked_at"):
-        return ExecutionResult("I haven't checked the domain renewals yet. Set them up in Settings, under Household.",
+        return ExecutionResult("I haven't checked the domain renewals yet. Set them up in Settings, under NeoWeb.",
                                Outcome.NOT_CONFIGURED)
     stale = saved.get("error") and saved.get("day") != datetime.now().astimezone().date().isoformat()
     note = " That's from the last check; today's didn't work." if stale else ""
