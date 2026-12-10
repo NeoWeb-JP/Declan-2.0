@@ -493,16 +493,24 @@ def match(services: list[dict[str, Any]], qbo: dict[str, list[Any]], window: int
         elif annual:
             # Annual hosting that includes the domain: covered if this year's invoice is paid.
             r, nxt = annual[0]
+            keys = {str(r.get("Id")), str((r.get("RecurDataRef") or {}).get("value"))} - {"None", ""}
             made = sorted((inv for inv in invoices
-                           if str((inv.get("RecurDataRef") or {}).get("value")) == str(r.get("Id"))),
+                           if str((inv.get("RecurDataRef") or {}).get("value")) in keys),
                           key=lambda i: str(i.get("TxnDate")), reverse=True)
+            link = "linked"
+            if not made:  # fall back to this client's latest hosting invoice in the last 13 months
+                made = sorted((inv for inv, t in texts if same_cust(inv) and not names_other(t)
+                               and any(w in t for w in HOSTING_WORDS)
+                               and (parse_date(inv.get("TxnDate")) or TODAY) >= TODAY - dt.timedelta(days=400)),
+                              key=lambda i: str(i.get("TxnDate")), reverse=True)
+                link = "by customer"
             name = (r.get("RecurringInfo") or {}).get("Name")
             if made and float(made[0].get("Balance") or 0) == 0:
                 state = "COVERED BY ANNUAL PLAN - renew domain"
-                detail = f"'{name}' invoice {made[0].get('DocNumber')} {made[0].get('TxnDate')} paid; next {nxt}"
+                detail = f"'{name}' invoice {made[0].get('DocNumber')} {made[0].get('TxnDate')} paid ({link}); next {nxt}"
             elif made:
                 state = "annual plan invoice UNPAID - chase"
-                detail = f"'{name}' invoice {made[0].get('DocNumber')} {made[0].get('TxnDate')}; next {nxt}"
+                detail = f"'{name}' invoice {made[0].get('DocNumber')} {made[0].get('TxnDate')} ({link}); next {nxt}"
             else:
                 state = "annual plan, no invoice found yet"
                 detail = f"'{name}' next {nxt}"
