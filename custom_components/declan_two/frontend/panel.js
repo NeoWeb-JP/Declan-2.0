@@ -326,12 +326,26 @@ class DeclanTwoNativePanel extends HTMLElement {
         .renewals-form .household-toggle { display:flex; align-items:center; gap:10px; }
         .renewals-form button, .renewals-connect-form button, .renewals-check { justify-self:start; min-height:44px; }
         .renewals-list select { max-width:16rem; min-height:40px; }
+        .heating-control { display:grid; gap:14px; min-width:0; margin:12px 0; padding:16px; border:1px solid rgba(145,227,255,.25); border-radius:14px; background:rgba(145,227,255,.05); }
+        .heating-reading { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px; }
+        .heating-current { font-size:3rem; font-weight:700; line-height:1; color:#e8f7fd; font-variant-numeric:tabular-nums; }
+        .heating-target { color:#c7e6f3; font-weight:600; }
+        .heating-badge { display:inline-block; padding:3px 10px; border-radius:999px; border:1px solid rgba(145,227,255,.35); font-size:.85rem; font-weight:700; }
+        .heating-badge.on { background:rgba(255,150,80,.2); border-color:#ff9a57; color:#ffd2b3; }
+        .heating-mode { font-weight:600; }
+        .heating-setter { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+        .heating-setter button { min-width:44px; min-height:44px; font-size:1.2rem; font-weight:700; }
+        .heating-setter output { min-width:5.5rem; text-align:center; font-size:1.6rem; font-weight:700; font-variant-numeric:tabular-nums; }
+        .heating-setter .heating-hold { font-size:1rem; }
+        .heating-control-status:empty { display:none; }
+        .heating-actions { display:flex; flex-wrap:wrap; gap:10px; }
+        .heating-actions button { min-height:44px; }
+        .heating-actions button[hidden] { display:none; }
         .heating-form { display:grid; gap:10px; min-width:0; margin:10px 0; }
-        .heating-form > label { display:grid; gap:7px; min-width:0; color:#c7e6f3; font-weight:600; }
-        .heating-form .household-toggle { display:flex; align-items:center; gap:10px; }
-        .heating-form button { justify-self:start; min-height:44px; }
+        .heating-form .household-toggle { display:flex; align-items:center; gap:10px; color:#c7e6f3; font-weight:600; }
+        .heating-form > button { justify-self:start; min-height:44px; }
         .heating-between { display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:#c7e6f3; font-weight:600; }
-        .heating-between select, .heating-between input { min-height:40px; }
+        .heating-between input { min-height:40px; max-width:6rem; }
         .heating-periods { display:grid; gap:10px; min-width:0; }
         .heating-period { display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; padding:10px 12px; border:1px solid rgba(145,227,255,.18); border-radius:10px; }
         .heating-days { display:flex; flex-wrap:wrap; gap:4px; }
@@ -342,7 +356,7 @@ class DeclanTwoNativePanel extends HTMLElement {
         .heating-field { display:flex; align-items:center; gap:6px; white-space:nowrap; }
         .heating-period input[type=time] { min-height:40px; }
         .heating-period input[type=number] { max-width:6rem; min-height:40px; }
-        .heating-now { font-weight:600; }
+        .heating-script pre { overflow-x:auto; padding:10px; border-radius:8px; background:rgba(0,0,0,.3); font-size:.8rem; }
         .personality-form { display:grid; gap:12px; min-width:0; margin-top:10px; }
         .personality-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; min-width:0; }
         .personality-columns fieldset { display:grid; gap:10px; min-width:0; margin:0; padding:10px 12px; border:1px solid rgba(145,227,255,.18); border-radius:10px; }
@@ -756,20 +770,43 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <div class="fresh-lines-list renewals-list" aria-label="Domains due"></div>
                 </details>
                 <details class="heating"><summary>Heating</summary>
-                  <p class="muted">Declan runs the heating schedule and sets the thermostat when each period starts and ends. Change the thermostat, the Hive app or ask Declan in between and that holds until the next change in the schedule. Declan puts the Hive in manual (heat) mode, so the Hive app's own schedule stops. Switch this off and Declan leaves the heating exactly as it is.</p>
-                  <p class="heating-now" role="status" aria-live="polite"></p>
-                  <form class="heating-form">
-                    <label class="household-toggle"><input type="checkbox" name="heating_enabled"> Run the heating schedule</label>
-                    <label>Thermostat<input name="entity" type="text" maxlength="108" autocomplete="off" spellcheck="false" placeholder="climate.heating"></label>
-                    <div class="heating-between">Between periods
-                      <select name="between_mode" aria-label="Between periods"><option value="temp">keep it at</option><option value="off">heating off</option></select>
-                      <input name="between" type="number" min="5" max="32" step="0.5" aria-label="Temperature between periods">°C
+                  <p class="muted">Controls your Hive through your Home Assistant "Hive heating control" script, which stays the only thing that sets the Hive. Hold keeps a temperature until the hold timer runs out; Boost is 30 minutes at 22°C.</p>
+                  <div class="heating-control" aria-label="Heating controller">
+                    <div class="heating-reading">
+                      <span class="heating-current" aria-label="Temperature in the house">--</span>
+                      <span class="heating-target"></span>
+                      <span class="heating-badge"></span>
                     </div>
-                    <div class="heating-periods" aria-label="Heating periods"></div>
-                    <button type="button" class="heating-add">Add period</button>
-                    <button type="submit">Save heating</button>
-                  </form>
-                  <p class="heating-status muted" role="status" aria-live="polite"></p>
+                    <p class="heating-mode" role="status" aria-live="polite"></p>
+                    <div class="heating-setter">
+                      <button type="button" class="heating-down" aria-label="Colder">−</button>
+                      <output class="heating-set" aria-live="polite">20°C</output>
+                      <button type="button" class="heating-up" aria-label="Warmer">+</button>
+                      <button type="button" class="heating-hold">Hold</button>
+                    </div>
+                    <div class="heating-actions">
+                      <button type="button" class="heating-resume">Back to schedule</button>
+                      <button type="button" class="heating-boost">Boost 30 min</button>
+                      <button type="button" class="heating-stop-boost">Stop boost</button>
+                    </div>
+                    <p class="heating-control-status muted" role="status" aria-live="polite"></p>
+                  </div>
+                  <details class="heating-schedule"><summary>Schedule</summary>
+                    <p class="heating-schedule-now muted"></p>
+                    <form class="heating-form">
+                      <label class="household-toggle"><input type="checkbox" name="heating_enabled"> Use this schedule (off: Home Assistant's own schedule)</label>
+                      <div class="heating-between">Between periods<input name="between" type="number" min="5" max="32" step="0.5" aria-label="Temperature between periods">°C</div>
+                      <div class="heating-periods" aria-label="Heating periods"></div>
+                      <button type="button" class="heating-add">Add period</button>
+                      <button type="submit">Save schedule</button>
+                    </form>
+                    <p class="heating-status muted" role="status" aria-live="polite"></p>
+                  </details>
+                  <details class="heating-script"><summary>Home Assistant script change</summary>
+                    <p class="heating-script-state muted"></p>
+                    <p class="muted">One-off: in Home Assistant open Settings, Automations &amp; scenes, Scripts, Hive heating control, the three dots, Edit in YAML. Replace the second <code>variables:</code> step (the one with <code>desired:</code>) with this, and save. The script then follows Declan's schedule while Declan is running, and Home Assistant's own schedule if Declan has been quiet for 5 minutes or this schedule is switched off.</p>
+                    <pre class="heating-script-yaml"></pre>
+                  </details>
                 </details>
                 <details class="satellites"><summary>Satellites</summary>
                   <p class="muted">What each satellite can do. Declan reads this from Home Assistant; change it here if Home Assistant gets it wrong. Features check this list instead of assuming every satellite is the same. "Show pictures" can't be detected, so switch it on for satellites with a screen. "Dip the room's music" turns other speakers in the room down while Declan announces something there (timers, reminders, intercom, calendar); switch it off if that satellite's announcements come out too quiet (its music and voice share one speaker).</p>
@@ -902,7 +939,12 @@ class DeclanTwoNativePanel extends HTMLElement {
         event.preventDefault(); void this.saveHeating();
       });
       this.bindPanelEvent('.heating-add', 'click', () => { this.addHeatingPeriod(); });
-      this.bindPanelEvent('.heating-form select[name=between_mode]', 'change', () => { this.heatingBetweenShown(); });
+      this.bindPanelEvent('.heating-down', 'click', () => { this.nudgeHeating(-1); });
+      this.bindPanelEvent('.heating-up', 'click', () => { this.nudgeHeating(1); });
+      this.bindPanelEvent('.heating-hold', 'click', () => { void this.heatingCommand('hold'); });
+      this.bindPanelEvent('.heating-resume', 'click', () => { void this.heatingCommand('resume'); });
+      this.bindPanelEvent('.heating-boost', 'click', () => { void this.heatingCommand('boost'); });
+      this.bindPanelEvent('.heating-stop-boost', 'click', () => { void this.heatingCommand('stop_boost'); });
       this.bindPanelEvent('.theme-satellite-form', 'submit', event => {
         event.preventDefault(); void this.saveThemeSatellite();
       });
@@ -3001,50 +3043,116 @@ class DeclanTwoNativePanel extends HTMLElement {
     row.querySelector('.heating-start').focus();
   }
 
-  heatingBetweenShown() {
-    const form = this.shadowRoot.querySelector('.heating-form');
-    form.elements.namedItem('between').hidden = form.elements.namedItem('between_mode').value === 'off';
+  heatingClock(value) {
+    if (!value) return '';
+    const when = new Date(value);
+    if (Number.isNaN(when.getTime())) return '';
+    const sameDay = when.toDateString() === new Date().toDateString();
+    return when.toLocaleString([], sameDay ? {hour: '2-digit', minute: '2-digit'} : {weekday: 'short', hour: '2-digit', minute: '2-digit'});
   }
 
-  heatingNowText(info) {
-    const temp = value => value === null || value === undefined ? 'off' : `${value}°C`;
-    const clock = iso => iso ? new Date(iso).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : '';
-    const parts = [];
-    if (!info.settings.enabled) parts.push('Schedule off: Declan is leaving the heating alone.');
-    else if (!info.entity) parts.push('Pick the thermostat.');
-    else {
-      const now = info.now;
-      parts.push(`${now.period ? 'Heating period' : 'Between periods'}: ${temp(now.temperature)}`
-        + (now.until ? ` until ${clock(now.until)}, then ${temp(now.next)}.` : '.'));
+  renderHeatingControl(info) {
+    const root = this.shadowRoot;
+    const status = info.status;
+    const deg = value => value === null || value === undefined ? '?' : `${value}°C`;
+    const current = root.querySelector('.heating-current');
+    const target = root.querySelector('.heating-target');
+    const badge = root.querySelector('.heating-badge');
+    const mode = root.querySelector('.heating-mode');
+    const buttons = ['.heating-down', '.heating-up', '.heating-hold', '.heating-resume', '.heating-boost', '.heating-stop-boost']
+      .map(selector => root.querySelector(selector));
+    if (!status) {
+      current.textContent = '--'; target.textContent = ''; badge.textContent = ''; badge.className = 'heating-badge';
+      mode.textContent = 'Could not read the Hive from Home Assistant.';
+      for (const button of buttons) button.disabled = true;
+      return;
     }
-    const t = info.thermostat;
-    if (t) {
-      const bits = [];
-      if (t.current !== null) bits.push(`${t.current}°C in the house`);
-      if (t.mode) bits.push(t.mode === 'off' ? 'thermostat off' : `set to ${t.target === null ? '?' : t.target + '°C'} (${t.mode})`);
-      if (t.action) bits.push(t.action);
-      if (bits.length) parts.push(`Now: ${bits.join(', ')}.`);
+    for (const button of buttons) button.disabled = false;
+    current.textContent = status.current === null ? '--' : `${status.current.toFixed(1)}°`;
+    target.textContent = status.mode === 'off' ? 'Hive off' : `set to ${deg(status.target)}`;
+    const heating = status.action === 'heating';
+    badge.textContent = heating ? 'Heating' : (status.action || status.mode || '').replace(/^./, c => c.toUpperCase());
+    badge.className = heating ? 'heating-badge on' : 'heating-badge';
+    let text;
+    if (status.boost) text = `Boost${status.boost_until ? ` until ${this.heatingClock(status.boost_until)}` : ''}.`;
+    else if (status.hold) text = `Held at ${deg(status.held)}${status.hold_until ? ` until ${this.heatingClock(status.hold_until)}` : ''}, then back to the schedule.`;
+    else if (info.settings.enabled && status.declan_fresh && status.linked !== false) {
+      const s = info.schedule;
+      text = `On Declan's schedule: ${deg(s.temperature)}${s.until ? ` until ${this.heatingClock(s.until)}, then ${deg(s.next)}` : ''}.`;
+    } else text = `On Home Assistant's schedule${status.ha_schedule === null ? '' : `: ${deg(status.ha_schedule)}`}.`;
+    mode.textContent = text;
+    root.querySelector('.heating-resume').hidden = !status.hold;
+    root.querySelector('.heating-boost').hidden = status.boost;
+    root.querySelector('.heating-stop-boost').hidden = !status.boost;
+    if (this._heatingSet === undefined || !this._heatingTouched) {
+      this._heatingSet = status.hold && status.held !== null ? status.held
+        : status.requested ?? status.target ?? 20;
     }
-    if (info.error) parts.push(info.error + '.');
-    return parts.join(' ');
+    this.showHeatingSet();
+  }
+
+  showHeatingSet() {
+    this.shadowRoot.querySelector('.heating-set').textContent = `${Number(this._heatingSet).toFixed(1)}°C`;
+  }
+
+  nudgeHeating(direction) {
+    const status = this._heating && this._heating.status;
+    if (!status) return;
+    const step = status.requested_step || 0.5;
+    const value = Math.round((this._heatingSet + direction * step) * 2) / 2;
+    this._heatingSet = Math.min(Math.min(status.requested_max, 32), Math.max(Math.max(status.requested_min, 5), value));
+    this._heatingTouched = true;
+    this.showHeatingSet();
+  }
+
+  async heatingCommand(command) {
+    const status = this.shadowRoot.querySelector('.heating-control-status');
+    const body = command === 'hold' ? {command, temperature: this._heatingSet} : {command};
+    const said = {hold: `Holding at ${Number(this._heatingSet).toFixed(1)}°C.`, resume: 'Back on the schedule.',
+      boost: 'Boosting for 30 minutes.', stop_boost: 'Boost stopped.'}[command];
+    status.textContent = 'Sending…';
+    try {
+      const response = await this._hass.callApi('POST', 'declan_two/household', {heating_control: body});
+      this._heatingTouched = false;
+      this.renderHeating(response.heating);
+      status.textContent = said;
+      // The Hive takes a moment to report back; look again shortly.
+      setTimeout(async () => {
+        try {
+          const fresh = await this._hass.callApi('GET', 'declan_two/household');
+          if (fresh && fresh.heating) this.renderHeating(fresh.heating);
+        } catch { /* keep what's shown */ }
+      }, 5000);
+    } catch (error) {
+      const problem = error && (error.body?.error || error.error);
+      status.textContent = problem && problem !== 'Invalid settings' ? problem : 'Could not send that to Home Assistant.';
+    }
   }
 
   renderHeating(info) {
-    const form = this.shadowRoot.querySelector('.heating-form');
-    const now = this.shadowRoot.querySelector('.heating-now');
-    const list = this.shadowRoot.querySelector('.heating-periods');
-    if (info === undefined) { now.textContent = 'Update Declan to use the heating schedule.'; return; }
-    if (!info || !info.settings) { now.textContent = 'Could not read the heating schedule.'; return; }
+    const root = this.shadowRoot;
+    const form = root.querySelector('.heating-form');
+    const mode = root.querySelector('.heating-mode');
+    if (info === undefined) { mode.textContent = 'Update Declan to use the heating controller.'; return; }
+    if (!info || !info.settings) { mode.textContent = 'Could not read the heating settings.'; return; }
     this._heating = info;
+    this.renderHeatingControl(info);
     form.elements.namedItem('heating_enabled').checked = info.settings.enabled === true;
-    form.elements.namedItem('entity').value = info.settings.entity || '';
-    form.elements.namedItem('entity').placeholder = info.entity && !info.settings.entity ? `${info.entity} (indoor temperature)` : 'climate.heating';
-    const off = info.settings.between === null;
-    form.elements.namedItem('between_mode').value = off ? 'off' : 'temp';
-    form.elements.namedItem('between').value = off ? '15' : String(info.settings.between);
-    this.heatingBetweenShown();
-    list.replaceChildren(...info.settings.periods.map(period => this.heatingPeriodRow(period)));
-    now.textContent = this.heatingNowText(info);
+    form.elements.namedItem('between').value = String(info.settings.between);
+    root.querySelector('.heating-periods').replaceChildren(...info.settings.periods.map(period => this.heatingPeriodRow(period)));
+    const s = info.schedule;
+    const deg = value => value === null || value === undefined ? '?' : `${value}°C`;
+    const notes = [info.settings.enabled
+      ? `Declan's schedule wants ${deg(s.temperature)} now${s.until ? `, until ${this.heatingClock(s.until)}, then ${deg(s.next)}` : ''}.`
+      : 'Off: the script follows Home Assistant\'s own schedule.'];
+    if (info.error) notes.push(info.error + '.');
+    root.querySelector('.heating-schedule-now').textContent = notes.join(' ');
+    root.querySelector('.heating-script-yaml').textContent = info.script_change;
+    const linked = info.status ? info.status.linked : null;
+    root.querySelector('.heating-script-state').textContent = linked === true ? 'Done: the script reads Declan\'s schedule.'
+      : linked === false ? 'Not done yet: the script still only reads Home Assistant\'s schedule, so Declan\'s schedule has no effect.'
+        : 'Declan couldn\'t check the script (his Home Assistant token may not be an admin one).';
+    if (linked === false) root.querySelector('.heating-script').open = true;
   }
 
   async saveHeating() {
@@ -3060,15 +3168,14 @@ class DeclanTwoNativePanel extends HTMLElement {
       if (!start || !end || !Number.isFinite(temperature)) { status.textContent = 'Each period needs a start, an end and a temperature.'; return; }
       periods.push({days, start, end, temperature});
     }
-    const between = form.elements.namedItem('between_mode').value === 'off' ? null : Number(form.elements.namedItem('between').value);
-    if (between !== null && !Number.isFinite(between)) { status.textContent = 'Set the temperature between periods.'; return; }
-    const body = {enabled: form.elements.namedItem('heating_enabled').checked,
-      entity: form.elements.namedItem('entity').value.trim().toLowerCase(), between, periods};
+    const between = Number(form.elements.namedItem('between').value);
+    if (!form.elements.namedItem('between').value || !Number.isFinite(between)) { status.textContent = 'Set the temperature between periods.'; return; }
+    const body = {enabled: form.elements.namedItem('heating_enabled').checked, between, periods};
     status.textContent = 'Saving…';
     try {
       const response = await this._hass.callApi('POST', 'declan_two/household', {save_heating: body});
       this.renderHeating(response.heating);
-      status.textContent = body.enabled ? 'Saved. Declan sets the thermostat within a minute.' : 'Saved.';
+      status.textContent = body.enabled ? 'Saved. The script picks it up within a minute.' : 'Saved.';
     } catch (error) {
       const problem = error && (error.body?.error || error.error);
       status.textContent = problem && problem !== 'Invalid settings' ? problem : 'Could not save that. Check the values and try again.';

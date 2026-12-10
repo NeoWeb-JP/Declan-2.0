@@ -728,29 +728,73 @@ test('music settings still save against an older server without a start volume',
   assert.match(root.querySelector('.music-settings-status').textContent, /saved/);
 });
 
-test('heating schedule renders, edits periods and saves them (FUT-90)', async t => {
-  const heating = {settings:{enabled:true, entity:'', between:15,
-    periods:[{days:[0, 1, 2, 3, 4], start:'06:30', end:'08:30', temperature:20}]},
-    entity:'climate.heating', now:{temperature:20, period:true, until:'2026-12-10T08:30', next:15},
-    thermostat:{mode:'heat', current:19.4, target:20, action:'heating'}, applied_at:1, error:''};
-  const {element, root, calls} = panel(t, {saved:true, heating});
-  element.renderHeating(heating);
+function heatingInfo(status = {}) {
+  return {settings:{enabled:true, between:15, periods:[{days:[0, 1, 2, 3, 4], start:'06:30', end:'08:30', temperature:20}]},
+    schedule:{temperature:20, period:true, until:'2026-12-10T08:30', next:15}, published_at:1, error:'',
+    script_change:'  - variables:\n      desired: x',
+    status:{mode:'heat', action:'heating', current:19.4, target:20, hold:false, hold_until:'', held:21,
+      requested:20.5, requested_min:7, requested_max:25, requested_step:0.5, boost:false, boost_until:'',
+      ha_schedule:18, declan_fresh:true, linked:true, ...status}};
+}
+
+test('heating controller shows the Hive and runs hold, resume and boost (FUT-90)', async t => {
+  const info = heatingInfo();
+  const {element, root, calls} = panel(t, {saved:true, heating:info});
+  element.renderHeating(info);
+  assert.equal(root.querySelector('.heating-current').textContent, '19.4°');
+  assert.equal(root.querySelector('.heating-target').textContent, 'set to 20°C');
+  assert.equal(root.querySelector('.heating-badge').className, 'heating-badge on');
+  assert.match(root.querySelector('.heating-mode').textContent, /On Declan's schedule: 20°C until .*then 15°C\./);
+  assert.equal(root.querySelector('.heating-set').textContent, '20.5°C');
+  assert.equal(root.querySelector('.heating-resume').hidden, true);
+  assert.equal(root.querySelector('.heating-stop-boost').hidden, true);
+  assert.match(root.querySelector('.heating-script-state').textContent, /^Done/);
+  element.nudgeHeating(1); element.nudgeHeating(1);
+  assert.equal(root.querySelector('.heating-set').textContent, '21.5°C');
+  for (let i = 0; i < 60; i += 1) element.nudgeHeating(1);
+  assert.equal(root.querySelector('.heating-set').textContent, '25.0°C');
+  element.nudgeHeating(-1);
+  await element.heatingCommand('hold');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[2])), {heating_control:{command:'hold', temperature:24.5}});
+  assert.match(root.querySelector('.heating-control-status').textContent, /Holding at 24\.5°C/);
+  await element.heatingCommand('boost');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[2])), {heating_control:{command:'boost'}});
+
+  element.renderHeating(heatingInfo({hold:true, held:22, boost:false, linked:false}));
+  assert.match(root.querySelector('.heating-mode').textContent, /^Held at 22°C/);
+  assert.equal(root.querySelector('.heating-resume').hidden, false);
+  assert.equal(root.querySelector('.heating-set').textContent, '22.0°C');
+  assert.equal(root.querySelector('.heating-script').open, true);
+  element.renderHeating(heatingInfo({linked:false}));
+  assert.match(root.querySelector('.heating-mode').textContent, /Home Assistant's schedule/);
+  element.renderHeating(heatingInfo({boost:true}));
+  assert.match(root.querySelector('.heating-mode').textContent, /^Boost/);
+  assert.equal(root.querySelector('.heating-stop-boost').hidden, false);
+  element.renderHeating(heatingInfo({declan_fresh:false}));
+  assert.match(root.querySelector('.heating-mode').textContent, /Home Assistant's schedule: 18°C/);
+  element.renderHeating({...heatingInfo(), status:null});
+  assert.match(root.querySelector('.heating-mode').textContent, /Could not read the Hive/);
+  assert.equal(root.querySelector('.heating-hold').disabled, true);
+  element.renderHeating(undefined);
+  assert.match(root.querySelector('.heating-mode').textContent, /Update Declan/);
+});
+
+test('heating schedule edits periods and saves them (FUT-90)', async t => {
+  const info = heatingInfo();
+  const {element, root, calls} = panel(t, {saved:true, heating:info});
+  element.renderHeating(info);
   const form = root.querySelector('.heating-form');
   assert.equal(root.querySelectorAll('.heating-period').length, 1);
-  assert.match(form.elements.namedItem('entity').placeholder, /climate\.heating \(indoor temperature\)/);
-  assert.match(root.querySelector('.heating-now').textContent, /Heating period: 20°C until .*then 15°C\. Now: 19\.4°C in the house, set to 20°C \(heat\), heating\./);
   element.addHeatingPeriod();
   const added = root.querySelectorAll('.heating-period')[1];
   for (const box of added.querySelectorAll('.heating-days input')) box.checked = ['5', '6'].includes(box.value);
   added.querySelector('.heating-start').value = '08:00';
   added.querySelector('.heating-end').value = '00:00';
   added.querySelector('.heating-temp').value = '20.5';
-  form.elements.namedItem('between_mode').value = 'off';
-  element.heatingBetweenShown();
-  assert.equal(form.elements.namedItem('between').hidden, true);
+  form.elements.namedItem('between').value = '16';
   await element.saveHeating();
   const post = calls.find(args => args[0] === 'POST');
-  assert.deepEqual(JSON.parse(JSON.stringify(post[2])), {save_heating:{enabled:true, entity:'', between:null, periods:[
+  assert.deepEqual(JSON.parse(JSON.stringify(post[2])), {save_heating:{enabled:true, between:16, periods:[
     {days:[0, 1, 2, 3, 4], start:'06:30', end:'08:30', temperature:20},
     {days:[5, 6], start:'08:00', end:'00:00', temperature:20.5}]}});
   assert.match(root.querySelector('.heating-status').textContent, /within a minute/);
@@ -760,6 +804,4 @@ test('heating schedule renders, edits periods and saves them (FUT-90)', async t 
   await element.saveHeating();
   assert.equal(calls.filter(args => args[0] === 'POST').length, 1);
   assert.match(root.querySelector('.heating-status').textContent, /at least one day/);
-  element.renderHeating(undefined);
-  assert.match(root.querySelector('.heating-now').textContent, /Update Declan/);
 });

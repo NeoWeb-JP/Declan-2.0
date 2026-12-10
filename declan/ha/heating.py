@@ -1,22 +1,27 @@
-"""Heating schedule (FUT-90, #834).
+"""Heating controller and schedule (FUT-90, #834).
 
-Declan runs the heating schedule himself and drives one whole-house thermostat
-(the owner's Hive) through Home Assistant, so the times and temperatures are
-changed in Declan's Settings rather than the Hive app.
+The owner's Hive (``climate.home``, one zone) is already run by Home Assistant:
+the ``Hive heating control`` script (``script.hive_heating_control``) and the
+``Hive heating schedule reconciliation`` automation, which runs the script every
+minute. The script sets the Hive to the held temperature while
+``timer.hive_manual_hold`` runs, otherwise to the schedule temperature; it also
+does a 30-minute boost (``timer.hive_boost_guard``). Declan doesn't replace any
+of that. He is the visual controller for it, and the place the schedule is edited:
 
-- Settings -> Household -> Heating: switch, thermostat (a ``climate.`` entity),
-  the periods (days, start, end, temperature) and what happens between them
-  (a lower temperature, or off).
-- About once a minute Declan works out which period is running. Only when that
-  changes (a period starts or ends, or the schedule is saved) does he set the
-  thermostat: ``climate.set_temperature`` with ``hvac_mode: heat``, or
-  ``climate.set_hvac_mode: off``. So a manual change on the thermostat, in the
-  Hive app or in Home Assistant holds until the next change in the schedule.
-- Setting heat mode takes the Hive off its own schedule, so the Hive app's
-  schedule stops fighting Declan's. Switching Declan's schedule off leaves the
-  thermostat exactly as it is.
-- Home Assistant not answering: tried again every minute; the error shows in
-  Settings.
+- Settings -> Household -> Heating shows what the Hive is doing (temperature,
+  target, heating or idle, schedule / held until / boost until) with buttons
+  for the script's commands: hold at a temperature, back to the schedule,
+  boost, stop boost.
+- The weekly schedule (periods with days, start, end and temperature, and a
+  temperature between periods) is edited there too. About once a minute Declan
+  publishes the temperature it wants now as ``sensor.declan_heating_schedule``
+  (with ``until`` and ``next``). The script reads that sensor while it's fresh
+  (updated in the last 5 minutes) and falls back to
+  ``sensor.hive_schedule_temperature`` otherwise, so the heating carries on
+  from Home Assistant's own schedule if Declan is down or his schedule is
+  switched off. That is a one-off change to the script (``SCRIPT_CHANGE``);
+  Settings says whether it's been made.
+- Declan never sets the Hive himself: the script stays the only thing that does.
 """
 from __future__ import annotations
 
@@ -38,11 +43,45 @@ MIN_TEMP = 5.0
 MAX_TEMP = 32.0
 MAX_PERIODS = 42
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-DEFAULTS: dict[str, Any] = {"enabled": False, "entity": "", "between": 15.0, "periods": []}
-_ENTITY = re.compile(r"climate\.[a-z0-9_]{1,100}")
+DEFAULTS: dict[str, Any] = {"enabled": False, "between": 15.0, "periods": []}
+
+CLIMATE = "climate.home"
+SCRIPT = "script.hive_heating_control"
+SENSOR = "sensor.declan_heating_schedule"
+HA_SCHEDULE = "sensor.hive_schedule_temperature"
+REQUESTED = "input_number.hive_requested_temperature"
+HELD = "input_number.hive_held_temperature"
+HOLD_TIMER = "timer.hive_manual_hold"
+BOOST_TIMER = "timer.hive_boost_guard"
+COMMANDS = ("hold", "resume", "boost", "stop_boost")
+
+# The one-off change to the script's "desired" variable (Settings shows it until it's made).
+SCRIPT_CHANGE = """  - variables:
+      desired: |-
+        {% set declan = states.sensor.declan_heating_schedule %}
+        {% if is_state('timer.hive_manual_hold', 'active') %}
+          {{ states('input_number.hive_held_temperature') | float(none) }}
+        {% elif declan is not none and (now() - declan.last_updated).total_seconds() < 300 %}
+          {{ declan.state | float(none) }}
+        {% else %}
+          {{ states('sensor.hive_schedule_temperature') | float(none) }}
+        {% endif %}"""
+
+_STATUS = """{% set c = 'climate.home' %}{% set d = states.sensor.declan_heating_schedule %}
+{{ {"mode": states(c), "current": state_attr(c, 'current_temperature'), "target": state_attr(c, 'temperature'),
+    "action": state_attr(c, 'hvac_action'), "preset": state_attr(c, 'preset_mode'),
+    "hold": states('timer.hive_manual_hold'), "hold_until": state_attr('timer.hive_manual_hold', 'finishes_at'),
+    "held": states('input_number.hive_held_temperature'),
+    "requested": states('input_number.hive_requested_temperature'),
+    "requested_min": state_attr('input_number.hive_requested_temperature', 'min'),
+    "requested_max": state_attr('input_number.hive_requested_temperature', 'max'),
+    "requested_step": state_attr('input_number.hive_requested_temperature', 'step'),
+    "boost": states('timer.hive_boost_guard'), "boost_until": state_attr('timer.hive_boost_guard', 'finishes_at'),
+    "ha_schedule": states('sensor.hive_schedule_temperature'),
+    "declan_fresh": d is not none and (now() - d.last_updated).total_seconds() < 300} | to_json }}"""
+
 _TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 _FILE_LOCK = threading.Lock()
-_APPLY_LOCK = threading.Lock()
 
 
 # ---------- storage ----------
@@ -105,10 +144,8 @@ def _overlap(periods: list[dict[str, Any]]) -> str:
 def _valid(key: str, value: Any) -> bool:
     if key == "enabled":
         return type(value) is bool
-    if key == "entity":
-        return isinstance(value, str) and (value == "" or bool(_ENTITY.fullmatch(value)))
     if key == "between":
-        return value is None or _temperature(value)
+        return _temperature(value)
     if key == "periods":
         return (isinstance(value, list) and len(value) <= MAX_PERIODS and all(_period_ok(p) for p in value)
                 and not _overlap(value))
@@ -133,165 +170,176 @@ def _update_state(changes: dict[str, Any], path: Path | None = None) -> None:
         _write(path, current)
 
 
-def entity(current: dict[str, Any] | None = None) -> str:
-    """The thermostat: the one saved here, else the indoor temperature entity when that's a climate entity."""
-    current = settings() if current is None else current
-    if current["entity"]:
-        return current["entity"]
-    try:
-        from declan.turn import household_settings
-        indoor = household_settings.home("indoor_entity") or os.environ.get("DECLAN_INDOOR_TEMPERATURE_ENTITY", "")
-    except (OSError, ValueError, KeyError):
-        indoor = ""
-    return indoor if isinstance(indoor, str) and _ENTITY.fullmatch(indoor) else ""
-
-
 # ---------- the schedule ----------
 
-def _clean_period(period: dict[str, Any]) -> dict[str, Any]:
-    return {"days": sorted(period["days"]), "start": period["start"], "end": period["end"],
-            "temperature": float(period["temperature"])}
-
-
 def slot(current: dict[str, Any], now: datetime) -> dict[str, Any]:
-    """What the heating should be doing at ``now``: since when, until when, and the temperature (None is off).
+    """What the schedule wants at ``now``: since when, until when, the temperature and the next one.
 
     Worked in local wall-clock time (``now`` without its offset), so periods stay put when the clocks change.
     """
     now = now.replace(tzinfo=None)
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    # Every period from a week back to a week ahead, so "since" and "until" can cross days.
-    spans = []
+    spans = []  # every period from a week back to a week ahead, so "since" and "until" can cross days
     for offset in range(-8, 9):
         day = midnight + timedelta(days=offset)
         for period in current["periods"]:
             if day.weekday() in period["days"]:
-                start = day + timedelta(minutes=_minutes(period["start"]))
-                end = day + timedelta(minutes=_minutes(period["end"], end=True))
-                spans.append((start, end, float(period["temperature"])))
+                spans.append((day + timedelta(minutes=_minutes(period["start"])),
+                              day + timedelta(minutes=_minutes(period["end"], end=True)),
+                              float(period["temperature"])))
     spans.sort()
     for start, end, temperature in spans:
         if start <= now < end:
             following = [s for s in spans if s[0] >= end]
-            nxt = following[0] if following else None
-            until = end if not nxt or nxt[0] > end else nxt[0]
-            return {"since": start, "until": until, "temperature": temperature, "period": True,
-                    "next": current["between"] if not nxt or nxt[0] > end else nxt[2]}
+            adjacent = bool(following) and following[0][0] == end
+            return {"since": start, "until": end, "temperature": temperature, "period": True,
+                    "next": following[0][2] if adjacent else current["between"]}
     earlier = [s for s in spans if s[1] <= now]
     later = [s for s in spans if s[0] > now]
-    since: datetime | None = max((s[1] for s in earlier), default=None)  # None: no periods at all
-    return {"since": since, "until": later[0][0] if later else None, "temperature": current["between"], "period": False,
-            "next": later[0][2] if later else None}
+    since: datetime | None = max((s[1] for s in earlier), default=None)
+    return {"since": since, "until": later[0][0] if later else None, "temperature": current["between"],
+            "period": False, "next": later[0][2] if later else None}
 
-
-def _key(entity_id: str, now_slot: dict[str, Any]) -> str:
-    since = now_slot["since"].isoformat() if now_slot["since"] else "always"
-    return f"{entity_id}|{since}|{now_slot['temperature']}"
-
-
-def _describe(temperature: float | None) -> str:
-    return "off" if temperature is None else f"{temperature:g}°C"
-
-
-def apply(connection, entity_id: str, temperature: float | None) -> None:
-    from declan.ha import ha_reads
-    if temperature is None:
-        ha_reads.call(connection, "/api/services/climate/set_hvac_mode",
-                      {"entity_id": entity_id, "hvac_mode": "off"}, timeout=15)
-    else:
-        ha_reads.call(connection, "/api/services/climate/set_temperature",
-                      {"entity_id": entity_id, "temperature": temperature, "hvac_mode": "heat"}, timeout=15)
-
-
-def _read_thermostat(connection, entity_id: str) -> dict[str, Any] | None:
-    from declan.ha import ha_reads
-    try:
-        data = ha_reads.call(connection, f"/api/states/{entity_id}", timeout=5)
-    except (OSError, ValueError, TimeoutError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    raw = data.get("attributes")
-    attributes: dict[str, Any] = raw if isinstance(raw, dict) else {}
-
-    def number(value):
-        return float(value) if type(value) in (int, float) else None
-    action = attributes.get("hvac_action")
-    return {"mode": str(data.get("state") or "")[:20], "current": number(attributes.get("current_temperature")),
-            "target": number(attributes.get("temperature")), "action": action[:20] if isinstance(action, str) else ""}
-
-
-def due(connection, *, now: datetime | None = None, settings_path: Path | None = None,
-        state_path: Path | None = None) -> str:
-    """Called about once a minute. Sets the thermostat when the schedule moves on; returns what it set ("" if nothing)."""
-    current = settings(settings_path)
-    if connection is None or not current["enabled"]:
-        return ""
-    entity_id = entity(current)
-    if not entity_id:
-        _update_state({"error": "Pick the thermostat."}, state_path)
-        return ""
-    now = now or datetime.now().astimezone()
-    now_slot = slot(current, now)
-    key = _key(entity_id, now_slot)
-    with _APPLY_LOCK:
-        saved = state(state_path)
-        changes: dict[str, Any] = {}
-        thermostat = _read_thermostat(connection, entity_id)
-        if thermostat is not None:
-            changes["thermostat"] = thermostat
-        said = ""
-        if saved.get("applied") != key:
-            try:
-                apply(connection, entity_id, now_slot["temperature"])
-            except (OSError, ValueError, TimeoutError) as error:
-                LOGGER.warning("Heating schedule could not set %s: %s", entity_id, error)
-                changes["error"] = f"Could not set the thermostat ({str(error)[:80]})"
-            else:
-                said = _describe(now_slot["temperature"])
-                changes.update({"applied": key, "applied_at": now.timestamp(), "applied_temperature":
-                                now_slot["temperature"], "error": ""})
-                LOGGER.info("Heating schedule set %s to %s", entity_id, said)
-        _update_state(changes, state_path)
-    return said
-
-
-# ---------- Settings ----------
 
 def _iso(moment: datetime | None) -> str:
     return moment.isoformat(timespec="minutes") if moment else ""
 
 
-def listing(*, now: datetime | None = None) -> dict[str, Any]:
-    """What Settings -> Household -> Heating shows."""
-    current, saved = settings(), state()
+def publish(connection, *, now: datetime | None = None, settings_path: Path | None = None,
+            state_path: Path | None = None) -> float | None:
+    """Called about once a minute: publish the schedule's temperature to Home Assistant. Returns it (None: off)."""
+    current = settings(settings_path)
+    if connection is None or not current["enabled"]:
+        return None
+    from declan.ha import ha_reads
     now = now or datetime.now().astimezone()
-    now_slot = slot(current, now)
-    thermostat = saved.get("thermostat") if isinstance(saved.get("thermostat"), dict) else None
+    wanted = slot(current, now)
+    attributes = {"friendly_name": "Declan heating schedule", "unit_of_measurement": "°C",
+                  "device_class": "temperature", "icon": "mdi:calendar-clock", "period": wanted["period"],
+                  "until": _iso(wanted["until"]), "next": wanted["next"],
+                  "published": now.isoformat(timespec="seconds")}  # changes every minute, so last_updated does
+    try:
+        ha_reads.call(connection, f"/api/states/{SENSOR}",
+                      {"state": f"{wanted['temperature']:g}", "attributes": attributes}, timeout=8)
+    except (OSError, ValueError, TimeoutError) as error:
+        LOGGER.warning("Heating schedule could not be published: %s", error)
+        _update_state({"error": f"Could not reach Home Assistant ({str(error)[:80]})"}, state_path)
+        return None
+    _update_state({"published_at": now.timestamp(), "error": ""}, state_path)
+    return float(wanted["temperature"])
+
+
+due = publish  # the background loop's name for it
+
+
+# ---------- the controller ----------
+
+def _number(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number else None  # NaN from "unknown"
+
+
+def _text(value: Any) -> str:
+    return value[:40] if isinstance(value, str) else ""
+
+
+def _script_linked(connection) -> bool | None:
+    """Whether the script reads Declan's schedule (None: couldn't tell, e.g. a non-admin token)."""
+    from declan.ha import ha_reads
+    try:
+        config = ha_reads.call(connection, f"/api/config/script/config/{SCRIPT.split('.', 1)[1]}", timeout=4)
+    except (OSError, ValueError, TimeoutError):
+        return None
+    return SENSOR in json.dumps(config) if isinstance(config, dict) else None
+
+
+def status(connection) -> dict[str, Any] | None:
+    """What the Hive and the script's helpers are doing now, or None when Home Assistant can't be read."""
+    if connection is None:
+        return None
+    from declan.ha import ha_reads
+    try:
+        raw = ha_reads.template(connection, _STATUS, timeout=4)
+    except (OSError, ValueError, TypeError, TimeoutError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    boost = raw.get("boost") == "active" or "boost" in str(raw.get("preset") or "").lower()
     return {
-        "settings": current,
-        "entity": entity(current),
-        "now": {"temperature": now_slot["temperature"], "period": now_slot["period"],
-                "until": _iso(now_slot["until"]), "next": now_slot["next"]},
-        "thermostat": thermostat,
-        "applied_at": saved.get("applied_at") if isinstance(saved.get("applied_at"), (int, float)) else None,
-        "error": saved.get("error") if isinstance(saved.get("error"), str) else "",
+        "mode": _text(raw.get("mode")), "action": _text(raw.get("action")),
+        "current": _number(raw.get("current")), "target": _number(raw.get("target")),
+        "hold": raw.get("hold") == "active", "hold_until": _text(raw.get("hold_until")),
+        "held": _number(raw.get("held")), "requested": _number(raw.get("requested")),
+        "requested_min": _number(raw.get("requested_min")) or MIN_TEMP,
+        "requested_max": _number(raw.get("requested_max")) or 25.0,
+        "requested_step": _number(raw.get("requested_step")) or 0.5,
+        "boost": boost, "boost_until": _text(raw.get("boost_until")),
+        "ha_schedule": _number(raw.get("ha_schedule")), "declan_fresh": raw.get("declan_fresh") is True,
+        "linked": _script_linked(connection),
     }
 
 
-def save(payload: Any) -> dict[str, Any]:
-    """Save the heating settings. Saving makes the schedule apply at the next check, within a minute."""
+def control(connection, payload: Any) -> None:
+    """Run one of the script's commands. Hold first sets the requested temperature."""
+    if not isinstance(payload, dict) or payload.get("command") not in COMMANDS:
+        raise ValueError("Pick hold, back to schedule, boost or stop boost.")
+    command = payload["command"]
+    if command == "hold":
+        temperature = payload.get("temperature")
+        if not _temperature(temperature) or set(payload) != {"command", "temperature"}:
+            raise ValueError(f"Hold needs a temperature from {MIN_TEMP:g} to {MAX_TEMP:g}°C in half degrees.")
+    elif set(payload) != {"command"}:
+        raise ValueError("Send just the command.")
+    if connection is None:
+        raise OSError("Home Assistant isn't connected.")
+    from declan.ha import ha_reads
+    if command == "hold":
+        ha_reads.call(connection, "/api/services/input_number/set_value",
+                      {"entity_id": REQUESTED, "value": float(payload["temperature"])}, timeout=8)
+    ha_reads.call(connection, f"/api/services/script/{SCRIPT.split('.', 1)[1]}", {"command": command}, timeout=8)
+
+
+# ---------- Settings ----------
+
+def connection():
+    """Declan's Home Assistant connection for the Settings routes, or None when it isn't set up."""
+    try:
+        from declan.ha import welcome_home
+        return welcome_home.connection()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def listing(connection=None, *, now: datetime | None = None) -> dict[str, Any]:
+    """What Settings -> Household -> Heating shows."""
+    current, saved = settings(), state()
+    now = now or datetime.now().astimezone()
+    wanted = slot(current, now)
+    return {
+        "settings": current,
+        "schedule": {"temperature": wanted["temperature"], "period": wanted["period"],
+                     "until": _iso(wanted["until"]), "next": wanted["next"]},
+        "status": status(connection),
+        "published_at": saved.get("published_at") if isinstance(saved.get("published_at"), (int, float)) else None,
+        "error": saved.get("error") if isinstance(saved.get("error"), str) else "",
+        "script_change": SCRIPT_CHANGE,
+    }
+
+
+def save(payload: Any, connection=None) -> dict[str, Any]:
+    """Save the schedule. Declan publishes the new temperature at the next check, within a minute."""
     if not isinstance(payload, dict) or not payload or not set(payload) <= set(DEFAULTS):
         raise ValueError("Send heating settings.")
     payload = dict(payload)
-    if isinstance(payload.get("entity"), str):
-        payload["entity"] = payload["entity"].strip().lower()
-    if not _valid("entity", payload.get("entity", "")):
-        raise ValueError("The thermostat must be a climate entity, like climate.heating.")
-    if "between" in payload and not _valid("between", payload["between"]):
-        raise ValueError(f"Between periods: off, or {MIN_TEMP:g} to {MAX_TEMP:g}°C in half degrees.")
     if "enabled" in payload and type(payload["enabled"]) is not bool:
         raise ValueError("Send heating settings.")
+    if "between" in payload:
+        if not _valid("between", payload["between"]):
+            raise ValueError(f"Between periods: {MIN_TEMP:g} to {MAX_TEMP:g}°C in half degrees.")
+        payload["between"] = float(payload["between"])
     if "periods" in payload:
         periods = payload["periods"]
         if not isinstance(periods, list) or len(periods) > MAX_PERIODS:
@@ -303,15 +351,13 @@ def save(payload: Any) -> dict[str, Any]:
         clash = _overlap(periods)
         if clash:
             raise ValueError(f"Periods can't overlap: {clash}.")
-        payload["periods"] = sorted((_clean_period(p) for p in periods), key=lambda p: (p["days"][0], p["start"]))
-    if "between" in payload and payload["between"] is not None:
-        payload["between"] = float(payload["between"])
+        payload["periods"] = sorted(({"days": sorted(p["days"]), "start": p["start"], "end": p["end"],
+                                      "temperature": float(p["temperature"])} for p in periods),
+                                    key=lambda p: (p["days"][0], p["start"]))
     with _FILE_LOCK:
         current = settings()
         current.update(payload)
         _write(SETTINGS_PATH, current)
-        saved = _load(STATE_PATH)
-        saved.pop("applied", None)  # apply the new schedule at the next check, not the next boundary
-        saved["error"] = ""
-        _write(STATE_PATH, saved)
-    return listing()
+    if connection is not None and current["enabled"]:
+        publish(connection)  # straight away, rather than at the next minute
+    return listing(connection)
