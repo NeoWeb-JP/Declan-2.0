@@ -133,6 +133,14 @@ def main(*, description, argv, environ, history_store, timer_store, server_facto
                             logging.exception("Calendar announcements could not be checked.")
                     if calendar_ticks % 12 == 1:
                         background("calendar-announcements", check_calendar)
+                    def check_renewals():
+                        try:
+                            from declan.ha import renewals
+                            renewals.due(ha_connect())
+                        except Exception:
+                            logging.exception("Domain renewals could not be checked.")
+                    if calendar_ticks % 12 == 7:
+                        background("domain-renewals", check_renewals)  # FUT-89: daily after 09:00
                 if clock() >= next_prune:
                     def prune_history():
                         try:

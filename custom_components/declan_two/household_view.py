@@ -1,4 +1,4 @@
-"""Admin-only household settings proxy (personality sliders, FUT-60, FUT-61, FUT-42, FUT-44, FUT-46, FUT-31, FUT-29, FUT-32). Never expose backend tokens to the panel."""
+"""Admin-only household settings proxy (personality sliders, FUT-60, FUT-61, FUT-42, FUT-44, FUT-46, FUT-31, FUT-29, FUT-32, FUT-89). Never expose backend tokens to the panel."""
 import re
 
 import aiohttp
@@ -196,6 +196,57 @@ def valid_house_info(value):
             and isinstance(sources, dict) and set(sources) == HOUSE_INFO_KEYS and set(sources.values()) <= SOURCES)
 
 
+RENEWAL_KEYS = frozenset({"save_renewals", "renewals_connect", "renewals_callback", "renewals_client",
+                          "renewals_check"})
+RENEWAL_SETTINGS = {"enabled": bool, "notify": str, "client_id": str, "redirect_uri": str, "ignore": list,
+                    "twentyi_key": str, "client_secret": str}
+
+
+def valid_renewals_change(body):
+    """FUT-89: domain renewal settings. The backend checks the values; this checks the shape."""
+    if not isinstance(body, dict) or len(body) != 1 or not set(body) <= RENEWAL_KEYS:
+        return False
+    value = next(iter(body.values()))
+    if "save_renewals" in body:
+        return (isinstance(value, dict) and bool(value) and set(value) <= set(RENEWAL_SETTINGS)
+                and all(type(item) is RENEWAL_SETTINGS[key] for key, item in value.items())
+                and all(len(item) <= 300 for item in value.values() if isinstance(item, str))
+                and (not isinstance(value.get("ignore"), list) or (
+                    len(value["ignore"]) <= 200 and all(isinstance(item, str) and len(item) <= 253
+                                                        for item in value["ignore"]))))
+    if "renewals_callback" in body:
+        return isinstance(value, str) and 0 < len(value) <= 3000
+    if "renewals_client" in body:
+        return (isinstance(value, dict) and set(value) == {"domain", "customer_id"}
+                and isinstance(value["domain"], str) and len(value["domain"]) <= 253
+                and isinstance(value["customer_id"], str) and bool(re.fullmatch(r"\d{0,20}", value["customer_id"])))
+    return value is True  # renewals_connect, renewals_check
+
+
+def valid_renewals(value):
+    """The backend's renewals listing (never any secret), or None when it couldn't be read."""
+    if value is None:
+        return True
+    if not isinstance(value, dict):
+        return False
+    settings, configured = value.get("settings"), value.get("configured")
+    rows, customers = value.get("renewals"), value.get("customers")
+    return (isinstance(settings, dict) and type(settings.get("enabled")) is bool
+            and all(isinstance(settings.get(key), str) for key in ("notify", "client_id", "redirect_uri"))
+            and isinstance(settings.get("ignore"), list) and all(isinstance(item, str) for item in settings["ignore"])
+            and isinstance(settings.get("corrections"), dict)
+            and isinstance(configured, dict) and all(type(flag) is bool for flag in configured.values())
+            and (value.get("checked_at") is None or isinstance(value.get("checked_at"), (int, float)))
+            and isinstance(value.get("error"), str) and type(value.get("reconnect")) is bool
+            and isinstance(rows, list) and len(rows) <= 500
+            and all(isinstance(row, dict) and all(isinstance(row.get(key), str) for key in (
+                "domain", "expiry", "client", "customer_id", "status", "label", "detail"))
+                and type(row.get("days")) is int for row in rows)
+            and isinstance(customers, list) and len(customers) <= 500
+            and all(isinstance(row, dict) and isinstance(row.get("id"), str) and isinstance(row.get("name"), str)
+                    for row in customers))
+
+
 SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen", "dip"})
 
 
@@ -295,7 +346,7 @@ class DeclanHouseholdView(HomeAssistantView):
             return web.json_response({"error": "Invalid JSON"}, status=400)
         if (valid_delete(body) or valid_forget(body) or valid_usual_change(body) or valid_theme_change(body)
                 or valid_house_info_change(body) or valid_satellite_change(body)
-                or valid_personality_change(body)):
+                or valid_personality_change(body) or valid_renewals_change(body)):
             return await self._relay(request, body)
         if not isinstance(body, dict) or set(body) != {"settings"} or not valid_settings(body["settings"], complete=False):
             return web.json_response({"error": "Invalid settings"}, status=400)
@@ -316,6 +367,14 @@ class DeclanHouseholdView(HomeAssistantView):
             kwargs = {"headers": {"Authorization": f"Bearer {entry.data['token']}"},
                       "timeout": aiohttp.ClientTimeout(total=10), "allow_redirects": False}
             async with (session.get(url, **kwargs) if body is None else session.post(url, json=body, **kwargs)) as response:
+                if response.status == 400 and body is not None and set(body) & RENEWAL_KEYS:
+                    # FUT-89: say what's wrong ("Click Connect QuickBooks again"), not just "invalid".
+                    try:
+                        problem = (await response.json(content_type="application/json")).get("error")
+                    except (aiohttp.ClientError, ValueError, TypeError, AttributeError):
+                        problem = None
+                    return web.json_response({"error": problem[:300] if isinstance(problem, str) else "Invalid settings"},
+                                             status=400)
                 if response.status != 200:
                     return web.json_response({"error": "Invalid settings" if response.status == 400 else "Backend unavailable"},
                                              status=400 if response.status == 400 else 502)
@@ -348,6 +407,14 @@ class DeclanHouseholdView(HomeAssistantView):
                         raise ValueError("Invalid response")
                     reply = {key: data[key] for key in ("saved", "played", "satellite", "theme") if key in data}
                     return web.json_response(reply, headers={"Cache-Control": "no-store"})
+                if body is not None and set(body) & RENEWAL_KEYS:
+                    link = data.get("authorize_url") if isinstance(data, dict) else None
+                    if (not isinstance(data, dict) or data.get("renewals") is None or not valid_renewals(data["renewals"])
+                            or (link is not None and not (isinstance(link, str) and link.startswith(
+                                "https://appcenter.intuit.com/connect/oauth2?") and len(link) <= 2000))):
+                        raise ValueError("Invalid response")
+                    reply = {key: data[key] for key in ("saved", "started", "authorize_url", "renewals") if key in data}
+                    return web.json_response(reply, headers={"Cache-Control": "no-store"})
                 if body is not None and "save_personality" in body:
                     personality = data.get("personality") if isinstance(data, dict) else None
                     if data.get("saved") is not True or personality is None or not valid_personality(personality):
@@ -374,11 +441,13 @@ class DeclanHouseholdView(HomeAssistantView):
                         or not valid_themes(data.get("themes"))
                         or not valid_house_info(data.get("house_info"))
                         or not valid_satellites(data.get("satellites"))
+                        or not valid_renewals(data.get("renewals"))
                         or not valid_personality(data.get("personality"))):
                     raise ValueError("Invalid response")
                 remember(hass, data["settings"])
                 payload = {"settings": data["settings"], "sources": sources}
-                for extra in ("generated", "whereabouts", "pantry", "usuals", "themes", "house_info", "satellites"):
+                for extra in ("generated", "whereabouts", "pantry", "usuals", "themes", "house_info", "satellites",
+                              "renewals"):
                     if extra in data:
                         payload[extra] = data[extra]
                 if isinstance(data.get("personality"), dict):

@@ -10,15 +10,16 @@ One place for the read-mostly household features, so the turn entry only asks
 - FUT-41 camera event questions from Frigate (``declan.ha.camera_events``)
 - FUT-32 what each satellite can do (``declan.ha.satellites``)
 - FUT-47 washing weather (``declan.ha.washing``)
+- FUT-89 client domain renewals (``declan.ha.renewals``)
 
 Each feature module has ``match(phrase)`` and ``result(request, connection, ...)``.
 ``result`` returns None when the request turned out not to be for it (for
 example "is the washing in?" isn't a person), so the rest of Declan answers.
 """
-from declan.ha import briefing, camera_events, car, find_phone, ha_reads, presence, satellites, washing
+from declan.ha import briefing, camera_events, car, find_phone, ha_reads, presence, renewals, satellites, washing
 
 FEATURES = (("briefing", briefing), ("car", car), ("phone", find_phone), ("cameras", camera_events),
-            ("satellites", satellites), ("washing", washing), ("presence", presence))
+            ("satellites", satellites), ("washing", washing), ("renewals", renewals), ("presence", presence))
 
 
 def match(phrase):
@@ -38,7 +39,7 @@ def result(request, services, *, origin=None):
         connection = services.ha_device_connection()
     except (OSError, ValueError, TypeError, AttributeError):
         connection = None
-    if name in {"presence", "car", "briefing", "cameras"}:
+    if name in {"presence", "car", "briefing", "cameras", "renewals"}:
         return module.result(payload, connection, guest=ha_reads.guest(services))
     if name == "satellites":
         return module.result(payload, connection, origin=origin)

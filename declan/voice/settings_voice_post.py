@@ -174,6 +174,31 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                 return
             handler.send_json(200, {"said": said, "skipped": not said})
             return
+        if isinstance(body, dict) and len(body) == 1 and set(body) <= {
+                "save_renewals", "renewals_connect", "renewals_callback", "renewals_client", "renewals_check"}:
+            # FUT-89: domain renewals in Settings -> Household. Secrets go in, never come back out.
+            from declan.ha import renewals
+            value = next(iter(body.values()))
+            try:
+                if "save_renewals" in body:
+                    handler.send_json(200, {"saved": True, "renewals": renewals.save(value)})
+                elif "renewals_connect" in body:
+                    handler.send_json(200, {"authorize_url": renewals.connect(), "renewals": renewals.listing()})
+                elif "renewals_callback" in body:
+                    handler.send_json(200, {"saved": True, "renewals": renewals.finish_connect(value)})
+                elif "renewals_client" in body:
+                    value = value if isinstance(value, dict) else {}
+                    handler.send_json(200, {"saved": True, "renewals": renewals.set_client(
+                        value.get("domain"), value.get("customer_id"))})
+                else:
+                    from declan.ha import welcome_home
+                    renewals.check_soon(welcome_home.connection())
+                    handler.send_json(200, {"started": True, "renewals": renewals.listing()})
+            except ValueError as error:
+                handler.send_json(400, {"error": str(error)})
+            except OSError:
+                handler.send_json(503, {"error": "Could not save the domain renewal settings."})
+            return
         if not isinstance(body, dict) or set(body) != {"settings"}:
             handler.send_json(400, {"error": "Send household settings."})
             return

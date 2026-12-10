@@ -321,6 +321,11 @@ class DeclanTwoNativePanel extends HTMLElement {
         .household-form button { justify-self:start; min-height:44px; }
         .household-form .household-toggle { display:flex; align-items:center; gap:10px; }
         .household-form input[type=number] { max-width:8rem; min-height:40px; }
+        .renewals-form, .renewals-connect-form { display:grid; gap:10px; min-width:0; margin:10px 0; }
+        .renewals-form label, .renewals-connect-form label { display:grid; gap:7px; min-width:0; color:#c7e6f3; font-weight:600; }
+        .renewals-form .household-toggle { display:flex; align-items:center; gap:10px; }
+        .renewals-form button, .renewals-connect-form button, .renewals-check { justify-self:start; min-height:44px; }
+        .renewals-list select { max-width:16rem; min-height:40px; }
         .personality-form { display:grid; gap:12px; min-width:0; margin-top:10px; }
         .personality-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; min-width:0; }
         .personality-columns fieldset { display:grid; gap:10px; min-width:0; margin:0; padding:10px 12px; border:1px solid rgba(145,227,255,.18); border-radius:10px; }
@@ -711,6 +716,28 @@ class DeclanTwoNativePanel extends HTMLElement {
                   </form>
                   <p class="briefing-status muted" role="status" aria-live="polite"></p>
                 </details>
+                <details class="renewals"><summary>Domain renewals</summary>
+                  <p class="muted">Once a day after 09:00, Declan checks every domain in your 20i reseller account against QuickBooks, so none expires without being invoiced, paid and renewed. Reminders at 30, 14 and 7 days before expiry and on expiry day go to the phone below only; on expiry day it's also said on the satellites (not in Guest mode, not when nobody's home, not in quiet hours). Domains covered by a recurring invoice that goes out before they expire need nothing. Declan only reads: he never renews, invoices or charges anything. Ask "any renewals due?", "what's due for Crowmarsh?" or "ignore example dot co dot uk".</p>
+                  <form class="renewals-form">
+                    <label class="household-toggle"><input type="checkbox" name="renewals_enabled"> Check domain renewals</label>
+                    <label>Your phone<input name="notify" type="text" maxlength="90" autocomplete="off" spellcheck="false" placeholder="notify.mobile_app_your_phone"></label>
+                    <label>20i General API key<input name="twentyi_key" type="password" maxlength="300" autocomplete="new-password" spellcheck="false"></label>
+                    <label>QuickBooks Client ID (Production)<input name="client_id" type="text" maxlength="100" autocomplete="off" spellcheck="false"></label>
+                    <label>QuickBooks Client secret (Production)<input name="client_secret" type="password" maxlength="300" autocomplete="new-password" spellcheck="false"></label>
+                    <label>QuickBooks redirect address<input name="redirect_uri" type="url" maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://yourdomain.co.uk/declan-quickbooks"></label>
+                    <label>Domains being left to lapse<textarea name="ignore" rows="3" spellcheck="false" placeholder="One per line, e.g. example.co.uk"></textarea></label>
+                    <button type="submit">Save domain renewals</button>
+                  </form>
+                  <p class="muted">Connecting QuickBooks: add the redirect address above to your Intuit app (Settings, Redirect URIs, Production). It can be any https address on your own website; the page doesn't need to exist. Click Connect QuickBooks, sign in and pick your company, then copy the whole address from the browser's address bar and paste it here.</p>
+                  <form class="renewals-connect-form">
+                    <button type="button" class="renewals-connect">Connect QuickBooks</button>
+                    <label>Address you landed on<input name="callback" type="text" maxlength="3000" autocomplete="off" spellcheck="false" placeholder="https://yourdomain.co.uk/declan-quickbooks?code=…&amp;state=…&amp;realmId=…"></label>
+                    <button type="submit">Finish connecting</button>
+                  </form>
+                  <button type="button" class="renewals-check">Check now</button>
+                  <p class="renewals-status muted" role="status" aria-live="polite"></p>
+                  <div class="fresh-lines-list renewals-list" aria-label="Domains due"></div>
+                </details>
                 <details class="satellites"><summary>Satellites</summary>
                   <p class="muted">What each satellite can do. Declan reads this from Home Assistant; change it here if Home Assistant gets it wrong. Features check this list instead of assuming every satellite is the same. "Show pictures" can't be detected, so switch it on for satellites with a screen. "Dip the room's music" turns other speakers in the room down while Declan announces something there (timers, reminders, intercom, calendar); switch it off if that satellite's announcements come out too quiet (its music and voice share one speaker).</p>
                   <p class="satellites-status muted" role="status" aria-live="polite"></p>
@@ -830,6 +857,14 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.bindPanelEvent('.briefing-form', 'submit', event => {
         event.preventDefault(); void this.saveBriefing();
       });
+      this.bindPanelEvent('.renewals-form', 'submit', event => {
+        event.preventDefault(); void this.saveRenewals();
+      });
+      this.bindPanelEvent('.renewals-connect', 'click', () => { void this.connectQuickBooks(); });
+      this.bindPanelEvent('.renewals-connect-form', 'submit', event => {
+        event.preventDefault(); void this.finishQuickBooks();
+      });
+      this.bindPanelEvent('.renewals-check', 'click', () => { void this.checkRenewals(); });
       this.bindPanelEvent('.theme-satellite-form', 'submit', event => {
         event.preventDefault(); void this.saveThemeSatellite();
       });
@@ -2527,6 +2562,7 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.renderHouseInfo(response.house_info);
       this.renderSatellites(response.satellites);
       this.renderPersonality(response.personality);
+      this.renderRenewals(response.renewals);
       this._householdLoaded = true;
       const source = response.sources.guest_tone;
       status.textContent = source === 'saved' ? 'Saved here.' : source === 'environment'
@@ -2777,6 +2813,117 @@ class DeclanTwoNativePanel extends HTMLElement {
       if (field.type === 'checkbox') field.checked = value === true; else field.value = value;
     }
     status.textContent = info.settings.car_battery ? '' : 'No battery sensor yet: Declan can only say whether the car is plugged in and charging.';
+  }
+
+  renderRenewals(info) {
+    const form = this.shadowRoot.querySelector('.renewals-form');
+    const status = this.shadowRoot.querySelector('.renewals-status');
+    const list = this.shadowRoot.querySelector('.renewals-list');
+    list.replaceChildren();
+    if (info === undefined) { status.textContent = 'Update Declan to use domain renewals.'; return; }
+    if (!info || !info.settings) { status.textContent = 'Could not read the domain renewal settings.'; return; }
+    this._renewals = info;
+    form.elements.namedItem('renewals_enabled').checked = info.settings.enabled === true;
+    for (const key of ['notify', 'client_id', 'redirect_uri']) form.elements.namedItem(key).value = info.settings[key] || '';
+    form.elements.namedItem('ignore').value = (info.settings.ignore || []).join('\n');
+    // Secrets never come back: show whether one is saved.
+    form.elements.namedItem('twentyi_key').value = '';
+    form.elements.namedItem('twentyi_key').placeholder = info.configured.twentyi ? 'Saved (type to replace)' : 'Not set';
+    form.elements.namedItem('client_secret').value = '';
+    form.elements.namedItem('client_secret').placeholder = info.configured.client_secret ? 'Saved (type to replace)' : 'Not set';
+    const notes = [];
+    if (!info.settings.notify) notes.push('Set your phone, or there are no reminders.');
+    if (!info.configured.twentyi) notes.push('Add the 20i API key.');
+    notes.push(info.configured.quickbooks ? 'QuickBooks connected.' : 'QuickBooks not connected.');
+    if (info.reconnect) notes.push('QuickBooks needs connecting again.');
+    if (info.error) notes.push(`Last check failed: ${info.error}.`);
+    if (info.checked_at) notes.push(`Checked ${new Date(info.checked_at * 1000).toLocaleString()}.`);
+    if (info.checked_at && !info.renewals.length) notes.push('Nothing due in the next 30 days.');
+    status.textContent = notes.join(' ');
+    for (const row of info.renewals) {
+      const item = document.createElement('div'); item.className = 'fresh-line';
+      const text = document.createElement('span');
+      const when = row.days === 0 ? 'expires today' : row.days < 0 ? `expired ${-row.days} days ago` : `expires in ${row.days} days`;
+      text.textContent = `${row.client || 'Unknown client'}: ${row.domain} ${when} (${row.expiry}). ${row.label}`;
+      const detail = document.createElement('small');
+      detail.textContent = [row.detail, row.how ? `Client: ${row.how}.` : ''].filter(Boolean).join('. ');
+      text.append(detail);
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', `Client for ${row.domain}`);
+      const first = document.createElement('option'); first.value = ''; first.textContent = 'Change client…';
+      select.append(first);
+      for (const person of info.customers) {
+        const option = document.createElement('option'); option.value = person.id; option.textContent = person.name;
+        select.append(option);
+      }
+      if ((info.settings.corrections || {})[row.domain]) {
+        const clear = document.createElement('option'); clear.value = 'clear'; clear.textContent = 'Match automatically';
+        select.append(clear);
+      }
+      select.addEventListener('change', async () => {
+        const choice = select.value === 'clear' ? '' : select.value;
+        if (!select.value) return;
+        try {
+          const response = await this._hass.callApi('POST', 'declan_two/household',
+            {renewals_client: {domain: row.domain, customer_id: choice}});
+          this.renderRenewals(response.renewals);
+          status.textContent = 'Saved. Used from the next check.';
+        } catch { status.textContent = 'Could not change the client.'; }
+      });
+      item.append(text, select);
+      list.append(item);
+    }
+  }
+
+  async renewalsPost(body, done) {
+    const status = this.shadowRoot.querySelector('.renewals-status');
+    try {
+      const response = await this._hass.callApi('POST', 'declan_two/household', body);
+      this.renderRenewals(response.renewals);
+      if (done) status.textContent = done;
+      return response;
+    } catch (error) {
+      const problem = error && (error.body?.error || error.error);
+      status.textContent = problem && problem !== 'Invalid settings' ? problem : 'Could not save that. Check the values and try again.';
+      return null;
+    }
+  }
+
+  async saveRenewals() {
+    const form = this.shadowRoot.querySelector('.renewals-form');
+    const value = name => form.elements.namedItem(name).value.trim();
+    const body = {enabled: form.elements.namedItem('renewals_enabled').checked, notify: value('notify').toLowerCase(),
+      client_id: value('client_id'), redirect_uri: value('redirect_uri'),
+      ignore: value('ignore').split(/[\s,]+/).map(item => item.toLowerCase()).filter(Boolean)};
+    if (value('twentyi_key')) body.twentyi_key = value('twentyi_key');
+    if (value('client_secret')) body.client_secret = value('client_secret');
+    await this.renewalsPost({save_renewals: body}, 'Saved.');
+  }
+
+  async connectQuickBooks() {
+    const response = await this.renewalsPost({renewals_connect: true});
+    if (response && response.authorize_url) {
+      window.open(response.authorize_url, '_blank', 'noopener');
+      this.shadowRoot.querySelector('.renewals-status').textContent = 'Sign in to QuickBooks in the new tab, then paste the address you land on below.';
+    }
+  }
+
+  async finishQuickBooks() {
+    const form = this.shadowRoot.querySelector('.renewals-connect-form');
+    const address = form.elements.namedItem('callback').value.trim();
+    if (!address) { this.shadowRoot.querySelector('.renewals-status').textContent = 'Paste the address first.'; return; }
+    if (await this.renewalsPost({renewals_callback: address}, 'QuickBooks connected.')) form.elements.namedItem('callback').value = '';
+  }
+
+  async checkRenewals() {
+    const status = this.shadowRoot.querySelector('.renewals-status');
+    if (!await this.renewalsPost({renewals_check: true}, 'Checking 20i and QuickBooks…')) return;
+    setTimeout(async () => {
+      try {
+        const fresh = await this._hass.callApi('GET', 'declan_two/household');
+        this.renderRenewals(fresh.renewals);
+      } catch { status.textContent = 'Checked; reload to see the result.'; }
+    }, 12000);
   }
 
   renderSatellites(rows) {
