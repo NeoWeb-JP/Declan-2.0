@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FUT-89 probe: what 20i and QuickBooks Online give back, and does matching work?
+"""FUT-89 probe: 20i domain renewals vs QuickBooks Online invoices. Does matching work?
 
 Read-only. It only sends GET requests to 20i and SELECT queries to QuickBooks
 (plus a token refresh, if you give it a refresh token). It never renews,
@@ -49,8 +49,10 @@ TODAY = dt.datetime.now().astimezone().date()
 
 # Only GETs believed to be read-only. Never call authCode (rotates the transfer secret)
 # or anything VPS-related (some GET samples there start or stop machines).
-TWENTYI_LISTS = {"domain": "/domain", "package": "/package"}
-DOMAIN_DETAIL = ["/domain/{id}", "/domain/{id}/upstreamExpiry"]
+# Domains only (owner, 10 Dec): the /domain list already carries expiryDate, so no per-item calls.
+# Hosting and SSL support is kept below but switched off; set INCLUDE_HOSTING=1 to try it.
+TWENTYI_LISTS = {"domain": "/domain"}
+DOMAIN_DETAIL: list[str] = []
 PACKAGE_DETAIL = ["/package/{id}", "/package/{id}/web/certificates"]
 DETAIL_LIMIT = 300
 
@@ -496,6 +498,8 @@ def main() -> int:
     os.chmod(OUT, 0o700)
 
     services: list[dict[str, Any]] = []
+    if env.get("INCLUDE_HOSTING") == "1":
+        TWENTYI_LISTS["package"] = "/package"
     if env.get("TWENTYI_API_KEY"):
         print("Checking 20i...")
         services = probe_20i(env["TWENTYI_API_KEY"])
