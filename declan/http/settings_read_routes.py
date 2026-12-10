@@ -96,6 +96,11 @@ def dispatch(handler, *, diagnostics, history,
             payload["renewals"] = renewals.listing()  # FUT-89; never any secret
         except (OSError, ValueError):
             payload["renewals"] = None
+        from declan.ha import heating
+        try:
+            payload["heating"] = heating.listing()  # FUT-90
+        except (OSError, ValueError):
+            payload["heating"] = None
         from declan.ha import satellites
         try:
             from urllib.request import ProxyHandler, build_opener
