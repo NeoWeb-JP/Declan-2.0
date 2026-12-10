@@ -199,15 +199,20 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
             except OSError:
                 handler.send_json(503, {"error": "Could not save the domain renewal settings."})
             return
-        if isinstance(body, dict) and set(body) == {"save_heating"}:
-            # FUT-90: the heating schedule in Settings -> Household.
+        if isinstance(body, dict) and len(body) == 1 and set(body) <= {"save_heating", "heating_control"}:
+            # FUT-90: the heating controller and schedule in Settings -> Household.
             from declan.ha import heating
+            connection = heating.connection()
             try:
-                handler.send_json(200, {"saved": True, "heating": heating.save(body["save_heating"])})
+                if "save_heating" in body:
+                    handler.send_json(200, {"saved": True, "heating": heating.save(body["save_heating"], connection)})
+                else:
+                    heating.control(connection, body["heating_control"])
+                    handler.send_json(200, {"saved": True, "heating": heating.listing(connection)})
             except ValueError as error:
                 handler.send_json(400, {"error": str(error)})
-            except OSError:
-                handler.send_json(503, {"error": "Could not save the heating schedule."})
+            except (OSError, TimeoutError):
+                handler.send_json(503, {"error": "Home Assistant didn't answer. Try again."})
             return
         if not isinstance(body, dict) or set(body) != {"settings"}:
             handler.send_json(400, {"error": "Send household settings."})
