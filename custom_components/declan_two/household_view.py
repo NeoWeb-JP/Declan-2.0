@@ -1,4 +1,4 @@
-"""Admin-only household settings proxy (personality sliders, FUT-60, FUT-61, FUT-42, FUT-44, FUT-46, FUT-31, FUT-29, FUT-32, FUT-89). Never expose backend tokens to the panel."""
+"""Admin-only household settings proxy (personality sliders, FUT-60, FUT-61, FUT-42, FUT-44, FUT-46, FUT-31, FUT-29, FUT-32, FUT-89, FUT-90). Never expose backend tokens to the panel."""
 import re
 
 import aiohttp
@@ -247,6 +247,58 @@ def valid_renewals(value):
                     for row in customers))
 
 
+HEATING_SETTINGS = frozenset({"enabled", "entity", "between", "periods"})
+HEATING_TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
+
+
+def _heating_temperature(value):
+    return type(value) in (int, float) and 5 <= value <= 32
+
+
+def _heating_period(period):
+    return (isinstance(period, dict) and set(period) == {"days", "start", "end", "temperature"}
+            and isinstance(period["days"], list) and 0 < len(period["days"]) <= 7
+            and all(type(day) is int and 0 <= day <= 6 for day in period["days"])
+            and all(isinstance(period[key], str) and HEATING_TIME.fullmatch(period[key]) for key in ("start", "end"))
+            and _heating_temperature(period["temperature"]))
+
+
+def valid_heating_change(body):
+    """FUT-90: heating schedule settings. The backend checks overlaps and times; this checks the shape."""
+    if not isinstance(body, dict) or set(body) != {"save_heating"}:
+        return False
+    value = body["save_heating"]
+    return (isinstance(value, dict) and bool(value) and set(value) <= HEATING_SETTINGS
+            and ("enabled" not in value or type(value["enabled"]) is bool)
+            and ("entity" not in value or (isinstance(value["entity"], str) and len(value["entity"]) <= 108))
+            and ("between" not in value or value["between"] is None or _heating_temperature(value["between"]))
+            and ("periods" not in value or (isinstance(value["periods"], list) and len(value["periods"]) <= 42
+                                            and all(_heating_period(item) for item in value["periods"]))))
+
+
+def valid_heating(value):
+    """The backend's heating listing, or None when it couldn't be read."""
+    if value is None:
+        return True
+    if not isinstance(value, dict):
+        return False
+    settings, now, thermostat = value.get("settings"), value.get("now"), value.get("thermostat")
+
+    def number(item):
+        return item is None or type(item) in (int, float)
+    return (isinstance(settings, dict) and type(settings.get("enabled")) is bool
+            and isinstance(settings.get("entity"), str) and number(settings.get("between"))
+            and isinstance(settings.get("periods"), list) and len(settings["periods"]) <= 42
+            and all(_heating_period(item) for item in settings["periods"])
+            and isinstance(value.get("entity"), str) and isinstance(value.get("error"), str)
+            and number(value.get("applied_at"))
+            and isinstance(now, dict) and number(now.get("temperature")) and number(now.get("next"))
+            and type(now.get("period")) is bool and isinstance(now.get("until"), str)
+            and (thermostat is None or (isinstance(thermostat, dict)
+                                        and all(number(thermostat.get(key)) for key in ("current", "target"))
+                                        and all(isinstance(thermostat.get(key), str) for key in ("mode", "action")))))
+
+
 SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen", "dip"})
 
 
@@ -346,7 +398,8 @@ class DeclanHouseholdView(HomeAssistantView):
             return web.json_response({"error": "Invalid JSON"}, status=400)
         if (valid_delete(body) or valid_forget(body) or valid_usual_change(body) or valid_theme_change(body)
                 or valid_house_info_change(body) or valid_satellite_change(body)
-                or valid_personality_change(body) or valid_renewals_change(body)):
+                or valid_personality_change(body) or valid_renewals_change(body)
+                or valid_heating_change(body)):
             return await self._relay(request, body)
         if not isinstance(body, dict) or set(body) != {"settings"} or not valid_settings(body["settings"], complete=False):
             return web.json_response({"error": "Invalid settings"}, status=400)
@@ -367,7 +420,7 @@ class DeclanHouseholdView(HomeAssistantView):
             kwargs = {"headers": {"Authorization": f"Bearer {entry.data['token']}"},
                       "timeout": aiohttp.ClientTimeout(total=10), "allow_redirects": False}
             async with (session.get(url, **kwargs) if body is None else session.post(url, json=body, **kwargs)) as response:
-                if response.status == 400 and body is not None and set(body) & RENEWAL_KEYS:
+                if response.status == 400 and body is not None and set(body) & (RENEWAL_KEYS | {"save_heating"}):
                     # FUT-89: say what's wrong ("Click Connect QuickBooks again"), not just "invalid".
                     try:
                         problem = (await response.json(content_type="application/json")).get("error")
@@ -407,6 +460,12 @@ class DeclanHouseholdView(HomeAssistantView):
                         raise ValueError("Invalid response")
                     reply = {key: data[key] for key in ("saved", "played", "satellite", "theme") if key in data}
                     return web.json_response(reply, headers={"Cache-Control": "no-store"})
+                if body is not None and "save_heating" in body:
+                    if (not isinstance(data, dict) or data.get("saved") is not True or data.get("heating") is None
+                            or not valid_heating(data["heating"])):
+                        raise ValueError("Invalid response")
+                    return web.json_response({"saved": True, "heating": data["heating"]},
+                                             headers={"Cache-Control": "no-store"})
                 if body is not None and set(body) & RENEWAL_KEYS:
                     link = data.get("authorize_url") if isinstance(data, dict) else None
                     if (not isinstance(data, dict) or data.get("renewals") is None or not valid_renewals(data["renewals"])
@@ -442,12 +501,13 @@ class DeclanHouseholdView(HomeAssistantView):
                         or not valid_house_info(data.get("house_info"))
                         or not valid_satellites(data.get("satellites"))
                         or not valid_renewals(data.get("renewals"))
+                        or not valid_heating(data.get("heating"))
                         or not valid_personality(data.get("personality"))):
                     raise ValueError("Invalid response")
                 remember(hass, data["settings"])
                 payload = {"settings": data["settings"], "sources": sources}
                 for extra in ("generated", "whereabouts", "pantry", "usuals", "themes", "house_info", "satellites",
-                              "renewals"):
+                              "renewals", "heating"):
                     if extra in data:
                         payload[extra] = data[extra]
                 if isinstance(data.get("personality"), dict):

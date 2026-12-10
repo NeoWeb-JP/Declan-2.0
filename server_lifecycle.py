@@ -141,6 +141,14 @@ def main(*, description, argv, environ, history_store, timer_store, server_facto
                             logging.exception("Domain renewals could not be checked.")
                     if calendar_ticks % 12 == 7:
                         background("domain-renewals", check_renewals)  # FUT-89: daily after 09:00
+                    def check_heating():
+                        try:
+                            from declan.ha import heating
+                            heating.due(ha_connect())
+                        except Exception:
+                            logging.exception("The heating schedule could not be checked.")
+                    if calendar_ticks % 12 == 4:
+                        background("heating-schedule", check_heating)  # FUT-90: about once a minute
                 if clock() >= next_prune:
                     def prune_history():
                         try:

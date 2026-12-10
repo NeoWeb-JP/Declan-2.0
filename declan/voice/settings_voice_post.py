@@ -199,6 +199,16 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
             except OSError:
                 handler.send_json(503, {"error": "Could not save the domain renewal settings."})
             return
+        if isinstance(body, dict) and set(body) == {"save_heating"}:
+            # FUT-90: the heating schedule in Settings -> Household.
+            from declan.ha import heating
+            try:
+                handler.send_json(200, {"saved": True, "heating": heating.save(body["save_heating"])})
+            except ValueError as error:
+                handler.send_json(400, {"error": str(error)})
+            except OSError:
+                handler.send_json(503, {"error": "Could not save the heating schedule."})
+            return
         if not isinstance(body, dict) or set(body) != {"settings"}:
             handler.send_json(400, {"error": "Send household settings."})
             return

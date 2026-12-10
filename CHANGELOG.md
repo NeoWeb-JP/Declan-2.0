@@ -4,6 +4,12 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Heating schedule (FUT-90).** Declan now runs the heating schedule for the Hive (one zone, whole house), so times and temperatures are changed in Declan instead of the Hive app.
+  - **Settings → Household → Heating:** switch, thermostat (a `climate.` entity; defaults to the indoor temperature entity when that's a climate entity), the periods (days, from, to, temperature) and what happens between them (a lower temperature, or off). Overlapping periods are refused. A period ending at 00:00 runs to midnight.
+  - About once a minute Declan works out which period is running and sets the thermostat only when that changes (or straight after you save), so a manual change on the thermostat, in the Hive app or in Home Assistant holds until the next change in the schedule. The panel shows what the schedule wants now, until when, and what the thermostat is doing.
+  - Declan sets the Hive to heat (manual) mode, which stops the Hive app's own schedule. Switching the schedule off leaves the heating as it is.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant.
+
 - **Domain renewals (FUT-89).** Once a day after 09:00, Declan checks every domain in your 20i reseller account against QuickBooks invoices, so no client domain expires without being invoiced, paid and renewed. He only reads: he never renews, invoices or charges anything.
   - **Reminders** at 30, 14 and 7 days before expiry and on expiry day, on your phone only, one message grouped by client: renew it (annual hosting paid, or the invoice is paid), chase it (invoice unpaid; only in the last week), or invoice it (nothing found). Recurring invoices that go out before the expiry and domains being left to lapse need nothing. On expiry day it's also said on the satellites, under the calendar announcement rules.
   - **By voice:** "any renewals due?", "what's due for Crowmarsh?", "ignore example dot co dot uk", "stop ignoring …". Not for guests.
