@@ -443,7 +443,9 @@ def check_soon(connection) -> None:
 _LIST = re.compile(
     r"(?:are there |have i got |do i have )?(?:any|what|which)(?: domain)? renewals(?: are)?(?: due| coming up| this month)?"
     r"|(?:any|what|which) domains? (?:are |is )?(?:due|expiring|up for renewal)(?: soon| this month)?"
-    r"|(?:domain|client) renewals|what renewals do i have")
+    r"|(?:domain|client) renewals|what renewals do i have"
+    r"|(?:what(?:'s| is| are)|is (?:there )?anything|anything|what's) (?:due|coming up) for renewal(?: soon| this month)?"
+    r"|what needs renewing(?: soon| this month)?")
 _CLIENT = re.compile(r"(?:what(?:'s| is) due|what needs renewing|any renewals?) for (?P<who>.+)"
                      r"|when (?:does|is) (?P<who2>.+?)(?:'s)? domain (?:due|expiring|up for renewal|expire)")
 _IGNORE = re.compile(r"(?:ignore|stop reminding me about) (?P<what>.+?)(?:'s)?(?: domain)?(?: renewal)?"

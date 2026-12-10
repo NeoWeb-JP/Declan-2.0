@@ -369,6 +369,9 @@ class VoiceTest(Store):
     def test_matching(self):
         self.assertEqual(renewals.match("Any renewals due?"), ("list", ""))
         self.assertEqual(renewals.match("what domains are expiring"), ("list", ""))
+        for phrase in ("What is due for renewal?", "what's due for renewal", "anything due for renewal this month",
+                       "what needs renewing"):
+            self.assertEqual(renewals.match(phrase), ("list", ""), phrase)
         self.assertEqual(renewals.match("what's due for crowmarsh"), ("client", "crowmarsh"))
         self.assertEqual(renewals.match("ignore bruce nicholson dot co dot uk"),
                          ("ignore", "bruce nicholson dot co dot uk"))
