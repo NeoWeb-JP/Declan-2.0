@@ -18,6 +18,7 @@ The env file holds KEY=VALUE lines:
     QBO_REFRESH_TOKEN=...      refresh token back into the env file
     QBO_SANDBOX=0              1 to use a sandbox company
     WINDOW_DAYS=60             how far ahead to look for renewals
+    IGNORE_DOMAINS=a.co.uk,b.org   domains being left to lapse
 
 Output goes to /root/renewal-probe/:
     shapes.txt   field names and types only, no values: safe to paste into chat
@@ -397,7 +398,9 @@ def recurring_invoices(rows: list[Any]) -> list[dict[str, Any]]:
 HOSTING_WORDS = ("hosting", "domain", "ssl", "renewal", "certificate", "email")
 
 
-def match(services: list[dict[str, Any]], qbo: dict[str, list[Any]], window: int) -> list[str]:
+def match(services: list[dict[str, Any]], qbo: dict[str, list[Any]], window: int,
+          ignore: set[str] | None = None) -> list[str]:
+    ignore = ignore or set()
     customers = {str(c.get("Id")): c for c in qbo.get("Customer", [])}
     invoices = qbo.get("Invoice", [])
     recurring = recurring_invoices(qbo.get("RecurringTransaction", []))
@@ -435,33 +438,79 @@ def match(services: list[dict[str, Any]], qbo: dict[str, list[Any]], window: int
     by_client: dict[str, list[str]] = {}
     counts: dict[str, int] = {}
 
+    all_domains = {d for s in services for d in s["domains"] if d}
+
+    def is_yearly(info: dict[str, Any]) -> bool:
+        sched = info.get("ScheduleInfo") or {}
+        kind = str(sched.get("IntervalType") or "").lower()
+        n = int(sched.get("NumInterval") or 1)
+        return kind == "yearly" or (kind == "monthly" and n == 12)
+
     for svc in sorted(due, key=lambda s: s["expiry"]):
         doms = [d for d in svc["domains"] if d] or [svc["name"]]
+        others = all_domains - set(doms)
         exp = svc["expiry"]
         days = (exp - TODAY).days
         cid, how = customer_for(svc)
+
+        def names_other(text: str, _others: set[str] = others) -> bool:
+            return any(o in text for o in _others)
+
+        def same_cust(obj: dict[str, Any], _cid: str | None = cid) -> bool:
+            return bool(_cid) and str((obj.get("CustomerRef") or {}).get("value")) == _cid
+
         recent = [(inv, t) for inv, t in texts
                   if (parse_date(inv.get("TxnDate")) or TODAY) >= exp - dt.timedelta(days=90)]
         by_dom = [inv for inv, t in recent if any(d in t for d in doms)]
-        by_cust = [inv for inv, t in recent if cid and str((inv.get("CustomerRef") or {}).get("value")) == cid
+        # Same customer counts only if the line names none of the owner's other domains
+        # (invoice 2728 named arbroath-walking.football, not ihateyoutoo.co.uk).
+        by_cust = [inv for inv, t in recent if same_cust(inv) and not names_other(t)
                    and any(w in t for w in HOSTING_WORDS)]
         rec = []
+        annual = []
         for r, t in rtexts:
             info = r.get("RecurringInfo") or {}
+            if info.get("Active") is False:
+                continue
             nxt = parse_date((info.get("ScheduleInfo") or {}).get("NextDate"))
-            r_cid = str((r.get("CustomerRef") or {}).get("value"))
-            if info.get("Active") is not False and nxt and nxt <= exp and (
-                    any(d in t for d in doms) or (cid and r_cid == cid)):
+            mine = any(d in t for d in doms) or (same_cust(r) and not names_other(t))
+            if not mine:
+                continue
+            if nxt and nxt <= exp:
                 rec.append((r, nxt))
+            elif is_yearly(info):
+                annual.append((r, nxt))
 
-        hit = by_dom or by_cust
-        if hit:
-            inv = hit[0]
+        if svc["name"] in ignore or any(d in ignore for d in doms):
+            state, detail = "ignored (letting it lapse)", ""
+        elif by_dom:
+            inv = by_dom[0]
             paid = float(inv.get("Balance") or 0) == 0
             state = "PAID, NOT RENEWED - renew now" if paid else "invoiced, awaiting payment"
-            detail = f"invoice {inv.get('DocNumber')} {inv.get('TxnDate')} ({'domain on line' if by_dom else 'same customer, hosting words'})"
+            detail = f"invoice {inv.get('DocNumber')} {inv.get('TxnDate')} (domain on line)"
         elif rec:
             state, detail = "recurring invoice due", f"recurring '{(rec[0][0].get('RecurringInfo') or {}).get('Name')}' next {rec[0][1]}"
+        elif annual:
+            # Annual hosting that includes the domain: covered if this year's invoice is paid.
+            r, nxt = annual[0]
+            made = sorted((inv for inv in invoices
+                           if str((inv.get("RecurDataRef") or {}).get("value")) == str(r.get("Id"))),
+                          key=lambda i: str(i.get("TxnDate")), reverse=True)
+            name = (r.get("RecurringInfo") or {}).get("Name")
+            if made and float(made[0].get("Balance") or 0) == 0:
+                state = "COVERED BY ANNUAL PLAN - renew domain"
+                detail = f"'{name}' invoice {made[0].get('DocNumber')} {made[0].get('TxnDate')} paid; next {nxt}"
+            elif made:
+                state = "annual plan invoice UNPAID - chase"
+                detail = f"'{name}' invoice {made[0].get('DocNumber')} {made[0].get('TxnDate')}; next {nxt}"
+            else:
+                state = "annual plan, no invoice found yet"
+                detail = f"'{name}' next {nxt}"
+        elif by_cust:
+            inv = by_cust[0]
+            paid = float(inv.get("Balance") or 0) == 0
+            state = ("PAID, NOT RENEWED - renew now" if paid else "invoiced, awaiting payment") + " (weak match)"
+            detail = f"invoice {inv.get('DocNumber')} {inv.get('TxnDate')} (same customer, hosting words, no other domain named)"
         else:
             state, detail = "NO INVOICE - remind", ""
         counts[state] = counts.get(state, 0) + 1
@@ -511,7 +560,8 @@ def main() -> int:
 
     report = [f"FUT-89 renewal probe, {TODAY}", ""] + notes + [""]
     if services and qbo is not None:
-        report += match(services, qbo, window)
+        ignore = {domain_of(x) for x in env.get("IGNORE_DOMAINS", "").split(",") if x.strip()}
+        report += match(services, qbo, window, ignore)
     elif services:
         report.append("QuickBooks not checked, so renewals only:")
         for s in sorted((s for s in services if s["expiry"]), key=lambda s: s["expiry"]):
