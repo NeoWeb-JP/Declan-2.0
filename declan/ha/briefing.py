@@ -16,13 +16,16 @@ never on the first wake word of the day.
 calendars for today or tomorrow (FUT-07). The household shares one calendar, so
 "my" and "our" read the same one whoever asks. Private in guest mode.
 """
+import logging
 import os
 import re
+import time
 from datetime import date, datetime, time as day_time, timedelta
 
 from declan.core.execution_results import ExecutionResult, Outcome
 from declan.ha import car, ha_reads, house_info
 
+LOGGER = logging.getLogger(__name__)
 MAX_WORDS = 45
 MAX_EVENTS = 3
 _ASK = re.compile(r"(?:what(?:'s| is| does) (?:my|our|the) day (?:look(?:ing)? like|got in store|have in store)"
@@ -110,14 +113,46 @@ def _when(value):
     return moment.date(), f"{moment:%H:%M}"
 
 
+def calendar_rows(connection, entities, start, end, *, timeout=4):
+    """{calendar: [event dicts]} read one calendar at a time.
+
+    One request for every calendar fails as a whole when any one of them fails (an
+    iCloud login that has expired, a calendar whose integration was removed), and then
+    nothing is said at all, not even the bins. So each calendar is asked for on its own
+    and a calendar that fails is skipped and logged. All of them together get about
+    twice ``timeout``; calendars not reached in that time are skipped. Raises the last
+    error only when no calendar could be read, so callers still know Home Assistant
+    isn't answering."""
+    deadline = time.monotonic() + timeout * 2
+    found, failed, error = {}, [], None
+    for entity in dict.fromkeys(entities):
+        left = deadline - time.monotonic()
+        if left <= 0.5:
+            failed.append(entity)
+            continue
+        try:
+            data = ha_reads.call(connection, "/api/services/calendar/get_events?return_response",
+                                 {"entity_id": [entity], "start_date_time": start.isoformat(),
+                                  "end_date_time": end.isoformat()}, timeout=min(timeout, left))
+        except (OSError, ValueError, TypeError, TimeoutError) as caught:
+            failed.append(entity)
+            error = caught
+            continue
+        response = data.get("service_response") if isinstance(data, dict) else None
+        rows = ((response or {}).get(entity) or {}).get("events") if isinstance(response, dict) else None
+        found[entity] = [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    if failed:
+        LOGGER.warning("Calendar read skipped %s (%s)", ", ".join(failed), error or "out of time")
+    if not found and error is not None:
+        raise error
+    return found
+
+
 def _events(connection, entities, start, end, *, timeout=4):
-    data = ha_reads.call(connection, "/api/services/calendar/get_events?return_response",
-                         {"entity_id": entities, "start_date_time": start.isoformat(),
-                          "end_date_time": end.isoformat()}, timeout=timeout)
-    response = data.get("service_response") if isinstance(data, dict) else None
+    found = calendar_rows(connection, entities, start, end, timeout=timeout)
     events = []
     for entity in entities:
-        rows = ((response or {}).get(entity) or {}).get("events") if isinstance(response, dict) else None
+        rows = found.get(entity)
         for row in rows if isinstance(rows, list) else ():
             if isinstance(row, dict) and isinstance(row.get("summary"), str) and row["summary"].strip():
                 day, clock = _when(row.get("start"))
@@ -126,7 +161,8 @@ def _events(connection, entities, start, end, *, timeout=4):
 
 
 def _calendars(connection):
-    rows = ha_reads.template(connection, "{{ states.calendar | map(attribute='entity_id') | list | to_json }}")
+    rows = ha_reads.template(connection, "{{ states.calendar | rejectattr('state', 'in', ['unavailable', 'unknown'])"
+                                         " | map(attribute='entity_id') | list | to_json }}")
     return [row for row in rows if isinstance(row, str)] if isinstance(rows, list) else []
 
 

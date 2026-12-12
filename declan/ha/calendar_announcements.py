@@ -129,13 +129,10 @@ def _calendars(connection):
 
 def _read_events(connection, entities, start, end, *, timeout=6):
     """[(calendar, start text, summary, location)] straight from calendar.get_events."""
-    data = briefing.ha_reads.call(connection, "/api/services/calendar/get_events?return_response",
-                                  {"entity_id": entities, "start_date_time": start.isoformat(),
-                                   "end_date_time": end.isoformat()}, timeout=timeout)
-    response = data.get("service_response") if isinstance(data, dict) else None
+    found = briefing.calendar_rows(connection, entities, start, end, timeout=timeout)
     rows = []
     for entity in entities:
-        events = ((response or {}).get(entity) or {}).get("events") if isinstance(response, dict) else None
+        events = found.get(entity)
         for row in events if isinstance(events, list) else ():
             if (isinstance(row, dict) and isinstance(row.get("summary"), str) and row["summary"].strip()
                     and isinstance(row.get("start"), str)):

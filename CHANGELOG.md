@@ -4,6 +4,10 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **One broken calendar no longer silences the rest.** Declan used to ask Home Assistant for every calendar in one request, so when one failed (an expired iCloud login, a calendar whose integration was removed) the whole request failed: no calendar announcements, no "what's on my calendar?", no briefing calendar and no bin night reminder. He now reads each calendar on its own, skips any that fail and logs which (`Calendar read skipped calendar.x (...)`). All the calendars together get about twice the usual wait, so a hanging calendar can't hold up a reply. When no calendar answers at all, Declan still treats it as Home Assistant not answering and tries again next minute.
+  - When Briefing calendars is left empty (all calendars), calendars that are `unavailable` or `unknown`, such as one from a disabled integration, are no longer picked.
+  - No manual step.
+
 - **Heating controller and schedule (FUT-90).** Settings → Household → Heating is now a visual controller for your existing Home Assistant "Hive heating control" script and its reconciliation automation, which stay the only things that set the Hive (`climate.home`).
   - **Controller:** temperature in the house, what the Hive is set to, heating or idle, and whether it's on the schedule, held (until when) or boosting. − / + and Hold (sets `input_number.hive_requested_temperature`, then runs the script's `hold`), Back to schedule (`resume`), Boost 30 min (`boost`) and Stop boost (`stop_boost`).
   - **Schedule:** periods (days, from, to, temperature) and a temperature between periods, edited in Declan. About once a minute Declan publishes the temperature it wants now as `sensor.declan_heating_schedule` (with `until` and `next`). Overlapping periods are refused; a period ending at 00:00 runs to midnight. Declan never sets the Hive himself.
