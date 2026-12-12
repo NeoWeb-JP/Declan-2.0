@@ -106,6 +106,21 @@ class CalendarAnnouncementTests(unittest.TestCase):
         self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 16), "")  # said once
         self.assertEqual(len(ha.announced), 1)
 
+    def test_a_broken_calendar_does_not_stop_the_others_being_announced(self):
+        class BrokenICloud(FakeHA):
+            def open(self, request, timeout=None):
+                data = json.loads(request.data) if request.data else {}
+                if request.full_url.endswith("/api/template") and "states.calendar" in data.get("template", ""):
+                    return Response(["calendar.family", "calendar.icloud", "calendar.bins"])
+                if "calendar/get_events" in request.full_url and "calendar.icloud" in data["entity_id"]:
+                    raise OSError("Home Assistant returned 500")
+                return super().open(request, timeout)
+
+        ha = BrokenICloud(EVENTS)
+        with self.assertLogs("declan.ha.briefing", "WARNING"):
+            said = self.run_at(ha, 2026, 12, 7, 10, 15)
+        self.assertEqual(said, "Heads up. Dentist at 10:30, in 15 minutes.")
+
     def test_restart_inside_the_window_says_the_real_minutes_but_never_after_it_started(self):
         ha = FakeHA(EVENTS)
         self.assertEqual(self.run_at(ha, 2026, 12, 7, 10, 29), "Heads up. Dentist at 10:30, in a minute.")

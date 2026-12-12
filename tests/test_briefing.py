@@ -194,3 +194,64 @@ class SettingsTests(BriefingTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PickyHA(FakeHA):
+    """Home Assistant where some calendars fail, as an expired iCloud login does."""
+
+    def __init__(self, broken, **fake):
+        super().__init__(**fake)
+        self.broken, self.asked = set(broken), []
+
+    def open(self, request, timeout=None):
+        path = request.full_url.removeprefix("http://ha")
+        data = json.loads(request.data) if request.data else {}
+        if path.startswith("/api/services/calendar/"):
+            self.asked.append(list(data["entity_id"]))
+            if self.broken & set(data["entity_id"]):
+                raise OSError("Home Assistant returned 500")
+        if path == "/api/template" and "states.calendar" in data["template"]:
+            self.paths.append(path)
+            return Response(["calendar.family", "calendar.icloud", "calendar.bins"])
+        return super().open(request, timeout)
+
+
+class CalendarOneAtATimeTests(BriefingTestCase):
+    def test_a_failing_calendar_does_not_silence_the_others(self):
+        ha = PickyHA({"calendar.icloud"})
+        with self.assertLogs("declan.ha.briefing", "WARNING") as logs:
+            text = briefing.calendar(("http://ha", {}, ha), now=NOW)
+        self.assertEqual(text, "On the calendar: Edd's birthday and Dentist at 10:00.")
+        self.assertEqual(ha.asked, [["calendar.family"], ["calendar.icloud"]])
+        self.assertIn("calendar.icloud", logs.output[0])
+
+    def test_every_calendar_failing_still_raises(self):
+        ha = PickyHA({"calendar.family", "calendar.icloud"})
+        with self.assertLogs("declan.ha.briefing", "WARNING"), self.assertRaises(OSError):
+            briefing.calendar(("http://ha", {}, ha), now=NOW)
+
+    def test_bins_survive_a_broken_calendar(self):
+        house_info.save({"bins": "calendar.bins"})
+        ha = PickyHA({"calendar.icloud"})
+        self.assertEqual(briefing.bins_tomorrow(("http://ha", {}, ha), now=NOW), ["Recycling"])
+
+    def test_unavailable_calendars_are_not_chosen(self):
+        seen = []
+
+        def template(connection, text, **kwargs):
+            seen.append(text)
+            return ["calendar.family"]
+
+        with patch.object(briefing.ha_reads, "template", template):
+            self.assertEqual(briefing._calendars(None), ["calendar.family"])
+        self.assertIn("rejectattr('state', 'in', ['unavailable', 'unknown'])", seen[0])
+
+    def test_running_out_of_time_skips_the_rest(self):
+        ha = PickyHA(set())
+        clock = iter([0, 0, 100, 100])
+        with patch.object(briefing.time, "monotonic", lambda: next(clock)), \
+                self.assertLogs("declan.ha.briefing", "WARNING") as logs:
+            found = briefing.calendar_rows(("http://ha", {}, ha), ["calendar.family", "calendar.icloud"],
+                                           NOW, NOW, timeout=4)
+        self.assertEqual(list(found), ["calendar.family"])
+        self.assertIn("out of time", logs.output[0])
