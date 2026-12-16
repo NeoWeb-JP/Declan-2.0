@@ -29,6 +29,7 @@ from .script_result_view import DeclanScriptResultView
 from .routine_jobs import DeclanRoutineJobsView
 from .script_sync_view import DeclanScriptSyncView
 from .shopping_view import DeclanShoppingView
+from .recipe_view import DeclanRecipeView
 from .icloud_view import DeclanICloudView
 
 _LOGGER = logging.getLogger(__name__)
@@ -60,11 +61,14 @@ async def async_setup(hass, config):
     hass.http.register_view(DeclanRoutineJobsView())
     hass.http.register_view(DeclanScriptSyncView())
     hass.http.register_view(DeclanShoppingView())
+    hass.http.register_view(DeclanRecipeView())
     hass.http.register_view(DeclanICloudView())
     from .native_panel import async_register_native_panel
     await async_register_native_panel(hass)
     from .shopping_panel import async_register_shopping_panel
     await async_register_shopping_panel(hass)
+    from .recipe_panel import async_register_recipe_panel
+    await async_register_recipe_panel(hass)
     return True
 
 

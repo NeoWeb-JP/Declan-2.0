@@ -183,6 +183,8 @@ def _calendars(connection):
     failing with "Request failed to iCloud")."""
     own = icloud_calendar.ids()
     skip = " | reject('in', integration_entities('caldav'))" if own else ""
+    # Paprika's meal plan calendars are meals, not events: the briefing says dinner on its own line.
+    skip += " | reject('in', integration_entities('paprika'))"
     try:
         rows = ha_reads.template(connection, "{{ states.calendar | rejectattr('state', 'in', ['unavailable', 'unknown'])"
                                              " | map(attribute='entity_id')" + skip + " | list | to_json }}")
@@ -218,6 +220,17 @@ def calendar(connection, *, now=None, timeout=4, day=0):
     if more:
         listed = ", ".join(named) + f" and {more} more"
     return f"On the calendar{when}: {listed}."
+
+
+def dinner(connection, *, now=None):
+    """Tonight's dinner from the Paprika meal plan ("Dinner tonight: Spinach Dal."), or None."""
+    from declan.ha import paprika
+    planned = paprika.meals(connection, day=0, now=now, meal="dinner")
+    if not planned:
+        return None
+    names = [name for _, name in planned][:3]
+    listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return f"Dinner tonight: {listed}."
 
 
 def bins_tomorrow(connection, *, now=None, timeout=4):
@@ -283,12 +296,13 @@ def compose(connection, *, guest=False, now=None, timeout=4):
         items = house_info.split(house_info.get("briefing"))
     except (OSError, ValueError, KeyError):
         items = list(house_info.BRIEFING_ITEMS)
-    order = [item for item in ("weather", "bins", "calendar", "car") if item in items]
+    order = [item for item in ("weather", "bins", "calendar", "dinner", "car") if item in items]
     if guest:
         order = [item for item in order if item in {"weather", "bins"}]
     readers = {"weather": lambda: weather(connection, timeout=timeout),
                "bins": lambda: bins(connection, now=now, timeout=timeout),
                "calendar": lambda: calendar(connection, now=now, timeout=timeout),
+               "dinner": lambda: dinner(connection, now=now),
                "car": lambda: car.summary(connection)}
     parts, words = [], 0
     for item in order:

@@ -1,6 +1,7 @@
 /* Shopping: Declan's shopping list for use in the shop, grouped by aisle.
    Tap an item as it goes in the basket. Talks only to /api/declan_two/shopping through Home Assistant. */
 const REFRESH_MS = 15000;
+const MAX_ADD = 100;
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => (
   {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
@@ -102,13 +103,19 @@ class DeclanShoppingPanel extends HTMLElement {
     this._send({action: 'done', id, done: !item.done}, () => { item.done = !item.done; });
   }
 
-  _add(form) {
-    const input = form.elements.namedItem('item');
-    const names = input.value.split(/,|\n/).map((name) => name.trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 20);
+  async _add() {
+    // Read the box itself: form.elements lookups came back without a value in Chrome 159 (16 Dec 2026).
+    const input = this.shadowRoot.querySelector('input[name="item"]');
+    if (!input || typeof input.value !== 'string') return;
+    const names = [...new Set(input.value.split(/,|\n|;/).map((name) => name.trim().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, MAX_ADD);
     if (!names.length) return;
     if (names.some((name) => name.length > 80)) { this._error = 'Keep each item under 80 characters.'; this._render(); return; }
     input.value = '';
-    this._send({action: 'add', names});
+    // The list takes 20 names per change, so a long pasted list goes in batches.
+    for (let start = 0; start < names.length; start += 20) {
+      await this._send({action: 'add', names: names.slice(start, start + 20)});
+      if (this._error) break;
+    }
   }
 
   _clear() {
@@ -214,7 +221,7 @@ class DeclanShoppingPanel extends HTMLElement {
       </style>
       <header><span class="menu"></span><h1>Shopping</h1>${left === null ? '' : `<span class="count">${left} to get</span>`}</header>
       <main>
-        <form autocomplete="off"><input name="item" type="text" maxlength="400" enterkeyhint="done"
+        <form autocomplete="off"><input name="item" type="text" maxlength="4000" enterkeyhint="done"
           placeholder="Add items (milk, eggs, bread)" aria-label="Add items"><button type="submit">Add</button></form>
         ${this._error ? `<p class="error" role="alert">${escapeHtml(this._error)}</p>` : ''}
         ${this._body()}
@@ -226,7 +233,7 @@ class DeclanShoppingPanel extends HTMLElement {
     const input = this.shadowRoot.querySelector('input[name="item"]');
     input.value = typed;
     if (focused) input.focus();
-    this.shadowRoot.querySelector('form').addEventListener('submit', (event) => { event.preventDefault(); this._add(event.target); });
+    this.shadowRoot.querySelector('form').addEventListener('submit', (event) => { event.preventDefault(); this._add(); });
     this.shadowRoot.querySelectorAll('[data-toggle]').forEach((button) => button.addEventListener('click', () => this._toggle(button.dataset.toggle)));
     this.shadowRoot.querySelectorAll('[data-edit]').forEach((button) => button.addEventListener('click', () => {
       this._editing = this._editing === button.dataset.edit ? null : button.dataset.edit;

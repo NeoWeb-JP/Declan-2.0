@@ -32,7 +32,7 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_CAR_NAME` | Also in Settings → Household → Car; a value saved there wins. What Declan calls the car, e.g. `the Peugeot` (FUT-31). Default `the car` | Set in Settings instead |
 | `DECLAN_CAR_BATTERY_ENTITY` | Also in Settings → Household → Car. The car's battery `sensor` entity for "is the car charged?" (FUT-31). Unset: answers come from the Pod Point alone | Set in Settings instead |
 | `DECLAN_CAR_IN_SUNRISE` | Also in Settings → Household → Car. `off` stops the sunrise wake-up mentioning the car (FUT-31/FUT-45). Default on | Set in Settings instead |
-| `DECLAN_BRIEFING` | Also in Settings → Household → Morning briefing. What the briefing covers: comma-separated from `weather,calendar,car,bins` (FUT-29). Default all four | Set in Settings instead |
+| `DECLAN_BRIEFING` | Also in Settings → Household → Morning briefing. What the briefing covers: comma-separated from `weather,calendar,dinner,car,bins` (FUT-29; `dinner` is tonight's dinner from the Paprika meal plan). Default all five | Set in Settings instead |
 | `DECLAN_BRIEFING_CALENDARS` | Also in Settings. Comma-separated `calendar` entities for the briefing. Unset: every calendar except the bins one | Set in Settings instead |
 | `DECLAN_BINS_ENTITY` | Also in Settings. The bin collection `calendar` or `sensor` entity. Unset: no bin line | Set in Settings instead |
 | `DECLAN_BRIEFING_IN_GOOD_MORNING` | Also in Settings. `off` stops the briefing following Good Morning. Default on | Set in Settings instead |

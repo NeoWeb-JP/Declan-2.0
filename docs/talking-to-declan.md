@@ -75,7 +75,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "Find my phone", "I can't find my phone": with more than one phone in the house, Declan asks whose (he can't tell voices apart reliably yet)
 - It rings even on silent on Android. An iPhone on silent only rings if critical alerts are allowed for the Home Assistant app (iPhone Settings → Notifications → Home Assistant → Critical Alerts)
 
-**Morning briefing** (Settings → Household → Morning briefing):
+**Morning briefing** (Settings → Household → Morning briefing; tick Dinner for tonight's dinner from the Paprika meal plan):
 - "What's my day look like?", "morning briefing", "brief me"
 - About 15 seconds: today's weather, the bins if they go out today or tomorrow, today's calendar and the car. Anything missing is skipped
 - Also said after Good Morning (switch it off in Settings). Guests only get the weather and bins
@@ -123,6 +123,14 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "What's on the shopping list?", "what do we need?"
 - "Take milk off the list", "tick off eggs"
 - "Add call the plumber to my to-do list", "read me the to-do list"
+
+**Recipes** (from Paprika through Home Assistant; the recipe goes up on the Recipe page of the kiosk that heard you, else the kitchen's):
+- "Show me the banana bread recipe", "pull up the recipe for flapjacks on the lounge screen", "how do I make flapjacks?"
+- "What can I make with chicken and rice?", "find me a quick pasta recipe" (quick = 30 minutes), "any curry recipes under 45 minutes?", "what should we cook tonight?": up to three names, then "the second one" or say its name
+- While cooking: "next step" (or just "next"), "previous step", "repeat that", "step 4", "start cooking", "read the ingredients", "how much flour?", "close the recipe". A step like "bake for 40 minutes" gets "Want a 40-minute timer?": say yes
+- "Add the banana bread ingredients to the shopping list", or "add the ingredients to the shopping list" while one is open (quantities are taken off; water, salt and pepper are skipped)
+- "What's for dinner tonight?", "what's for tea tomorrow?", "what's on the meal plan?" (Paprika's meal plan), then "yes" to put the recipe up; "show tonight's dinner"
+- On the kiosk: tap Next, Back, any step, or Done. The Recipe page is also in the Home Assistant sidebar.
 
 **Pantry** (local and free; low or finished things go on the shopping list):
 - "We've got 6 tins of chopped tomatoes", "I bought 2 bags of rice"
