@@ -154,7 +154,7 @@ def valid_themes(value):
 HOUSE_INFO_KEYS = frozenset({"car_name", "car_battery", "car_in_sunrise", "briefing", "calendars", "bins",
                              "briefing_in_good_morning", "calendar_announcements", "morning_greeting",
                              "morning_music", "announce_where_people_are", "bin_night", "leave_now"})
-BRIEFING_ITEMS = frozenset({"weather", "calendar", "car", "bins"})
+BRIEFING_ITEMS = frozenset({"weather", "calendar", "dinner", "car", "bins"})
 
 
 def _items(value):

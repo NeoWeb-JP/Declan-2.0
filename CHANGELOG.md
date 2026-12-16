@@ -4,6 +4,17 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Recipes from Paprika, on the kiosk screen, hands-free.** Declan finds your Paprika recipes through Home Assistant and puts them on a new **Recipe** page on the kiosk that heard you (or the kitchen's): ingredients on the left, steps on the right with the current one large. It follows you as you cook, and you can tap Next, Back, any step or Done.
+  - **Say:** "show me the banana bread recipe", "what can I make with chicken and rice?", "find me a quick pasta recipe", then "the second one". While cooking: "next step", "previous step", "repeat that", "step 4", "read the ingredients", "how much flour?", "close the recipe". Each step pushes the kiosk's screensaver back.
+  - **Timers from steps:** a step like "bake for 50-55 minutes" gets "Want a 50-minute timer?". Say yes and it's set as a named timer ("banana bread") on that kiosk.
+  - **Shopping:** "add the banana bread ingredients to the shopping list" adds the ingredients without quantities, skipping water, salt and pepper and anything already on the list.
+  - **Meal plan:** "what's for dinner tonight?", "what's for tea tomorrow?", "what's on the meal plan?", then "yes" puts the recipe up. **Dinner** is a new item in Settings → Household → Morning briefing ("Dinner tonight: Spinach Dal."). Paprika's meal plan calendars are left out of "On the calendar" and calendar announcements, so meals aren't announced as events.
+  - Quips come from the personality sliders and rest like all sass; the polite versions are used in Guest mode.
+  - **Manual steps:** install the Paprika integration from `NeoWeb-JP/paprika-ha` (HACS custom repository) and turn on **Recipe search** under its Configure button. Update the Declan 2.0 integration and restart Home Assistant (that adds the Recipe page). On each kiosk, check Settings → ESPHome → **Expose kiosk entities** is on, then restart the kiosk app so its Dashboard view list includes the Recipe page. Tick **Dinner** in Settings → Household → Morning briefing if you want it there.
+
+- **The Shopping page's Add button works again, and takes long lists.** Add did nothing in Chrome 159 (the page couldn't read its own box). The box also cut a pasted list off at 400 characters, and only the first 20 items were ever sent. Now it reads the box directly, takes up to 4,000 characters (about 100 items, duplicates dropped), and sends them in batches of 20.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant, then refresh the Shopping page.
+
 - **Timers now live on the Kiosk Satellite that heard you.** Declan still understands every timer request ("set a pasta timer for 8 minutes", "boerewors 12 minutes, chops 8", "how long on the chops?", "add 2 minutes to the pasta timer", "cancel the chops timer"), but hands the timer to the kiosk. It counts down full screen, rings with the kiosk's timer sound, and "stop" or Dismiss silences it. The kiosk's **Silence after** and **Dismiss after** settings stop it ringing forever. Home Assistant holds it, so a Declan restart doesn't lose it, and it shows on the kiosk's Timers card.
   - "List timers" and "how much time is left…" cover the kiosks' timers and Declan's together.
   - Declan keeps a timer himself only where a kiosk can't take it: a satellite that isn't a Kiosk Satellite, a kiosk whose ESPHome actions he couldn't match to it (it's logged), or a kiosk that refuses. **Reminders stay Declan's** (they speak a message and go to your phone).

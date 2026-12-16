@@ -9,7 +9,8 @@ car_battery: the car's battery sensor (e.g. sensor.vr3ukzkxzmj747298_battery).
 car_in_sunrise: say one line about the car in the sunrise wake-up's good
     morning (FUT-45). Default on; needs the charger or battery sensor.
 briefing: what the morning briefing covers (FUT-29), comma-separated from
-    weather, calendar, car, bins. Default all four; empty turns it off.
+    weather, calendar, dinner, car, bins. Default all five; empty turns it off.
+    dinner is tonight's dinner from the Paprika meal plan.
 calendars: comma-separated calendar entities for the briefing. Empty: every
     calendar except the bins one.
 bins: the bin collection calendar or sensor (calendar.bins, sensor.recycling).
@@ -50,11 +51,11 @@ ENVIRONMENT = {"car_name": "DECLAN_CAR_NAME", "car_battery": "DECLAN_CAR_BATTERY
                "announce_where_people_are": "DECLAN_ANNOUNCE_WHERE_PEOPLE_ARE", "bin_night": "DECLAN_BIN_NIGHT",
                "leave_now": "DECLAN_LEAVE_NOW"}
 DEFAULTS: dict[str, object] = {"car_name": "the car", "car_battery": "", "car_in_sunrise": True,
-                               "briefing": "weather,calendar,car,bins", "calendars": "", "bins": "",
+                               "briefing": "weather,calendar,dinner,car,bins", "calendars": "", "bins": "",
                                "briefing_in_good_morning": True, "calendar_announcements": True,
                                "morning_greeting": True, "morning_music": "something good",
                                "announce_where_people_are": True, "bin_night": True, "leave_now": True}
-BRIEFING_ITEMS = ("weather", "calendar", "car", "bins")
+BRIEFING_ITEMS = ("weather", "calendar", "dinner", "car", "bins")
 _CALENDAR = re.compile(r"(?:calendar\.[a-z0-9_]{1,100}|icloud\.[a-z0-9_]{1,60})")
 _BINS = re.compile(r"(?:(?:calendar|sensor)\.[a-z0-9_]{1,100}|icloud\.[a-z0-9_]{1,60})")
 _ON = frozenset({"1", "true", "yes", "on"})
@@ -130,7 +131,7 @@ def save(payload, path=None):
     if (not isinstance(payload, dict) or not payload or not set(payload) <= set(DEFAULTS)
             or not all(_valid(key, value) for key, value in payload.items())):
         raise ValueError("Use a car name of up to 30 letters or numbers, a sensor entity for the car battery "
-                         "(like sensor.car_battery) or nothing, briefing items from weather, calendar, car and bins, "
+                         "(like sensor.car_battery) or nothing, briefing items from weather, calendar, dinner, car and bins, "
                          "calendar entities for the briefing, a calendar or sensor for the bins, and up to 60 letters "
                          "or numbers for the morning music.")
     kept = {key: value for key, value in _saved(path).items() if key in DEFAULTS and _valid(key, value)}

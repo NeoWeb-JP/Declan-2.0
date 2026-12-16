@@ -101,6 +101,10 @@ class BriefingTests(BriefingTestCase):
         self.assertIn("/api/template", ha.paths)
         house_info.save({"calendars": "calendar.family"})
         _, ha = self.brief()
+        # Named calendars aren't looked up: the only templates are the car and the Paprika meal plan (dinner).
+        self.assertEqual(ha.paths.count("/api/template"), 2)
+        house_info.save({"briefing": "weather,calendar,car,bins"})
+        _, ha = self.brief()
         self.assertEqual(ha.paths.count("/api/template"), 1)  # only the car
 
     def test_reads_only_configured_sources(self):

@@ -72,3 +72,22 @@ test('adds several items at once and moves one to another aisle', async (t) => {
   assert.deepEqual(calls.at(-1)[2], {action: 'move', id: '1123456789abcdef', aisle: 'Other'});
   assert.equal(root.querySelector('.error').textContent, 'Unknown aisle.');
 });
+
+test('a long pasted list goes in batches of 20 even when form lookups fail', async (t) => {
+  const {root, calls, state} = page(t, LISTING);
+  await flush();
+  const form = root.querySelector('form');
+  // Chrome 159 (16 Dec 2026): form.elements came back without the box's value, so Add did nothing.
+  Object.defineProperty(form, 'elements', {value: {namedItem: () => ({})}});
+  const names = Array.from({length: 46}, (_, index) => `Item ${index + 1}`);
+  const input = root.querySelector('input[name="item"]');
+  assert.equal(input.getAttribute('maxlength'), '4000');
+  input.value = [...names, 'Item 1'].join(', ');
+  form.dispatchEvent(new form.ownerDocument.defaultView.Event('submit', {cancelable: true}));
+  for (let wait = 0; wait < 10; wait++) await flush();
+  const adds = calls.filter((call) => call[0] === 'POST').map((call) => call[2].names);
+  assert.deepEqual(adds.map((batch) => batch.length), [20, 20, 6]);
+  assert.deepEqual(adds.flat(), names, 'every item once, in order');
+  assert.equal(state.listing.items.filter((item) => !item.done).length, 2 + 46);
+  assert.equal(root.querySelector('input[name="item"]').value, '');
+});

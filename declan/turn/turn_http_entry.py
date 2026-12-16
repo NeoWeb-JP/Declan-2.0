@@ -43,6 +43,9 @@ def handle_post(handler, *, services):
     from declan.music import music
     agent_on = _conversation_enabled(general_chat)
     morning_answer = _morning_answer_match(effective_message, satellite or origin_device)
+    recipe_request = (_recipe_match(effective_message, satellite or origin_device)
+                      if morning_answer is None else None)
+    recipe_listen = False
     help_request = local_help.match(effective_message) if morning_answer is None else None
     from declan.turn import christmas, whereabouts
     christmas_request = christmas.match(effective_message) if help_request is None else None
@@ -80,6 +83,10 @@ def handle_post(handler, *, services):
     if morning_answer is not None:
         # FUT-80: "yes" (or "no") to the morning greeting's offer of music everywhere.
         dispatch_result = _morning_answer(morning_answer, dispatch)
+    elif recipe_request is not None and (recipe_answer := _recipe(
+            recipe_request, services, satellite or origin_device, dispatch)) is not None:
+        # Recipes from Paprika on the kiosk screen, hands-free steps, the meal plan.
+        dispatch_result, recipe_listen = recipe_answer
     elif help_request is not None:
         dispatch_result = _local_help(handler, body, help_request, origin_device=origin_device,
                                       satellite=satellite, services=services, conversation_on=agent_on)
@@ -169,6 +176,10 @@ def handle_post(handler, *, services):
         dispatch_result=dispatch_result, services=services,
     )
     wire = response.to_wire()
+    if recipe_listen:
+        # "Which one?", "Want a 40-minute timer?", "Want the recipe up?": listen for the answer.
+        wire["continue_conversation"] = True
+        wire["follow_up_timeout"] = 10
     if agent_turn is not None:
         if agent_turn.follow_up:
             # Keep the microphone open for the answer to Declan's question.
@@ -207,6 +218,40 @@ def _intercom(request, services, origin):
     from declan.turn import conversation_entry
     result = intercom.result(request, services.ha_device_connection(), origin=origin)
     return None if result is None else conversation_entry._result_factory(result.reply, result.outcome)
+
+
+def _recipe_match(message, origin):
+    from declan.turn import recipes
+    try:
+        return recipes.match(message, origin if isinstance(origin, str) else None)
+    except (OSError, ValueError) as error:
+        LOGGER.warning("Recipes unavailable (%s)", type(error).__name__)
+        return None
+
+
+def _recipe(request, services, origin, dispatch):
+    """(dispatch result, keep listening) for a recipe request; None lets the rest of Declan answer."""
+    from declan.core.execution_results import Outcome
+    from declan.ha import ha_reads, household_language, todo_lists
+    from declan.turn import conversation_entry, recipes
+    try:
+        connection = services.ha_device_connection()
+    except (OSError, ValueError, TypeError, AttributeError):
+        connection = None
+
+    def add_to_list(item):
+        return todo_lists.add_to_shopping(connection, item)
+    try:
+        result = recipes.answer(request, connection=connection,
+                                origin=origin if isinstance(origin, str) else None,
+                                guest=ha_reads.guest(services), dispatch=dispatch, add_to_list=add_to_list)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        LOGGER.warning("Recipe request failed (%s)", type(error).__name__)
+        return (conversation_entry._result_factory("I couldn't get to the recipes just now.", Outcome.FAILED),
+                False)
+    if result is None:
+        return None
+    return conversation_entry._result_factory(household_language.render(result.reply), result.outcome), result.listen
 
 
 def _morning_answer_match(message, origin):

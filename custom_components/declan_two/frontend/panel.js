@@ -740,12 +740,13 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <p class="icloud-status muted" role="status" aria-live="polite"></p>
                 </details>
                 <details class="house-info"><summary>Morning briefing, calendar announcements and morning greeting</summary>
-                  <p class="muted">"What's my day look like?" (and after Good Morning, if ticked): the weather, bins when they go out today or tomorrow, today's calendar and the car, in about 15 seconds. Guests only get the weather and bins. Anything missing or not answering is skipped.</p>
+                  <p class="muted">"What's my day look like?" (and after Good Morning, if ticked): the weather, bins when they go out today or tomorrow, today's calendar, tonight's dinner from the Paprika meal plan and the car, in about 15 seconds. Guests only get the weather and bins. Anything missing or not answering is skipped.</p>
                   <form class="house-info-form briefing-form">
                     <fieldset><legend>Include</legend>
                       <label class="household-toggle"><input type="checkbox" name="briefing_weather"> Weather</label>
                       <label class="household-toggle"><input type="checkbox" name="briefing_bins"> Bins</label>
                       <label class="household-toggle"><input type="checkbox" name="briefing_calendar"> Calendar</label>
+                      <label class="household-toggle"><input type="checkbox" name="briefing_dinner"> Dinner (Paprika meal plan)</label>
                       <label class="household-toggle"><input type="checkbox" name="briefing_car"> Car</label>
                     </fieldset>
                     <label>Calendars<input name="calendars" type="text" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Empty: all calendars, e.g. icloud.family, calendar.work"></label>
@@ -3274,7 +3275,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     const status = this.shadowRoot.querySelector('.briefing-status');
     if (!info || !info.settings || typeof info.settings.briefing !== 'string') { status.textContent = 'Could not read the briefing settings.'; return; }
     const items = info.settings.briefing.split(',').map(item => item.trim());
-    for (const item of ['weather', 'bins', 'calendar', 'car']) form.elements.namedItem(`briefing_${item}`).checked = items.includes(item);
+    for (const item of ['weather', 'bins', 'calendar', 'dinner', 'car']) form.elements.namedItem(`briefing_${item}`).checked = items.includes(item);
     form.elements.namedItem('calendars').value = info.settings.calendars || '';
     form.elements.namedItem('bins').value = info.settings.bins || '';
     form.elements.namedItem('briefing_in_good_morning').checked = info.settings.briefing_in_good_morning === true;
@@ -3288,7 +3289,7 @@ class DeclanTwoNativePanel extends HTMLElement {
   async saveBriefing() {
     const form = this.shadowRoot.querySelector('.briefing-form');
     const status = this.shadowRoot.querySelector('.briefing-status');
-    const briefing = ['weather', 'calendar', 'car', 'bins'].filter(item => form.elements.namedItem(`briefing_${item}`).checked).join(',');
+    const briefing = ['weather', 'calendar', 'dinner', 'car', 'bins'].filter(item => form.elements.namedItem(`briefing_${item}`).checked).join(',');
     try {
       const response = await this._hass.callApi('POST', 'declan_two/household', {save_house_info: {
         briefing, calendars: form.elements.namedItem('calendars').value.trim(),
