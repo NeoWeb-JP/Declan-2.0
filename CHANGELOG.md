@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Good Morning also brings the utility room spotlights up to 10%.** It checks they came on at that level, alongside the lounge wall lights and the dining room lights, and the routine only counts as a full success when all three are confirmed.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Good Morning script syncs (it replaces the copy in Home Assistant).
+
 - **Declan reads your iCloud calendars himself.** The briefing, calendar announcements, bin night and the morning greeting no longer depend on Home Assistant's iCloud or CalDAV integrations, which kept logging out.
   - **Sign-in:** Settings → Household → iCloud calendars takes your Apple ID email and an **app-specific password** (appleid.apple.com → Sign-In and Security → App-Specific Passwords). Those don't expire unless you change your Apple ID password or revoke them. Saving checks with iCloud straight away and says in plain words if it's refused. The password is stored on Declan's side only (file permissions 0600) and never sent back to the panel.
   - **Calendars:** after signing in, tick the calendars Declan should read (all of them at first). They're called `icloud.name`, for example `icloud.edd_jaco`, and can go in the briefing's Calendars and Bin collections boxes like any calendar entity. Left empty, "all calendars" now includes them.
