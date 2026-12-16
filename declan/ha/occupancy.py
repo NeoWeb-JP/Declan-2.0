@@ -50,6 +50,12 @@ def rooms(call, satellites):
             and len(row) == 3 and isinstance(row[0], str) and type(row[1]) is bool and type(row[2]) is bool}
 
 
+def caller(connection, *, timeout=8):
+    """A ``call(path, data=None)`` for Declan's usual (url, headers, opener) connection."""
+    from declan.ha import ha_reads
+    return lambda path, data=None: ha_reads.call(connection, path, data, timeout=timeout)
+
+
 def where_people_are(call, satellites):
     """The satellites to announce on: occupied rooms and rooms Declan can't tell about, else all of them."""
     satellites = list(dict.fromkeys(satellites))

@@ -3273,7 +3273,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     list.replaceChildren();
     if (!Array.isArray(rows)) { status.textContent = 'Could not ask Home Assistant about the satellites.'; return; }
     status.textContent = rows.length ? '' : 'No Assist satellites in Home Assistant.';
-    const labels = {audio: 'Play audio', announce: 'Announcements', reply: 'Listen for a reply', screen: 'Show pictures', dip: "Dip the room's music for announcements"};
+    const labels = {audio: 'Play audio', announce: 'Announcements', reply: 'Listen for a reply', screen: 'Show pictures'};
     for (const row of rows) {
       const item = document.createElement('form'); item.className = 'fresh-line satellite-row';
       const name = document.createElement('strong'); name.textContent = row.area || row.name || row.entity_id;

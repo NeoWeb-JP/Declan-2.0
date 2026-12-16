@@ -23,9 +23,9 @@ import re
 from pathlib import Path
 
 PATH = Path(__file__).resolve().parents[2] / ".data" / "satellite-capabilities.json"
-CAPABILITIES = ("audio", "announce", "reply", "screen", "dip")
+CAPABILITIES = ("audio", "announce", "reply", "screen")
 LABELS = {"audio": "play audio", "announce": "take announcements", "reply": "listen for a reply",
-          "screen": "show pictures", "dip": "dip the room's music for announcements"}
+          "screen": "show pictures"}
 ANNOUNCE, START_CONVERSATION = 1, 2  # AssistSatelliteEntityFeature
 _SATELLITE = re.compile(r"assist_satellite\.[a-z0-9_]{1,80}")
 _TEMPLATE = (
@@ -68,8 +68,7 @@ def read(fetch, *, path=None):
             continue
         entity, area, name, state, features, players = row
         detected = {"audio": players > 0, "announce": bool(features & ANNOUNCE),
-                    "reply": bool(features & START_CONVERSATION), "screen": False,
-                    "dip": True}
+                    "reply": bool(features & START_CONVERSATION), "screen": False}
         override = overrides.get(entity, {})
         satellites.append({"entity_id": entity, "area": area, "name": name, "state": state, "detected": detected,
                            "overrides": override, "capabilities": {**detected, **override}})
@@ -90,7 +89,7 @@ def save(entity_id, overrides, *, path=None):
         raise ValueError("That isn't an Assist satellite.")
     if (not isinstance(overrides, dict) or not set(overrides) <= set(CAPABILITIES)
             or not all(value is None or type(value) is bool for value in overrides.values())):
-        raise ValueError("Capabilities are audio, announce, reply, screen and dip: on, off or automatic.")
+        raise ValueError("Capabilities are audio, announce, reply and screen: on, off or automatic.")
     path = Path(PATH if path is None else path)
     data = _overrides(path)
     current = {**data.get(entity_id, {}), **overrides}
@@ -120,9 +119,8 @@ def from_connection(connection):
 def describe(row):
     """'The kitchen can play audio, take announcements and listen for a reply, but can't show pictures.'"""
     place = f"The {row['area'].casefold()}" if row["area"] else row["name"] or row["entity_id"]
-    spoken = [key for key in CAPABILITIES if key != "dip"]  # a setting, not something the satellite does
-    yes = [LABELS[key] for key in spoken if row["capabilities"][key]]
-    no = [LABELS[key] for key in spoken if not row["capabilities"][key]]
+    yes = [LABELS[key] for key in CAPABILITIES if row["capabilities"][key]]
+    no = [LABELS[key] for key in CAPABILITIES if not row["capabilities"][key]]
 
     def join(items):
         return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]

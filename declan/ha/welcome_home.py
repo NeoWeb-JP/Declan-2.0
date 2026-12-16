@@ -136,10 +136,9 @@ def welcome(connection, people, *, dog=False, entity_id=None, now=None, choose=N
     if quiet:
         return ""
     text = compose(people, dog=bool(dog), now=now, choose=choose)
-    from declan.ha import briefing, music_dip
-    with music_dip.around(music_dip.caller(connection), [satellite]):
-        briefing.ha_reads.call(connection, "/api/services/assist_satellite/announce",
-                               {"entity_id": satellite, "message": text, "preannounce": False}, timeout=60)
+    from declan.ha import briefing
+    briefing.ha_reads.call(connection, "/api/services/assist_satellite/announce",
+                           {"entity_id": satellite, "message": text, "preannounce": False}, timeout=60)
     return text
 
 
