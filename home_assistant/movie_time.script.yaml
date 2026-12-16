@@ -30,6 +30,7 @@ sequence:
         {% else %}unknown{% endif %}
   - variables:
       starting: "{{ direction | trim == 'start' }}"
+      daytime: "{{ is_state('sun.sun', 'above_horizon') }}"
       movie_music_players: []
       movie_room_lights: []
   - if:
@@ -129,14 +130,19 @@ sequence:
         continue_on_error: true
         target:
           entity_id: media_player.toptro_vg03f3_037f0808_television
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id:
-          - light.lounge_spotlights
-          - light.living_room_wall_lights
-        data:
-          brightness_pct: 20
+      - alias: Bring the lounge lights up only after dark
+        if:
+          - condition: template
+            value_template: "{{ not daytime }}"
+        then:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id:
+              - light.lounge_spotlights
+              - light.living_room_wall_lights
+            data:
+              brightness_pct: 20
       - wait_template: >-
           {{ states('media_player.toptro_vg03f3_037f0808_television') in ['off', 'standby'] }}
         timeout: "00:00:08"
@@ -178,10 +184,11 @@ sequence:
              status='confirmed' if confirmed else 'unverified',
              detail=movie_player_end_state if not starting and entity.startswith('media_player.') else states(entity))] %}
         {% endfor %}
-        {% for entity, expected_on, percent in [
+        {% set lights_checked = [('light.lightsaber', starting, 40)] if not starting and daytime else [
           ('light.lounge_spotlights', not starting, 20),
           ('light.living_room_wall_lights', not starting, 20),
           ('light.lightsaber', starting, 40)] %}
+        {% for entity, expected_on, percent in lights_checked %}
           {% set brightness = state_attr(entity, 'brightness') %}
           {% set confirmed = is_state(entity, 'off') if not expected_on else
             (is_state(entity, 'on') and is_number(brightness)
@@ -217,6 +224,7 @@ sequence:
         routine_id: "{{ routine_id | default('') }}"
         guest_mode: "{{ states('input_boolean.guest_mode') }}"
         resolved_action: "{{ direction | trim }}"
+        daytime: "{{ daytime }}"
         outcome: >-
           {% set required_steps = movie_steps | selectattr('required') | list %}
           {% set verified = required_steps | selectattr('status', 'eq', 'confirmed') | list | count %}

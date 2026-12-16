@@ -4,6 +4,11 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Movie Time leaves the lounge lights off in daylight, and its replies go the right way round.**
+  - **Daylight:** ending Movie Time only brings the lounge spotlights and wall lights up to 20% when the sun is down (`sun.sun` isn't `above_horizon`). In daylight they're left alone and aren't checked in the result.
+  - **Replies:** Declan's fresh-line top-ups were asked for "movie night (start)", "movie night (end)" or "movie night (toggle)", which was too vague, so some generated lines said the opposite of what was happening (credits rolling while the film was starting). The AI is now told plainly that the film is starting or ending, and for a plain "movie time" (where Home Assistant decides the direction) that the line mustn't say either way. Sexy Time gets the same fix. The lines learned under the old topics for both are forgotten once, the first time Declan starts.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Movie Time script syncs.
+
 - **Movie Time now stops the music and darkens the kitchen and utility room.** When Movie Time starts, it stops every Music Assistant player that is playing, paused or buffering, and turns off every light in the Kitchen and Utility Room areas (plus `light.kitchen_kitchen_switch_light_1` and `light.utility_room_spotlights`, in case they have no area). Ending Movie Time doesn't turn them back on. These show in the routine's result as optional steps, so slow cloud-bridged lights don't turn a good start into a partial one.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Movie Time script syncs.
 

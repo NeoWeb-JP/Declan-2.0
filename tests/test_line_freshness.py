@@ -121,9 +121,40 @@ class ValidationTests(unittest.TestCase):
                 self.assertIsNone(line_freshness.valid_line(line, existing))
 
     def test_topics(self):
-        self.assertEqual(line_freshness.topic_for("home", "movie", "start"), "movie night (start)")
+        self.assertEqual(line_freshness.topic_for("home", "movie", "start"),
+                         "starting movie night: the screen is coming down and the film is about to begin")
+        self.assertIn("ending movie night", line_freshness.topic_for("guest", "movie", "end"))
+        self.assertIn("must not say", line_freshness.topic_for("home", "movie", "toggle"))
+        self.assertIn("starting the romantic", line_freshness.topic_for("home", "sexy", "start"))
+        self.assertEqual(line_freshness.topic_for("movie"), "movie night")
         self.assertEqual(line_freshness.topic_for("weather"), "after giving the weather")
         self.assertIsNone(line_freshness.topic_for("unknown"))
+
+
+class MisdirectedLineCleanupTests(unittest.TestCase):
+    def test_old_movie_and_sexy_request_lines_are_forgotten_once(self):
+        path = Path(self.enterContext(TemporaryDirectory())) / "line-freshness.sqlite3"
+        old = sqlite3.connect(path)
+        old.execute("CREATE TABLE generated (key TEXT NOT NULL, line TEXT NOT NULL, created REAL NOT NULL, "
+                    "PRIMARY KEY (key, line))")
+        old.execute("CREATE TABLE attempts (key TEXT PRIMARY KEY, at REAL NOT NULL)")
+        rows = [("policy:home:movie:start", "That's a wrap."), ("abc|policy:guest:movie:toggle", "Credits rolling."),
+                ("policy:home:sexy:end", "Lights up."), ("policy:home:morning", "Up you get."),
+                ("personality:movie_end", "Closing credits.")]
+        old.executemany("INSERT INTO generated VALUES (?, ?, 0)", rows)
+        old.execute("INSERT INTO attempts VALUES ('policy:home:movie:start', 0)")
+        old.commit()
+        old.close()
+        line_freshness._connect(path).close()
+        kept = sqlite3.connect(path)
+        self.addCleanup(kept.close)
+        self.assertEqual(sorted(kept.execute("SELECT key FROM generated")),
+                         [("personality:movie_end",), ("policy:home:morning",)])
+        self.assertEqual(list(kept.execute("SELECT key FROM attempts")), [])
+        kept.execute("INSERT INTO generated VALUES ('policy:home:movie:start', 'Fresh and right.', 1)")
+        kept.commit()
+        line_freshness._connect(path).close()
+        self.assertIn(("policy:home:movie:start",), list(kept.execute("SELECT key FROM generated")))
 
 
 class TopUpTests(unittest.TestCase):

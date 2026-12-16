@@ -76,7 +76,9 @@ TOPICS = {
     "memory": "after repeating what someone said earlier",
     "mixed_lighting": "after a lights request that only partly went to plan",
     "partial_lighting": "after a lights request that only partly went to plan",
-    "movie_start": "starting movie night", "movie_end": "ending movie night", "movie": "movie night",
+    "movie_start": "starting movie night: the screen is coming down and the film is about to begin",
+    "movie_end": "ending movie night: the film is over and the cinema is being packed away",
+    "movie": "movie night",
     "sexy_time_start": "starting the romantic bedroom mood (sexy time)",
     "sexy_time_end": "ending the romantic bedroom mood (sexy time)", "sexy": "the romantic bedroom mood (sexy time)",
     "time": "after telling someone the time", "weather": "after giving the weather",
@@ -87,13 +89,28 @@ TOPICS = {
 }
 
 
+# Movie Time and Sexy Time requests are replied to before Home Assistant has
+# worked out a toggle's direction, so their topics say plainly which way the
+# routine is going, or that a toggle line must not say either way.
+_DIRECTED_TOPICS = {
+    ("movie", "start"): TOPICS["movie_start"],
+    ("movie", "end"): TOPICS["movie_end"],
+    ("movie", "toggle"): ("accepting a movie night request; the house works out whether the film is starting "
+                          "or ending, so the line must not say or hint which (no closing credits, no opening scene)"),
+    ("sexy", "start"): TOPICS["sexy_time_start"],
+    ("sexy", "end"): TOPICS["sexy_time_end"],
+    ("sexy", "toggle"): ("accepting a request for the romantic bedroom mood (sexy time); the line must not say "
+                         "whether it is starting or ending"),
+}
+
+
 def topic_for(*parts):
     """The first part that names a known category, with its action if it has one."""
     names = [str(part) for part in parts if isinstance(part, str)]
     for name in names:
         if name in TOPICS:
             action = next((other for other in names if other in {"start", "end", "toggle"}), None)
-            return TOPICS[name] + (f" ({action})" if action and name in {"movie", "sexy"} else "")
+            return _DIRECTED_TOPICS.get((name, action), TOPICS[name])
     return None
 
 _PERSONA = """Declan is a rude, direct, sarcastic butler: roasts, swearing, cheeky innuendo and South African slang
@@ -125,7 +142,18 @@ def _connect(path=None):
                "created REAL NOT NULL, PRIMARY KEY (key, line))")
     db.execute("CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, at REAL NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS budget (month TEXT PRIMARY KEY, spent INTEGER NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS cleanups (name TEXT PRIMARY KEY)")
+    with db:
+        if db.execute("INSERT OR IGNORE INTO cleanups VALUES ('directed_routine_topics')").rowcount:
+            # Lines generated under the old "movie night (start)"-style topics
+            # sometimes went the wrong way round; forget them once.
+            for pattern in _MISDIRECTED_KEYS:
+                db.execute("DELETE FROM generated WHERE key LIKE ?", (pattern,))
+                db.execute("DELETE FROM attempts WHERE key LIKE ?", (pattern,))
     return db
+
+
+_MISDIRECTED_KEYS = ("policy:%:movie:%", "%|policy:%:movie:%", "policy:%:sexy:%", "%|policy:%:sexy:%")
 
 
 def _settings():
