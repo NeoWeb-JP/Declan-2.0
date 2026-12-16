@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Movie Time now stops the music and darkens the kitchen and utility room.** When Movie Time starts, it stops every Music Assistant player that is playing, paused or buffering, and turns off every light in the Kitchen and Utility Room areas (plus `light.kitchen_kitchen_switch_light_1` and `light.utility_room_spotlights`, in case they have no area). Ending Movie Time doesn't turn them back on. These show in the routine's result as optional steps, so slow cloud-bridged lights don't turn a good start into a partial one.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Movie Time script syncs.
+
 - **One broken calendar no longer silences the rest.** Declan used to ask Home Assistant for every calendar in one request, so when one failed (an expired iCloud login, a calendar whose integration was removed) the whole request failed: no calendar announcements, no "what's on my calendar?", no briefing calendar and no bin night reminder. He now reads each calendar on its own, skips any that fail and logs which (`Calendar read skipped calendar.x (...)`). All the calendars together get about twice the usual wait, so a hanging calendar can't hold up a reply. When no calendar answers at all, Declan still treats it as Home Assistant not answering and tries again next minute.
   - When Briefing calendars is left empty (all calendars), calendars that are `unavailable` or `unknown`, such as one from a disabled integration, are no longer picked.
   - No manual step.

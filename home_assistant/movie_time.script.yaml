@@ -30,6 +30,8 @@ sequence:
         {% else %}unknown{% endif %}
   - variables:
       starting: "{{ direction | trim == 'start' }}"
+      movie_music_players: []
+      movie_room_lights: []
   - if:
       - condition: template
         value_template: >-
@@ -62,12 +64,41 @@ sequence:
               entity_id: cover.living_room_projector_screen
             data:
               position: 83
+          - alias: Stop every Music Assistant player
+            variables:
+              movie_music_players: >-
+                {{ states.media_player
+                   | selectattr('entity_id', 'in', integration_entities('music_assistant'))
+                   | selectattr('state', 'in', ['playing', 'paused', 'buffering'])
+                   | map(attribute='entity_id') | list }}
+          - if:
+              - condition: template
+                value_template: "{{ movie_music_players | count > 0 }}"
+            then:
+              - action: media_player.media_stop
+                continue_on_error: true
+                target:
+                  entity_id: "{{ movie_music_players }}"
           - action: light.turn_off
             continue_on_error: true
             target:
               entity_id:
               - light.lounge_spotlights
               - light.living_room_wall_lights
+          - alias: Turn off every light in the Kitchen and Utility Room
+            variables:
+              movie_room_lights: >-
+                {{ (area_entities('Kitchen') + area_entities('Utility Room')
+                    + ['light.kitchen_kitchen_switch_light_1', 'light.utility_room_spotlights'])
+                   | select('match', 'light\\.') | select('has_value') | unique | list }}
+          - if:
+              - condition: template
+                value_template: "{{ movie_room_lights | count > 0 }}"
+            then:
+              - action: light.turn_off
+                continue_on_error: true
+                target:
+                  entity_id: "{{ movie_room_lights }}"
           - action: light.turn_on
             continue_on_error: true
             target:
@@ -164,6 +195,20 @@ sequence:
              entity_id=entity, required=true, status='confirmed' if confirmed else 'unverified',
              detail=states(entity))] %}
         {% endfor %}
+        {% if starting %}
+          {% for entity in movie_music_players %}
+            {% set result.steps = result.steps + [dict(target=state_attr(entity, 'friendly_name') or entity,
+               entity_id=entity, required=false,
+               status='confirmed' if states(entity) not in ['playing', 'buffering'] else 'unverified',
+               detail=states(entity))] %}
+          {% endfor %}
+          {% for entity in movie_room_lights %}
+            {% set result.steps = result.steps + [dict(target=state_attr(entity, 'friendly_name') or entity,
+               entity_id=entity, required=false,
+               status='confirmed' if is_state(entity, 'off') else 'unverified',
+               detail=states(entity))] %}
+          {% endfor %}
+        {% endif %}
         {{ result.steps }}
   - variables:
       movie_result:
@@ -173,8 +218,9 @@ sequence:
         guest_mode: "{{ states('input_boolean.guest_mode') }}"
         resolved_action: "{{ direction | trim }}"
         outcome: >-
-          {% set verified = movie_steps | selectattr('status', 'eq', 'confirmed') | list | count %}
-          {{ 'success' if verified == movie_steps | count else 'partial' if verified else 'unknown' }}
+          {% set required_steps = movie_steps | selectattr('required') | list %}
+          {% set verified = required_steps | selectattr('status', 'eq', 'confirmed') | list | count %}
+          {{ 'success' if verified == required_steps | count else 'partial' if verified else 'unknown' }}
         steps: "{{ movie_steps }}"
   - stop: Movie Time checks finished
     response_variable: movie_result
