@@ -2,6 +2,7 @@
 import json
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from declan.core.execution_results import Outcome
 from declan.ha import todo_lists
@@ -14,6 +15,13 @@ STATES = [
     {"entity_id": "todo.house_jobs", "state": "1", "attributes": {"friendly_name": "To-do"}},
     {"entity_id": "light.kitchen", "state": "on", "attributes": {}},
 ]
+
+
+class HomeAssistantList(unittest.TestCase):
+    """These tests cover a Home Assistant to-do list as the shopping list, not Declan's own."""
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(todo_lists, "uses_declan_list", return_value=False))
 
 
 class FakeHA:
@@ -60,7 +68,7 @@ class Opener(FakeHA):
         return Response(CHANGED)
 
 
-class ListTests(unittest.TestCase):
+class ListTests(HomeAssistantList):
     def run_phrase(self, phrase, opener):
         request = todo_lists.match(phrase)
         assert request is not None, phrase
@@ -155,7 +163,7 @@ class ListTests(unittest.TestCase):
 
 
 
-class LargeHouseTests(unittest.TestCase):
+class LargeHouseTests(HomeAssistantList):
     def test_lists_work_when_all_states_are_bigger_than_the_read_limit(self):
         # 26 Nov 2026: "add rice to the shopping list" said "I couldn't reach the shopping list"
         # because /api/states was cut off at 256 KB. Only the to-do lists are asked for now.
@@ -169,7 +177,7 @@ class LargeHouseTests(unittest.TestCase):
 
 
 
-class CheckTests(unittest.TestCase):
+class CheckTests(HomeAssistantList):
     def ask(self, phrase, items):
         request = todo_lists.match(phrase)
         assert request is not None, phrase

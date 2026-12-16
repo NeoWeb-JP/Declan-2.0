@@ -639,7 +639,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <label>Guest Wi-Fi password<input name="wifi_password" type="text" maxlength="63" autocomplete="off" spellcheck="false"></label>
                   <p class="muted">When anyone asks "what's the Wi-Fi password?" Declan reads these out (and they appear in History). Use a guest network. Leave empty to keep it secret.</p>
                   <label>Shopping list<input name="shopping_list" type="text" maxlength="105" autocomplete="off" spellcheck="false" placeholder="todo.shopping_list"></label>
-                  <p class="muted">The Home Assistant to-do list Declan means by "the shopping list", and where the pantry adds things that run low. To use your shared iPhone list, sync it into Home Assistant first (Home Assistant iPhone app → Settings → Reminders Sync), then enter that list's entity ID here, for example todo.shopping. Leave empty to use a list with "shopping" in its name.</p>
+                  <p class="muted">Leave empty to use Declan's own shopping list: sorted into supermarket aisles, open to everyone on the Shopping page in the sidebar, and shown in Home Assistant as todo.declan_shopping_list. The pantry adds things that run low to it. To use a Home Assistant to-do list instead, enter its entity ID here, for example todo.shopping.</p>
                   <fieldset class="household-people"><legend>People and pets</legend>
                     <label>First person's name (the cook)<input name="resident_one_name" type="text" maxlength="48" autocomplete="off"></label>
                     <label>Second person's name<input name="resident_two_name" type="text" maxlength="48" autocomplete="off"></label>
