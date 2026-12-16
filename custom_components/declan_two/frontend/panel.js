@@ -798,11 +798,6 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <pre class="heating-script-yaml"></pre>
                   </details>
                 </details>
-                <details class="satellites"><summary>Satellites</summary>
-                  <p class="muted">What each satellite can do. Declan reads this from Home Assistant; change it here if Home Assistant gets it wrong. Features check this list instead of assuming every satellite is the same. "Show pictures" can't be detected, so switch it on for satellites with a screen. "Dip the room's music" turns other speakers in the room down while Declan announces something there (timers, reminders, intercom, calendar); switch it off if that satellite's announcements come out too quiet (its music and voice share one speaker).</p>
-                  <p class="satellites-status muted" role="status" aria-live="polite"></p>
-                  <div class="fresh-lines-list satellites-list" aria-label="Satellites"></div>
-                </details>
                 <details class="fresh-lines"><summary>Lines Declan wrote</summary>
                   <p class="fresh-lines-status muted" role="status" aria-live="polite"></p>
                   <div class="fresh-lines-list" aria-label="Lines Declan wrote"></div>
@@ -2725,7 +2720,6 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.renderUsuals(response.usuals);
       this.renderThemes(response.themes);
       this.renderHouseInfo(response.house_info);
-      this.renderSatellites(response.satellites);
       this.renderPersonality(response.personality);
       this.renderRenewals(response.renewals);
       this.renderHeating(response.heating);
@@ -3264,44 +3258,6 @@ class DeclanTwoNativePanel extends HTMLElement {
     } catch (error) {
       const problem = error && (error.body?.error || error.error);
       status.textContent = problem && problem !== 'Invalid settings' ? problem : 'Could not save that. Check the values and try again.';
-    }
-  }
-
-  renderSatellites(rows) {
-    const list = this.shadowRoot.querySelector('.satellites-list');
-    const status = this.shadowRoot.querySelector('.satellites-status');
-    list.replaceChildren();
-    if (!Array.isArray(rows)) { status.textContent = 'Could not ask Home Assistant about the satellites.'; return; }
-    status.textContent = rows.length ? '' : 'No Assist satellites in Home Assistant.';
-    const labels = {audio: 'Play audio', announce: 'Announcements', reply: 'Listen for a reply', screen: 'Show pictures', dip: "Dip the room's music for announcements"};
-    for (const row of rows) {
-      const item = document.createElement('form'); item.className = 'fresh-line satellite-row';
-      const name = document.createElement('strong'); name.textContent = row.area || row.name || row.entity_id;
-      item.append(name);
-      const selects = {};
-      for (const [key, label] of Object.entries(labels)) {
-        if (!(key in row.detected)) continue;  // an older server without this capability
-        const wrap = document.createElement('label'); wrap.textContent = label;
-        const select = document.createElement('select');
-        const detected = row.detected[key] ? 'yes' : 'no';
-        for (const [value, text] of [['auto', `Automatic (${detected})`], ['on', 'Yes'], ['off', 'No']]) {
-          const option = document.createElement('option'); option.value = value; option.textContent = text; select.append(option);
-        }
-        select.value = key in row.overrides ? (row.overrides[key] ? 'on' : 'off') : 'auto';
-        selects[key] = select; wrap.append(select); item.append(wrap);
-      }
-      const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Save';
-      item.append(save);
-      item.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const change = {entity_id: row.entity_id};
-        for (const [key, select] of Object.entries(selects)) change[key] = select.value === 'auto' ? null : select.value === 'on';
-        try {
-          await this._hass.callApi('POST', 'declan_two/household', {save_satellite: change});
-          status.textContent = `Saved ${name.textContent}.`;
-        } catch { status.textContent = `Could not save ${name.textContent}.`; }
-      });
-      list.append(item);
     }
   }
 

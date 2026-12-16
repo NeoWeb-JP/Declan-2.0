@@ -7,6 +7,13 @@ This file records significant repository changes. Historical releases are availa
 - **No more "Calendar read skipped … (Home Assistant returned 500)" warnings.** With the briefing's Calendars box empty ("all calendars"), Declan also asked Home Assistant for its old CalDAV copies of the iCloud calendars, which keep failing. Once iCloud calendars are set up in Declan, Home Assistant's CalDAV calendars are left out, since Declan reads the same calendars from iCloud himself. Nothing changes until iCloud is set up, and calendars you list in the Calendars box by name are still read.
   - **Manual step:** none. When you're happy with the iCloud calendars, you can still remove Home Assistant's CalDAV integration.
 
+- **Kiosk Satellite ducks the music now, so Declan no longer does (FUT-10, FUT-86).** Kiosk Satellite turns the room's music down during every voice turn, announcement, timer and intercom call, then puts it back. Declan's own music dip did the same job a second time, so it's removed: timers, reminders, the intercom, calendar announcements, bin night, the morning greeting and welcomes now just speak. FUT-86 (keeping a dip through a restart) isn't needed any more.
+  - The **"Dip the room's music for announcements"** row is gone from Settings → Household → Satellites.
+  - **Before updating:** on each kiosk, check Kiosk Satellite → Settings → Music → **Player source**. It must be the speaker that plays that room's music (the kiosk itself through Sendspin, or the room's Music Assistant player), and **Duck volume during voice interactions** must be on. A room whose music plays on a speaker the kiosk doesn't follow won't dip any more.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant.
+
+- **Settings → Household → Satellites is gone.** It only existed to correct what Home Assistant reported, and everything is detected now: play audio, announcements and listening for a reply from Home Assistant as before, and **a screen from the kiosk's Screen entity** (Kiosk Satellite), which used to need switching on by hand. "What can the kitchen do?" still answers. Corrections saved there before are ignored.
+
 - **Good Morning also brings the utility room spotlights up to 10%.** It checks they came on at that level, alongside the lounge wall lights and the dining room lights, and the routine only counts as a full success when all three are confirmed.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Good Morning script syncs (it replaces the copy in Home Assistant).
 
