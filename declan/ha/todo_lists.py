@@ -3,14 +3,16 @@
 "Add milk and eggs to the shopping list", "what's on the shopping list?",
 "take milk off the list", "add 'call the plumber' to my to-do list".
 
-Items live in Home Assistant's to-do entities (todo.*), so they show up in the
-HA app on everyone's phones; Declan keeps no copy. "The list" means the
-shopping list. Long lists are summarised. Guests may add to and read the
+The shopping list is Declan's own (declan.turn.shopping_list), sorted into
+aisles, unless Settings -> Household names a Home Assistant to-do list for it.
+To-do lists live in Home Assistant's to-do entities (todo.*). "The list" means
+the shopping list. Long lists are summarised. Guests may add to and read the
 shopping list too.
 """
 import json
 import logging
 import re
+import sqlite3
 from urllib.error import HTTPError
 from urllib.request import Request
 
@@ -147,9 +149,65 @@ def _names(values):
     return values[0] if len(values) == 1 else ", ".join(values[:-1]) + " and " + values[-1]
 
 
+def uses_declan_list():
+    """True when "the shopping list" is Declan's own list (Settings -> Household leaves it empty)."""
+    return chosen_shopping_list() in ("", "declan")
+
+
+def _declan_result(kind, items):
+    """The shopping list kept by Declan himself (declan.turn.shopping_list)."""
+    from declan.turn import shopping_list
+    label = "shopping list"
+    try:
+        if kind == "read":
+            current = shopping_list.to_buy()
+            if not current:
+                return ExecutionResult(f"The {label} is empty. Miracles happen.", Outcome.CHAT_ANSWER)
+            more = f", and {len(current) - READ_LIMIT} more" if len(current) > READ_LIMIT else ""
+            count = f"{len(current)} things" if len(current) > 1 else "One thing"
+            return ExecutionResult(f"{count} on the {label}: {_names(current[:READ_LIMIT])}{more}.", Outcome.CHAT_ANSWER)
+        if kind == "check":
+            found = {item: shopping_list.on_list(item) for item in items}
+            on = [row["name"] for row in found.values() if row]
+            off = [item for item, row in found.items() if row is None]
+
+            def verb(values, yes):
+                return ("is" if yes else "isn't") if len(values) == 1 else ("are" if yes else "aren't")
+            if not off:
+                return ExecutionResult(f"Yes, {_names(on)} {verb(on, True)} on the {label}.", Outcome.CHAT_ANSWER)
+            if not on:
+                return ExecutionResult(f"No, {_names(off)} {verb(off, False)} on the {label}.", Outcome.CHAT_ANSWER)
+            return ExecutionResult(f"{_names(on).capitalize()} {verb(on, True)} on the {label}, but not {_names(off)}.",
+                                   Outcome.CHAT_ANSWER)
+        if not items:
+            return ExecutionResult(f"What should I {'add to' if kind == 'add' else 'take off'} the {label}?", Outcome.UNRESOLVED)
+        if kind == "add":
+            results = shopping_list.add(items)
+            added = [said for said, (_, status) in zip(items, results) if status != "already"]
+            already = [name for name, status in results if status == "already"]
+            if not added:
+                return ExecutionResult(f"{_names(already).capitalize()} {'is' if len(already) == 1 else 'are'} "
+                                       f"already on the {label}.", Outcome.CONFIRMED)
+            tail = f" {_names(already).capitalize()} was already on it." if already else ""
+            return ExecutionResult(f"Added {_names(added)} to the {label}.{tail}", Outcome.CONFIRMED)
+        removed, missing = shopping_list.tick_names(items)
+        if not removed:
+            return ExecutionResult(f"{_names(missing).capitalize()} isn't on the {label}.", Outcome.UNRESOLVED)
+        tail = f" {_names(missing).capitalize()} wasn't on it." if missing else ""
+        return ExecutionResult(f"Ticked {_names(removed)} off the {label}.{tail}",
+                               Outcome.CONFIRMED if not missing else Outcome.PARTIAL)
+    except ValueError as error:
+        return ExecutionResult(str(error), Outcome.UNRESOLVED)
+    except (OSError, sqlite3.Error) as error:
+        LOGGER.warning("Shopping list %s failed (%s)", kind, type(error).__name__)
+        return ExecutionResult(f"I couldn't open the {label}.", Outcome.UNAVAILABLE)
+
+
 def result(request, connection):
     kind, which, items = request
     label = "shopping list" if which == "shopping" else "to-do list"
+    if which == "shopping" and uses_declan_list():
+        return _declan_result(kind, items)
     if connection is None:
         return ExecutionResult("The Home Assistant connection isn't configured.", Outcome.NOT_CONFIGURED)
     try:
@@ -216,6 +274,12 @@ def add_to_shopping(connection, item):
 
     Returns "added", "already" or "unavailable".
     """
+    if uses_declan_list():
+        from declan.turn import shopping_list
+        try:
+            return "already" if shopping_list.add([item])[0][1] == "already" else "added"
+        except (ValueError, OSError, sqlite3.Error):
+            return "unavailable"
     if connection is None:
         return "unavailable"
     try:

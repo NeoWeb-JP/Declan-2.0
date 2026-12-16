@@ -9,7 +9,7 @@ ROUTES = frozenset({
     "/api/native/spotify-credentials", "/api/settings/ai",
     "/api/settings/import", "/api/native/settings-import",
     "/api/settings/command-style", "/api/settings/chat",
-    "/api/settings/household",
+    "/api/settings/household", "/api/settings/shopping",
 })
 
 
@@ -223,6 +223,9 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
             handler.send_json(400, {"error": str(error)})
         except OSError:
             handler.send_json(503, {"error": "Could not save the household settings."})
+    elif path == "/api/settings/shopping":
+        from declan.http import shopping_routes
+        shopping_routes.handle_post(handler, body)
     elif path == "/api/settings/chat":
         from declan.ai import general_chat
         if not isinstance(body, dict) or set(body) != {"settings"}:

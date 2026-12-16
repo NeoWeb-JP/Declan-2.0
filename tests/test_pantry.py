@@ -146,7 +146,8 @@ class ShoppingListTests(Store):
 
     def test_adds_once(self):
         calls, call = self.connection(items=["Milk"])
-        with patch.object(todo_lists, "_call", side_effect=call):
+        with patch.object(todo_lists, "_call", side_effect=call), \
+                patch.object(todo_lists, "uses_declan_list", return_value=False):
             self.assertEqual(todo_lists.add_to_shopping(("http://ha", {}, None), "milk"), "already")
             self.assertEqual(todo_lists.add_to_shopping(("http://ha", {}, None), "Rice"), "added")
         self.assertIn(("/api/services/todo/add_item", {"entity_id": "todo.shopping_list", "item": "Rice"}), calls)

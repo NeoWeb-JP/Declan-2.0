@@ -15,10 +15,10 @@ in the background with the AI, within a small monthly budget.
 christmas: "auto" (1 December to 2 January), "on" or "off" (FUT-59). Saying
 "Christmas mode on/off" saves "on"/"off".
 
-shopping_list: the Home Assistant to-do list (todo.*) that "the shopping list"
-means, for example the shared iPhone Reminders list synced into HA by the Home
-Assistant iPhone app. Empty finds a list with "shopping" or "grocer" in its name.
-The pantry (FUT-76) adds to this list when something runs low.
+shopping_list: empty (the default) means Declan's own shopping list, sorted
+into aisles, with the Shopping page in Home Assistant for use in the shop. A
+Home Assistant to-do list (todo.*) here makes that list "the shopping list"
+instead. The pantry (FUT-76) adds to whichever it is when something runs low.
 
 wifi_name / wifi_password: the guest Wi-Fi Declan reads out when asked
 (empty until set; the password is stored here in plain text, so use a guest

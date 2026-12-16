@@ -2,7 +2,7 @@
   "name": "declan-browser-tests",
   "private": true,
   "scripts": {
-    "test": "c8 --all --src=.data/browser-ci --reporter=text --include=.data/browser-ci/browser.js --check-coverage --lines 80 node --test tests/browser.test.cjs tests/ha_audit_panel.test.cjs"
+    "test": "c8 --all --src=.data/browser-ci --reporter=text --include=.data/browser-ci/browser.js --check-coverage --lines 80 node --test tests/browser.test.cjs tests/ha_audit_panel.test.cjs tests/shopping_panel.test.cjs"
   },
   "devDependencies": {
     "c8": "12.0.0",

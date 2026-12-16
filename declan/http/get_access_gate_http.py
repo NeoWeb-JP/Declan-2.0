@@ -23,7 +23,7 @@ def enforce_access(handler, *, ingress, token):
             handler.path in {"/api/settings/media-players", "/api/settings/music-playlists", "/api/settings/ai",
                              "/api/settings/music",
                              "/api/settings/command-style", "/api/settings/chat",
-                             "/api/settings/household"}
+                             "/api/settings/household", "/api/settings/shopping"}
             and len(token) >= 32
             and secrets.compare_digest(supplied.encode(), f"Bearer {token}".encode())
         )

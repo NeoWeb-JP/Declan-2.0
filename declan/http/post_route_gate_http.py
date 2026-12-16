@@ -6,6 +6,7 @@ POST_ROUTES = frozenset({
     "/api/history/intents", "/api/settings/import", "/api/settings/media-players",
     "/api/settings/music-playlists", "/api/settings/ai",
     "/api/settings/music", "/api/settings/command-style", "/api/settings/chat", "/api/settings/household",
+    "/api/settings/shopping",
     "/api/native/spotify-credentials",
     "/api/native/settings-import", "/api/native/intents", "/api/native/routines",
     "/api/native/routine-responses",

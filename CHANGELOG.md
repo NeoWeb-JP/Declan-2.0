@@ -4,6 +4,14 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Declan's own shopping list, sorted by aisle, with a Shopping page for the shop.** The shopping list no longer depends on the iPhone Reminders sync, so it can't be logged out of.
+  - **Aisles:** every item goes into a UK supermarket aisle in the order you walk the shop (Fruit & Veg, Bakery, Meat & Fish, Dairy & Eggs, Chilled, Food Cupboard, Snacks & Sweets, Drinks, Beer & Wine, Frozen, Household, Health & Beauty, Baby, Pets). A built-in word list knows most things. Anything it doesn't know waits under Other while the AI is asked once, in the background, and the answer is remembered. Move an item to another aisle on the Shopping page and Declan remembers that too.
+  - **Shopping page:** a new Shopping entry in the Home Assistant sidebar, open to every user (not just admins), for the HA app on your phones. Items are grouped by aisle, with big tap targets: tap an item as it goes in the basket. Ticked items drop to "In the basket", so a mis-tap is one tap to undo, and "Clear the basket" removes them at the end. Add several items at once ("milk, eggs, bread"). It shows who added what, refreshes every 15 seconds so Edd's additions appear, and keeps the screen on while open.
+  - **Voice:** "add milk to the shopping list", "what's on the shopping list?" (read in aisle order), "is milk on the list?" and "take milk off the list" all use Declan's list. The pantry adds to it too. Adding something already in the basket puts it back on the list.
+  - **Home Assistant:** the list also appears as `todo.declan_shopping_list`, in Home Assistant's To-do lists and for `todo.*` actions in automations. Each item's description is its aisle.
+  - Settings → Household → Shopping list: leave it empty for Declan's own list (new default). Enter a `todo.*` entity to keep using a Home Assistant list instead.
+  - **Manual steps:** update the Declan 2.0 integration in Home Assistant and restart Home Assistant (that adds the Shopping page and the to-do entity). If Settings → Household → Shopping list has an entity in it, clear it and save. The items on your old list don't move across, so add what you still need.
+
 - **Movie Time now stops the music and darkens the kitchen and utility room.** When Movie Time starts, it stops every Music Assistant player that is playing, paused or buffering, and turns off every light in the Kitchen and Utility Room areas (plus `light.kitchen_kitchen_switch_light_1` and `light.utility_room_spotlights`, in case they have no area). Ending Movie Time doesn't turn them back on. These show in the routine's result as optional steps, so slow cloud-bridged lights don't turn a good start into a partial one.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Movie Time script syncs.
 
