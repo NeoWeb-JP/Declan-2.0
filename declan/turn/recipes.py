@@ -215,6 +215,41 @@ def close_latest(*, path=None, now=None):
     return session.get("screen") or ""
 
 
+def open_from_page(uid, satellite, *, connection, path=None, now=None):
+    """The Recipe page's browser: Cook this (here, or on a kiosk). Returns (page state, screen area or "").
+
+    ``satellite`` is a kiosk from ``recipe_screen.screens`` to put the recipe on, or "" to
+    open it only on the Recipe page that asked. Either way it becomes the open recipe,
+    so "next step" works by voice. Raises ValueError for an unknown kiosk.
+    """
+    from declan.ha import paprika, recipe_screen
+    now = now or time()
+    screen = None
+    if satellite:
+        screen = next((found for found in recipe_screen.screens(connection) if found.satellite == satellite), None)
+        if screen is None:
+            raise ValueError("That kiosk can't show recipes.")
+    recipe = paprika.get(connection, uid)
+    key = screen.satellite if screen else "panel"
+    with _LOCK:
+        state = _state(path, now)
+        state["sessions"][key] = {"recipe": recipe, "step": -1, "touched": now, "opened": now,
+                                  "screen": screen.satellite if screen else "",
+                                  "room": screen.area if screen else ""}
+        state["latest"] = key
+        state["choices"].pop(key, None)
+        state["offers"].pop(key, None)
+        _save(state, path)
+    shown = ""
+    if screen is not None:
+        try:
+            recipe_screen.show(connection, screen)
+            shown = screen.area or "kiosk"
+        except (OSError, ValueError, TypeError, TimeoutError) as error:
+            LOGGER.warning("Couldn't open the Recipe page on %s (%s)", screen.satellite, type(error).__name__)
+    return current(path=path, now=now), shown
+
+
 # --- matching --------------------------------------------------------------
 
 def _normalise(message):

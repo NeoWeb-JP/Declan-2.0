@@ -4,6 +4,12 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Browse every recipe on the Recipe page.** Open **Recipe** in the Home Assistant sidebar (phone, tablet or kiosk): with nothing cooking it lists all your Paprika recipes, A to Z, and **All recipes** in the header gets you there while one is open. Search by name, category or ingredient ("rice" finds the chicken curry), pick a category, or tick **Favourites** or **30 min or less**. Tap one to read it, then **Cook here** (it becomes the open recipe, so "next step" works by voice) or **On the Kitchen screen** (one button per kiosk) to put it up there. A recipe Declan opens by voice still takes over a list that was only showing because nothing was open; one you chose to browse stays put.
+  - **Manual steps:** update the Declan 2.0 integration and refresh the Recipe page. To list more than 50 recipes, update the Paprika integration in HACS once `NeoWeb-JP/paprika-ha` PR #1 (search `offset`) is released; until then the page shows the first 50 and says so.
+
+- **Settings → Paprika.** A new Settings section shows how many recipes Declan can see, when Paprika last synced, and **Sync now**, which checks Paprika straight away instead of waiting up to 15 minutes (only changed recipes are fetched). It updates every few seconds while a sync runs. **Browse recipes** opens the Recipe page's list.
+  - **Manual steps:** update the Declan 2.0 integration. Last synced and Sync now need the Paprika integration with `NeoWeb-JP/paprika-ha` PR #2; until then the section shows the recipe count and says to update.
+
 - **Recipes from Paprika, on the kiosk screen, hands-free.** Declan finds your Paprika recipes through Home Assistant and puts them on a new **Recipe** page on the kiosk that heard you (or the kitchen's): ingredients on the left, steps on the right with the current one large. It follows you as you cook, and you can tap Next, Back, any step or Done.
   - **Say:** "show me the banana bread recipe", "what can I make with chicken and rice?", "find me a quick pasta recipe", then "the second one". While cooking: "next step", "previous step", "repeat that", "step 4", "read the ingredients", "how much flour?", "close the recipe". Each step pushes the kiosk's screensaver back.
   - **Timers from steps:** a step like "bake for 50-55 minutes" gets "Want a 50-minute timer?". Say yes and it's set as a named timer ("banana bread") on that kiosk.

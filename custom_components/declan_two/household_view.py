@@ -225,6 +225,27 @@ def valid_renewals_change(body):
     return value is True  # renewals_connect, renewals_check
 
 
+PAPRIKA_KEYS = frozenset({"paprika_status", "paprika_sync"})
+
+
+def valid_paprika_change(body):
+    """Settings -> Paprika: read the status, or Sync now."""
+    return isinstance(body, dict) and len(body) == 1 and set(body) <= PAPRIKA_KEYS and next(iter(body.values())) is True
+
+
+def valid_paprika(value):
+    """The Paprika library status, or None when Paprika can't be reached."""
+    if value is None:
+        return True
+    return (isinstance(value, dict)
+            and set(value) <= {"recipes", "ready", "syncing", "last_synced", "reports_last_synced", "problem"}
+            and type(value.get("recipes")) is int and value["recipes"] >= 0
+            and all(type(value.get(key)) is bool for key in ("ready", "syncing", "reports_last_synced"))
+            and (value.get("last_synced") is None or (isinstance(value["last_synced"], str)
+                                                      and len(value["last_synced"]) <= 40))
+            and ("problem" not in value or (isinstance(value["problem"], str) and len(value["problem"]) <= 200)))
+
+
 def valid_renewals(value):
     """The backend's renewals listing (never any secret), or None when it couldn't be read."""
     if value is None:
@@ -407,7 +428,7 @@ class DeclanHouseholdView(HomeAssistantView):
         if (valid_delete(body) or valid_forget(body) or valid_usual_change(body) or valid_theme_change(body)
                 or valid_house_info_change(body)
                 or valid_personality_change(body) or valid_renewals_change(body)
-                or valid_heating_change(body)):
+                or valid_heating_change(body) or valid_paprika_change(body)):
             return await self._relay(request, body)
         if not isinstance(body, dict) or set(body) != {"settings"} or not valid_settings(body["settings"], complete=False):
             return web.json_response({"error": "Invalid settings"}, status=400)
@@ -469,6 +490,11 @@ class DeclanHouseholdView(HomeAssistantView):
                         raise ValueError("Invalid response")
                     return web.json_response({"saved": True, "heating": data["heating"]},
                                              headers={"Cache-Control": "no-store"})
+                if body is not None and set(body) & PAPRIKA_KEYS:
+                    if not isinstance(data, dict) or "paprika" not in data or not valid_paprika(data["paprika"]):
+                        raise ValueError("Invalid response")
+                    reply = {key: data[key] for key in ("started", "paprika") if key in data}
+                    return web.json_response(reply, headers={"Cache-Control": "no-store"})
                 if body is not None and set(body) & RENEWAL_KEYS:
                     link = data.get("authorize_url") if isinstance(data, dict) else None
                     if (not isinstance(data, dict) or data.get("renewals") is None or not valid_renewals(data["renewals"])
