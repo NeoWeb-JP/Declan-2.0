@@ -23,7 +23,7 @@ PATTERNS = {
     "reminder_notify": re.compile(r"(?:notify\.[a-z0-9_]{1,80}(?:,notify\.[a-z0-9_]{1,80}){0,9})?"),
     "default_country": re.compile(r"(?:[A-Z]{2})?"),
 }
-KEYS = REQUIRED | frozenset(PATTERNS)
+KEYS = REQUIRED | frozenset(PATTERNS) | {"quiet_volume"}
 SOURCES = frozenset({"saved", "environment", "default"})
 # hass.data key holding the last guest tone read from the backend, for the TTS
 # catalogue fallback. Missing means "home", the owner's default.
@@ -42,6 +42,8 @@ def valid_settings(settings, *, complete=True):
     return (settings["guest_tone"] in CHOICES["guest_tone"]
             and ("shelve_days" not in settings or (type(settings["shelve_days"]) is int and 0 <= settings["shelve_days"] <= 30))
             and ("fresh_lines" not in settings or type(settings["fresh_lines"]) is bool)
+            and ("quiet_volume" not in settings
+                 or (type(settings["quiet_volume"]) is int and 0 <= settings["quiet_volume"] <= 100))
             and ("christmas" not in settings or settings["christmas"] in {"auto", "on", "off"})
             and all(name not in settings or (isinstance(settings[name], str) and len(settings[name]) <= 63
                                              and all(" " <= ch <= "~" for ch in settings[name]))

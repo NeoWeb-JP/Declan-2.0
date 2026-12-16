@@ -176,8 +176,8 @@ class IntegrationTests(unittest.TestCase):
         old = {"guest_tone": "home", "shelve_days": 3, "fresh_lines": True, "christmas": "auto",
                "wifi_name": "", "wifi_password": ""}
         self.assertTrue(view.valid_settings(old))
-        new = {**old, "shopping_list": "", **{key: value for key, value in household_settings.DEFAULTS.items()
-                                              if key in view.PATTERNS}}
+        new = {**old, "shopping_list": "", "quiet_volume": 0,
+               **{key: value for key, value in household_settings.DEFAULTS.items() if key in view.PATTERNS}}
         self.assertEqual(set(new), set(household_settings.DEFAULTS))
         self.assertTrue(view.valid_settings(new))
         self.assertTrue(view.valid_settings({**new, "dogs": "Scout, Rex", "chickens": "Henrietta,Mabel, Doris",
