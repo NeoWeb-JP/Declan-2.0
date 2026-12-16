@@ -3,7 +3,7 @@ import asyncio
 import unittest
 from unittest.mock import patch
 
-from declan.ha import paprika
+from declan.ha import paprika, recipe_screen
 from declan.http import recipe_routes
 from declan.turn import recipes
 from tests.test_recipe_ha import ENTRY, Session, load
@@ -129,6 +129,39 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual([row["photo"] for row in rows], [self.LINK, None])
 
 
+class ScreenListingTests(unittest.TestCase):
+    @staticmethod
+    def row(satellite, area, view, options):
+        stem = view.split(".", 1)[-1].removesuffix("_dashboard_view")
+        return [satellite, area, view, options, f"button.{stem}_close_overlays", f"button.{stem}_go_to_dashboard",
+                f"button.{stem}_postpone_screensaver", f"light.{stem}_screen"]
+
+
+    def setUp(self):
+        ok = ["lovelace/0", "declan-recipe"]
+        self.rows = [
+            self.row("assist_satellite.lounge_kiosk", "Living Room", "select.lounge_dashboard_view", ok),
+            self.row("assist_satellite.lounge_kiosk_2", "Living Room", "select.lounge_dashboard_view", ok),
+            self.row("assist_satellite.kitchen_kiosk", "Kitchen", "select.kitchen_dashboard_view", ["lovelace/0"]),
+            self.row("assist_satellite.kitchen_wyoming", "Kitchen", "", []),
+            self.row("assist_satellite.garage_wyoming", "", "", []),
+            self.row("assist_satellite.bedroom_wyoming", "Living Room", "", []),
+        ]
+
+    def test_one_button_per_kiosk_and_why_rooms_are_missing(self):
+        with patch.object(recipe_screen.ha_reads, "template", return_value=self.rows):
+            kiosks, missing = recipe_screen.listing(CONNECTION, fresh=True)
+        self.assertEqual([(screen.satellite, screen.area) for screen in kiosks],
+                         [("assist_satellite.lounge_kiosk", "Living Room")])
+        self.assertEqual(missing, [("Garage Wyoming", recipe_screen.NO_KIOSK),
+                                   ("Kitchen", recipe_screen.NO_OPTION)])
+        # Voice from either of a kiosk's satellites still finds its screen.
+        self.assertEqual(len(recipe_screen.parse(self.rows)), 2)
+
+    def tearDown(self):
+        recipe_screen.forget()
+
+
 class BrowseRouteTests(RecipeTestCase):
     def run_route(self, body):
         sent = []
@@ -139,10 +172,14 @@ class BrowseRouteTests(RecipeTestCase):
 
     def test_browse_lists_recipes_and_screens(self):
         listing = {"recipes": [{"uid": "A", "name": "A"}], "total": 1, "complete": True, "ready": True}
-        with patch.object(paprika, "browse", return_value=listing) as browse:
+        missing = [("Kitchen", recipe_screen.NO_OPTION)]
+        with patch.object(paprika, "browse", return_value=listing) as browse, \
+                patch.object(recipe_screen, "listing", return_value=(SCREENS, missing)) as screens:
             status, payload = self.run_route({"action": "browse", "fresh": True})
         browse.assert_called_once_with(CONNECTION, fresh=True)
+        screens.assert_called_once_with(CONNECTION, fresh=True)
         self.assertEqual((status, payload["screens"]), (200, [{"satellite": KITCHEN, "area": "Kitchen"}]))
+        self.assertEqual(payload["unavailable"], [{"area": "Kitchen", "reason": recipe_screen.NO_OPTION}])
 
     def test_view_doesnt_open_the_recipe(self):
         status, payload = self.run_route({"action": "view", "uid": BREAD["uid"]})
@@ -199,12 +236,14 @@ class BrowseProxyTests(unittest.TestCase):
         self.box["session"] = Session(payload={
             "recipes": [{**_summary(1), "ingredients": "eggs", "photo": "x"}, {"uid": "bad uid", "name": "x"}],
             "total": 1, "complete": False, "ready": True,
-            "screens": [{"satellite": KITCHEN, "area": "Kitchen"}, {"satellite": "light.x", "area": "?"}]})
+            "screens": [{"satellite": KITCHEN, "area": "Kitchen"}, {"satellite": "light.x", "area": "?"}],
+            "unavailable": [{"area": "Kitchen", "reason": "restart"}, {"area": 1}]})
         status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "browse"}))
         self.assertEqual(status, 200)
         self.assertEqual([row["uid"] for row in page["recipes"]], ["UID-0001"])
         self.assertIsNone(page["recipes"][0]["photo"])
         self.assertEqual((page["complete"], page["screens"]), (False, [{"satellite": KITCHEN, "area": "Kitchen"}]))
+        self.assertEqual(page["unavailable"], [{"area": "Kitchen", "reason": "restart"}])
         self.box["session"] = Session(payload={"preview": {**BREAD, "photo": "x"}})
         status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "view", "uid": "A"}))
         self.assertEqual((status, page["preview"]["name"]), (200, "Banana Bread"))

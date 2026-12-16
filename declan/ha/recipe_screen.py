@@ -69,15 +69,57 @@ def parse(rows):
     return screens
 
 
-def screens(connection, *, fresh=False):
+NO_OPTION = "restart its kiosk app so its Dashboard view lists the Recipe page"
+NO_KIOSK = "no kiosk screen there (needs Kiosk Satellite with Expose kiosk entities on)"
+
+
+def unavailable(rows):
+    """[(room, why)] for rooms with a satellite but no screen that can open the Recipe page (pure)."""
+    usable = {screen.area.casefold() for screen in parse(rows)}
+    found: dict = {}
+    for row in rows if isinstance(rows, list) else ():
+        if not (isinstance(row, list) and len(row) == 8 and all(isinstance(value, str) for value in row[:3])
+                and isinstance(row[3], list)):
+            continue
+        satellite, area, view = row[:3]
+        if not satellite.startswith("assist_satellite."):
+            continue
+        room = area or satellite.split(".", 1)[1].replace("_", " ").title()
+        if room.casefold() in usable:
+            continue
+        reason = NO_OPTION if view else NO_KIOSK
+        if found.get(room) != NO_OPTION:
+            found[room] = reason
+    return sorted(found.items(), key=lambda item: item[0].casefold())
+
+
+def _rows(connection, fresh):
     with _LOCK:
-        cached = _CACHE.get("screens")
+        cached = _CACHE.get("rows")
         if cached and not fresh and monotonic() - cached[0] < CACHE_SECONDS:
             return cached[1]
-    found = parse(ha_reads.template(connection, _TEMPLATE, timeout=6))
+    rows = ha_reads.template(connection, _TEMPLATE, timeout=6)
     with _LOCK:
-        _CACHE["screens"] = (monotonic(), found)
-    return found
+        _CACHE["rows"] = (monotonic(), rows)
+    return rows
+
+
+def screens(connection, *, fresh=False):
+    return parse(_rows(connection, fresh))
+
+
+def listing(connection, *, fresh=False):
+    """For the Recipe page's buttons: (one screen per kiosk, [(room, why it can't show recipes)]).
+
+    A kiosk can have more than one satellite entity; it gets one button.
+    """
+    rows = _rows(connection, fresh)
+    kiosks, seen = [], set()
+    for screen in parse(rows):
+        if screen.view_select not in seen:
+            seen.add(screen.view_select)
+            kiosks.append(screen)
+    return kiosks, unavailable(rows)
 
 
 def forget():

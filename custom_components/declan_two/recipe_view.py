@@ -108,8 +108,11 @@ def tidy_browse(payload):
                for screen in payload.get("screens") or [] if isinstance(screen, dict)
                and isinstance(screen.get("satellite"), str) and _SATELLITE.fullmatch(screen["satellite"])
                and screen["satellite"]][:20]
+    unavailable = [{"area": _text(row.get("area"), 80), "reason": _text(row.get("reason"), 200)}
+                   for row in payload.get("unavailable") or [] if isinstance(row, dict)
+                   and isinstance(row.get("area"), str) and isinstance(row.get("reason"), str)][:20]
     total = payload.get("total")
-    return {"recipes": rows, "total": total if type(total) is int and total >= 0 else len(rows),
+    return {"recipes": rows, "unavailable": unavailable, "total": total if type(total) is int and total >= 0 else len(rows),
             "complete": payload.get("complete") is not False, "ready": payload.get("ready") is not False,
             "screens": screens}
 
