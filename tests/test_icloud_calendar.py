@@ -247,6 +247,19 @@ class WhereTheyAreUsedTests(StoreCase):
                           return_value=["calendar.family", "calendar.declan_icloud_edd_jaco"]):
             self.assertEqual(briefing._calendars(None), ["calendar.family", "icloud.edd_jaco"])
 
+    def test_home_assistant_caldav_calendars_are_skipped_once_icloud_is_set_up(self):
+        templates = []
+
+        def template(connection, text, **kwargs):
+            templates.append(text)
+            return ["calendar.family"]
+        with patch.object(briefing.ha_reads, "template", side_effect=template):
+            briefing._calendars(None)  # no iCloud yet: HA's CalDAV calendars are still read
+            self.sign_in(chosen=["icloud.edd_jaco"])
+            self.assertEqual(briefing._calendars(None), ["calendar.family", "icloud.edd_jaco"])
+        self.assertNotIn("caldav", templates[0])
+        self.assertIn("reject('in', integration_entities('caldav'))", templates[1])
+
     def test_settings_accept_icloud_calendars(self):
         self.assertTrue(house_info._valid("calendars", "icloud.edd_jaco, calendar.work"))
         self.assertTrue(house_info._valid("bins", "icloud.bins"))

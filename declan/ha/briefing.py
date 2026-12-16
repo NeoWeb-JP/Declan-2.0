@@ -177,11 +177,15 @@ def _calendars(connection):
     """Every calendar: Home Assistant's, then the iCloud ones Declan reads himself.
 
     The integration's calendar.declan_icloud_* entities are the same iCloud calendars
-    shown to Home Assistant, so they're left out here to avoid saying events twice."""
+    shown to Home Assistant, so they're left out here to avoid saying events twice.
+    Once Declan reads iCloud himself, Home Assistant's CalDAV calendars are left out
+    too: they're the old copies of the same iCloud calendars (and the ones that keep
+    failing with "Request failed to iCloud")."""
     own = icloud_calendar.ids()
+    skip = " | reject('in', integration_entities('caldav'))" if own else ""
     try:
         rows = ha_reads.template(connection, "{{ states.calendar | rejectattr('state', 'in', ['unavailable', 'unknown'])"
-                                             " | map(attribute='entity_id') | list | to_json }}")
+                                             " | map(attribute='entity_id')" + skip + " | list | to_json }}")
     except (OSError, ValueError, TypeError, TimeoutError):
         if not own:
             raise
