@@ -9,6 +9,8 @@ This file records significant repository changes. Historical releases are availa
   - **Before updating:** on each kiosk, check Kiosk Satellite → Settings → Music → **Player source**. It must be the speaker that plays that room's music (the kiosk itself through Sendspin, or the room's Music Assistant player), and **Duck volume during voice interactions** must be on. A room whose music plays on a speaker the kiosk doesn't follow won't dip any more.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant.
 
+- **Settings → Household → Satellites is gone.** It only existed to correct what Home Assistant reported, and everything is detected now: play audio, announcements and listening for a reply from Home Assistant as before, and **a screen from the kiosk's Screen entity** (Kiosk Satellite), which used to need switching on by hand. "What can the kitchen do?" still answers. Corrections saved there before are ignored.
+
 - **Good Morning also brings the utility room spotlights up to 10%.** It checks they came on at that level, alongside the lounge wall lights and the dining room lights, and the routine only counts as a full success when all three are confirmed.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Good Morning script syncs (it replaces the copy in Home Assistant).
 

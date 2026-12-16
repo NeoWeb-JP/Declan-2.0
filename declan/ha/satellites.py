@@ -1,28 +1,15 @@
-"""Satellite capability registry (FUT-32, #834). A prerequisite for FUT-34 and FUT-36.
+"""FUT-32: what each satellite can do, read from Home Assistant.
 
-What each Assist satellite can do, so features check instead of assuming
-every device is the same:
+Everything is detected, so there is nothing to set by hand (the Settings ->
+Household -> Satellites overrides went with the Kiosk Satellite switch):
 
-- ``audio``: play music and sound (a media player on the satellite's device,
-  or in its room).
-- ``announce``: take announcements (the satellite's ANNOUNCE feature).
-- ``reply``: start a conversation and listen for the answer (its
-  START_CONVERSATION feature), needed for two-way intercom (FUT-34).
-- ``screen``: show pictures or a camera (FUT-36). Home Assistant can't tell,
-  so it's off until set in Settings -> Household -> Satellites.
-- ``dip``: turn the room's music down while Declan announces something here
-  (FUT-10). On unless switched off, e.g. for a satellite whose music speaker
-  is the same device as its voice.
-
-Read from Home Assistant where possible; anything can be overridden in
-Settings, and an override wins.
+- audio: a media player on the satellite's device or in its room;
+- announce / reply: the Assist satellite's supported features;
+- screen: the satellite's device has a screen light (Kiosk Satellite's
+  **Screen** entity, ``light.<kiosk>_screen``).
 """
-import json
-import os
 import re
-from pathlib import Path
 
-PATH = Path(__file__).resolve().parents[2] / ".data" / "satellite-capabilities.json"
 CAPABILITIES = ("audio", "announce", "reply", "screen")
 LABELS = {"audio": "play audio", "announce": "take announcements", "reply": "listen for a reply",
           "screen": "show pictures"}
@@ -33,45 +20,35 @@ _TEMPLATE = (
     "{% for entity in states.assist_satellite %}"
     "{% set device = device_id(entity.entity_id) %}"
     "{% set area = area_id(entity.entity_id) %}"
-    "{% set own = (device_entities(device) if device else []) | select('match', '^media_player[.]') | list %}"
+    "{% set mine = device_entities(device) if device else [] %}"
+    "{% set own = mine | select('match', '^media_player[.]') | list %}"
     "{% set room = (area_entities(area) if area else []) | select('match', '^media_player[.]') | list %}"
+    "{% set screens = mine | select('match', '^light[.].*_screen$') | list %}"
     "{% set ns.rows = ns.rows + [[entity.entity_id, area_name(entity.entity_id) or '', entity.name or '', "
-    "entity.state, entity.attributes.supported_features | default(0) | int, (own + room) | length]] %}"
+    "entity.state, entity.attributes.supported_features | default(0) | int, (own + room) | length, "
+    "screens | length]] %}"
     "{% endfor %}{{ ns.rows | to_json }}"
 )
 
 
-def _overrides(path=None):
-    try:
-        data = json.loads(Path(PATH if path is None else path).read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError, OSError):
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    return {entity: {key: value for key, value in caps.items() if key in CAPABILITIES and type(value) is bool}
-            for entity, caps in data.items() if _SATELLITE.fullmatch(entity) and isinstance(caps, dict)}
-
-
-def read(fetch, *, path=None):
-    """[{entity_id, area, name, state, detected, overrides, capabilities}] from HA, with overrides applied.
+def read(fetch):
+    """[{entity_id, area, name, state, capabilities}] from HA.
 
     ``fetch(template)`` renders a template in Home Assistant.
     """
     rows = fetch(_TEMPLATE)
     if not isinstance(rows, list):
         raise ValueError("Home Assistant didn't list the satellites.")
-    overrides = _overrides(path)
     satellites = []
     for row in rows:
-        if not (isinstance(row, list) and len(row) == 6 and all(isinstance(value, str) for value in row[:4])
-                and type(row[4]) is int and type(row[5]) is int and _SATELLITE.fullmatch(row[0])):
+        if not (isinstance(row, list) and len(row) == 7 and all(isinstance(value, str) for value in row[:4])
+                and all(type(value) is int for value in row[4:]) and _SATELLITE.fullmatch(row[0])):
             continue
-        entity, area, name, state, features, players = row
-        detected = {"audio": players > 0, "announce": bool(features & ANNOUNCE),
-                    "reply": bool(features & START_CONVERSATION), "screen": False}
-        override = overrides.get(entity, {})
-        satellites.append({"entity_id": entity, "area": area, "name": name, "state": state, "detected": detected,
-                           "overrides": override, "capabilities": {**detected, **override}})
+        entity, area, name, state, features, players, screens = row
+        capabilities = {"audio": players > 0, "announce": bool(features & ANNOUNCE),
+                        "reply": bool(features & START_CONVERSATION), "screen": screens > 0}
+        satellites.append({"entity_id": entity, "area": area, "name": name, "state": state,
+                           "capabilities": capabilities})
     return sorted(satellites, key=lambda row: (row["area"] or row["name"] or row["entity_id"]).casefold())
 
 
@@ -81,33 +58,6 @@ def can(satellites, entity_id, capability):
         if row["entity_id"] == entity_id:
             return row["capabilities"][capability]
     return None
-
-
-def save(entity_id, overrides, *, path=None):
-    """Set (True/False) or clear (None) overrides for one satellite."""
-    if not isinstance(entity_id, str) or not _SATELLITE.fullmatch(entity_id):
-        raise ValueError("That isn't an Assist satellite.")
-    if (not isinstance(overrides, dict) or not set(overrides) <= set(CAPABILITIES)
-            or not all(value is None or type(value) is bool for value in overrides.values())):
-        raise ValueError("Capabilities are audio, announce, reply and screen: on, off or automatic.")
-    path = Path(PATH if path is None else path)
-    data = _overrides(path)
-    current = {**data.get(entity_id, {}), **overrides}
-    current = {key: value for key, value in current.items() if value is not None}
-    if current:
-        data[entity_id] = current
-    else:
-        data.pop(entity_id, None)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(data, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
-    return data.get(entity_id, {})
-
-
-def listing(fetch, *, path=None):
-    """For Settings: every satellite with what HA detected, the overrides and the result."""
-    return read(fetch, path=path)
 
 
 def from_connection(connection):
