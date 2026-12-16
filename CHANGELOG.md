@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **No more "Calendar read skipped … (Home Assistant returned 500)" warnings.** With the briefing's Calendars box empty ("all calendars"), Declan also asked Home Assistant for its old CalDAV copies of the iCloud calendars, which keep failing. Once iCloud calendars are set up in Declan, Home Assistant's CalDAV calendars are left out, since Declan reads the same calendars from iCloud himself. Nothing changes until iCloud is set up, and calendars you list in the Calendars box by name are still read.
+  - **Manual step:** none. When you're happy with the iCloud calendars, you can still remove Home Assistant's CalDAV integration.
+
 - **Good Morning also brings the utility room spotlights up to 10%.** It checks they came on at that level, alongside the lounge wall lights and the dining room lights, and the routine only counts as a full success when all three are confirmed.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Good Morning script syncs (it replaces the copy in Home Assistant).
 
