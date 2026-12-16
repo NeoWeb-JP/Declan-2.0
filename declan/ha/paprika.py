@@ -25,6 +25,8 @@ BROWSE_SECONDS = 120      # the list is reused this long (Back to the list is in
 _BROWSE_LOCK = threading.Lock()
 _BROWSE_CACHE: dict = {}
 _UID = re.compile(r"[A-Za-z0-9-]{1,64}")
+# The Paprika integration's signed photo link (Recipe photos option), served by Home Assistant itself.
+PHOTO = re.compile(r"/api/paprika/photo/[A-Za-z0-9]{1,64}/[A-Za-z0-9-]{1,64}\?authSig=[A-Za-z0-9._-]{1,2000}")
 MEAL_CALENDARS = ("{% set ns = namespace(rows=[]) %}"
                   "{% for entity in integration_entities('paprika') if entity.startswith('calendar.') %}"
                   "{% set ns.rows = ns.rows + [[state_attr(entity, 'friendly_name') or '', entity]] %}"
@@ -145,7 +147,14 @@ def _row(recipe):
         "total_minutes": minutes if type(minutes) is int and minutes > 0 else None,
         "total_time": recipe.get("total_time")[:60] if isinstance(recipe.get("total_time"), str) else "",
         "ingredients": " · ".join(line[:80] for line in ingredients)[:1200],
+        "photo": photo(recipe),
     }
+
+
+def photo(recipe):
+    """The recipe's photo link from the Paprika integration, or None (no photo, or Recipe photos off)."""
+    link = recipe.get("photo") if isinstance(recipe, dict) else None
+    return link if isinstance(link, str) and PHOTO.fullmatch(link) else None
 
 
 def browse(connection, *, fresh=False):

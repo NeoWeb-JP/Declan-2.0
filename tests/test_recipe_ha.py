@@ -31,7 +31,7 @@ class RecipeViewTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(page["recipe"]["ingredients"], ["3 bananas"])
         self.assertEqual(page["recipe"]["notes"], "")
-        self.assertNotIn("photo", page["recipe"])
+        self.assertIsNone(page["recipe"]["photo"], "a Paprika photo filename isn't a link")
         self.assertEqual((page["step"], page["room"]), (1, "Kitchen"))
         method, url, _, headers = self.box["session"].calls[-1]
         self.assertEqual((method, url), ("GET", "http://declan:8765/api/settings/recipe"))

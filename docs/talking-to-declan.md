@@ -131,7 +131,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "Add the banana bread ingredients to the shopping list", or "add the ingredients to the shopping list" while one is open (quantities are taken off; water, salt and pepper are skipped)
 - "What's for dinner tonight?", "what's for tea tomorrow?", "what's on the meal plan?" (Paprika's meal plan), then "yes" to put the recipe up; "show tonight's dinner"
 - On the kiosk: tap Next, Back, any step, or Done. The Recipe page is also in the Home Assistant sidebar.
-- Browsing: the Recipe page lists every recipe when nothing is cooking (or tap **All recipes**). Search by name, category or ingredient, filter by category, Favourites or 30 min or less, then **Cook here** or **On the Kitchen screen**. Settings → Paprika shows the recipe count, last sync and **Sync now**.
+- Browsing: the Recipe page lists every recipe when nothing is cooking (or tap **All recipes**). Categories are down the side (tap one to filter), 50 recipes a page, with photos when the Paprika integration's Recipe photos option is on. Search by name, category or ingredient, or tick Favourites or 30 min or less, then **Cook here** or **On the Kitchen screen**. Settings → Paprika shows the recipe count, last sync and **Sync now**.
 
 **Pantry** (local and free; low or finished things go on the shopping list):
 - "We've got 6 tins of chopped tomatoes", "I bought 2 bags of rice"

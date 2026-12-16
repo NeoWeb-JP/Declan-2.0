@@ -53,7 +53,7 @@ class BrowseClientTests(unittest.TestCase):
         self.assertEqual([data.get("offset") for _, data in fake.sent], [None, 50, 100])
         self.assertEqual(found["recipes"][0], {"uid": "UID-0000", "name": "Recipe 0000", "categories": ["Dinner"],
                                                "rating": 3, "favourite": True, "total_minutes": 20,
-                                               "total_time": "", "ingredients": "eggs"})
+                                               "total_time": "", "ingredients": "eggs", "photo": None})
 
     def test_cached_for_a_while_unless_fresh(self):
         fake = FakePaprika(3)
@@ -95,6 +95,38 @@ class BrowseClientTests(unittest.TestCase):
                 self.assertRaises(paprika.RecipesUnavailable) as caught:
             paprika.sync(CONNECTION)
         self.assertNotIsInstance(caught.exception, paprika.SyncUnsupported)
+
+
+class PhotoTests(unittest.TestCase):
+    LINK = "/api/paprika/photo/01MA02W9HW4R2M2A837WPM77JT/ECA15BBD-8820?authSig=eyJhbGci.eyJpc3Mi.c2lnbmF0dXJl"
+    BAD = ("x.jpg", "https://evil.example/api/paprika/photo/E/A?authSig=x", "/api/paprika/photo/E/A",
+           "/api/paprika/photo/E/A?authSig=x&next=/", "/api/paprika/photo/E/../../x?authSig=x", 7)
+
+    def test_only_the_integrations_signed_link_is_kept(self):
+        self.assertEqual(paprika.photo({"photo": self.LINK}), self.LINK)
+        for bad in self.BAD:
+            with self.subTest(bad):
+                self.assertIsNone(paprika.photo({"photo": bad}))
+        self.assertIsNone(paprika.photo({}))
+
+    def test_browse_rows_carry_the_photo(self):
+        paprika.forget_browse()
+        self.addCleanup(paprika.forget_browse)
+        fake = FakePaprika(2)
+        fake.rows[0]["photo"] = self.LINK
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            rows = paprika.browse(CONNECTION)["recipes"]
+        self.assertEqual([row["photo"] for row in rows], [self.LINK, None])
+
+    def test_proxy_keeps_only_signed_links(self):
+        view, _ = load("recipe_view", {"session": Session(payload={})})
+        self.assertEqual(view.tidy_recipe({"name": "A", "photo": self.LINK})["photo"], self.LINK)
+        for bad in self.BAD:
+            with self.subTest(bad):
+                self.assertIsNone(view.tidy_recipe({"name": "A", "photo": bad})["photo"])
+        rows = view.tidy_browse({"recipes": [{"uid": "A", "name": "A", "photo": self.LINK},
+                                             {"uid": "B", "name": "B", "photo": "javascript:alert(1)"}]})["recipes"]
+        self.assertEqual([row["photo"] for row in rows], [self.LINK, None])
 
 
 class BrowseRouteTests(RecipeTestCase):
@@ -171,12 +203,12 @@ class BrowseProxyTests(unittest.TestCase):
         status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "browse"}))
         self.assertEqual(status, 200)
         self.assertEqual([row["uid"] for row in page["recipes"]], ["UID-0001"])
-        self.assertNotIn("photo", page["recipes"][0])
+        self.assertIsNone(page["recipes"][0]["photo"])
         self.assertEqual((page["complete"], page["screens"]), (False, [{"satellite": KITCHEN, "area": "Kitchen"}]))
         self.box["session"] = Session(payload={"preview": {**BREAD, "photo": "x"}})
         status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "view", "uid": "A"}))
         self.assertEqual((status, page["preview"]["name"]), (200, "Banana Bread"))
-        self.assertNotIn("photo", page["preview"])
+        self.assertIsNone(page["preview"]["photo"])
         self.box["session"] = Session(payload={"recipe": None, "step": -1, "room": "Kitchen", "updated": 1,
                                                "shown": "Kitchen"})
         status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "cook", "uid": "A", "screen": ""}))

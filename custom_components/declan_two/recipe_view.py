@@ -15,6 +15,7 @@ MAX_LINES = 120
 MAX_TEXT = 2000
 MAX_BROWSE = 3000
 _UID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_PHOTO = re.compile(r"/api/paprika/photo/[A-Za-z0-9]{1,64}/[A-Za-z0-9-]{1,64}\?authSig=[A-Za-z0-9._-]{1,2000}")
 _SATELLITE = re.compile(r"(?:assist_satellite\.[a-z0-9_]{1,120})?")
 
 
@@ -40,6 +41,11 @@ def _text(value, limit=MAX_TEXT):
     return value[:limit] if isinstance(value, str) else ""
 
 
+def _photo(value):
+    """Only the Paprika integration's own signed photo link on this Home Assistant, else None."""
+    return value if isinstance(value, str) and _PHOTO.fullmatch(value) else None
+
+
 def _lines(value):
     return [line[:MAX_TEXT] for line in value[:MAX_LINES] if isinstance(line, str)] if isinstance(value, list) else []
 
@@ -61,6 +67,7 @@ def tidy_recipe(recipe):
             "notes": _text(recipe.get("notes")),
             "ingredients": _lines(recipe.get("ingredients")),
             "directions": _lines(recipe.get("directions")),
+            "photo": _photo(recipe.get("photo")),
         }
 
 
@@ -95,6 +102,7 @@ def tidy_browse(payload):
             "total_minutes": minutes if type(minutes) is int and minutes > 0 else None,
             "total_time": _text(row.get("total_time"), 60),
             "ingredients": _text(row.get("ingredients"), 1200),
+            "photo": _photo(row.get("photo")),
         })
     screens = [{"satellite": screen["satellite"], "area": _text(screen.get("area"), 80)}
                for screen in payload.get("screens") or [] if isinstance(screen, dict)
