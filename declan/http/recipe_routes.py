@@ -3,8 +3,16 @@
 GET returns {"recipe": {...} or null, "step": -1.., "room": "Kitchen", "updated": seconds}.
 POST takes {"action": "step", "step": n} (the page's Previous and Next buttons)
 or {"action": "close"} (Done: the recipe closes and the kiosk goes back to its dashboard).
+
+The page's recipe browser also POSTs here:
+- {"action": "browse"} (add "fresh": true to skip the 2-minute cache): every recipe,
+  {"recipes": [...], "total", "complete", "ready", "screens": [{"satellite", "area"}]}.
+- {"action": "view", "uid"}: one recipe in full, {"preview": {...}}, without opening it.
+- {"action": "cook", "uid", "screen": "" or a kiosk}: open it (and put it on that kiosk),
+  returning the page state plus "shown": the kiosk's area, or "".
 """
 import logging
+import re
 
 PATH = "/api/settings/recipe"
 LOGGER = logging.getLogger(__name__)
@@ -20,19 +28,70 @@ def handle_get(handler):
         handler.send_json(503, {"error": "The recipe is unavailable."})
 
 
+_UID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_SATELLITE = re.compile(r"(?:assist_satellite\.[a-z0-9_]{1,120})?")
+
+
 def _valid(body):
     if not isinstance(body, dict):
         return False
-    if body.get("action") == "close":
+    action = body.get("action")
+    if action == "close":
         return set(body) == {"action"}
-    return (body.get("action") == "step" and set(body) == {"action", "step"}
+    if action == "browse":
+        return set(body) <= {"action", "fresh"} and type(body.get("fresh", False)) is bool
+    if action == "view":
+        return set(body) == {"action", "uid"} and isinstance(body["uid"], str) and bool(_UID.fullmatch(body["uid"]))
+    if action == "cook":
+        return (set(body) == {"action", "uid", "screen"} and isinstance(body["uid"], str)
+                and bool(_UID.fullmatch(body["uid"])) and isinstance(body["screen"], str)
+                and bool(_SATELLITE.fullmatch(body["screen"])))
+    return (action == "step" and set(body) == {"action", "step"}
             and type(body["step"]) is int and -1 <= body["step"] <= 500)
 
 
+def _connection(connection):
+    from declan.ha import welcome_home
+    return connection or welcome_home.connection()
+
+
+def _browse(handler, body, connection):
+    from declan.ha import paprika, recipe_screen
+    connection = _connection(connection)
+    if body["action"] == "browse":
+        found = paprika.browse(connection, fresh=body.get("fresh") is True)
+        try:
+            screens = [{"satellite": screen.satellite, "area": screen.area}
+                       for screen in recipe_screen.screens(connection)]
+        except (OSError, ValueError, TypeError, TimeoutError) as error:
+            LOGGER.info("Recipe screens unavailable (%s)", type(error).__name__)
+            screens = []
+        handler.send_json(200, {**found, "screens": screens})
+    elif body["action"] == "view":
+        handler.send_json(200, {"preview": paprika.get(connection, body["uid"])})
+    else:
+        from declan.turn import recipes
+        page, shown = recipes.open_from_page(body["uid"], body["screen"], connection=connection)
+        handler.send_json(200, {**(page or _EMPTY), "shown": shown})
+
+
 def handle_post(handler, body, *, connection=None):
+    from declan.ha import paprika
     from declan.turn import recipes
     if not _valid(body):
         handler.send_json(400, {"error": "Send one recipe page change."})
+        return
+    if body["action"] in {"browse", "view", "cook"}:
+        try:
+            _browse(handler, body, connection)
+        except paprika.RecipesUnavailable:
+            handler.send_json(503, {"error": "Can't get to the recipes. Check the Paprika integration in Home "
+                                             "Assistant has Recipe search on."})
+        except ValueError as error:
+            handler.send_json(400, {"error": str(error)[:200]})
+        except (OSError, TypeError, TimeoutError) as error:
+            LOGGER.warning("Recipe browser failed (%s)", type(error).__name__)
+            handler.send_json(503, {"error": "The recipes are unavailable."})
         return
     try:
         if body["action"] == "step":

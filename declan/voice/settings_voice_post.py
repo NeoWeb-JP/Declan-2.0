@@ -1,9 +1,12 @@
 """Settings and media POST dispatch."""
+import logging
 import sqlite3
 from declan.http import operational_post_routes
 from declan.ai import ai_settings_post
 from declan.music import media_settings_post
 from declan.http import settings_import_post
+
+LOGGER = logging.getLogger(__name__)
 
 ROUTES = frozenset({
     "/api/native/spotify-credentials", "/api/settings/ai",
@@ -185,6 +188,26 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                 handler.send_json(400, {"error": str(error)})
             except OSError:
                 handler.send_json(503, {"error": "Could not save the domain renewal settings."})
+            return
+        if isinstance(body, dict) and len(body) == 1 and set(body) <= {"paprika_status", "paprika_sync"}:
+            # Settings -> Paprika: recipe count, last sync and Sync now, through Home Assistant.
+            if next(iter(body.values())) is not True:
+                handler.send_json(400, {"error": "Invalid settings"})
+                return
+            from declan.ha import paprika, welcome_home
+            connection = welcome_home.connection()
+            reply: dict = {"paprika": None}
+            try:
+                if "paprika_sync" in body:
+                    try:
+                        reply = {"started": True, "paprika": paprika.sync(connection)}
+                    except paprika.SyncUnsupported as error:
+                        reply = {"paprika": {**paprika.status(connection), "problem": str(error)}}
+                else:
+                    reply = {"paprika": paprika.status(connection)}
+            except (paprika.RecipesUnavailable, OSError, ValueError, TypeError, TimeoutError) as error:
+                LOGGER.info("Paprika status unavailable (%s)", type(error).__name__)
+            handler.send_json(200, reply)
             return
         if isinstance(body, dict) and len(body) == 1 and set(body) <= {"save_heating", "heating_control"}:
             # FUT-90: the heating controller and schedule in Settings -> Household.

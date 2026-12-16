@@ -1,8 +1,10 @@
 """Recipe page proxy: any signed-in household member (or kiosk) can read the open recipe.
 
-Only the page's own changes pass through (Previous/Next and Done); the backend
-token never reaches the page.
+Only the page's own changes pass through (Previous/Next and Done, and the recipe
+browser's browse, view and cook); the backend token never reaches the page.
 """
+import re
+
 import aiohttp
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
@@ -11,13 +13,25 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 BACKEND_PATH = "/api/settings/recipe"
 MAX_LINES = 120
 MAX_TEXT = 2000
+MAX_BROWSE = 3000
+_UID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_SATELLITE = re.compile(r"(?:assist_satellite\.[a-z0-9_]{1,120})?")
 
 
 def valid_change(body):
     if not isinstance(body, dict):
         return False
-    if body.get("action") == "close":
+    action = body.get("action")
+    if action == "close":
         return set(body) == {"action"}
+    if action == "browse":
+        return set(body) <= {"action", "fresh"} and type(body.get("fresh", False)) is bool
+    if action == "view":
+        return set(body) == {"action", "uid"} and isinstance(body["uid"], str) and bool(_UID.fullmatch(body["uid"]))
+    if action == "cook":
+        return (set(body) == {"action", "uid", "screen"} and isinstance(body["uid"], str)
+                and bool(_UID.fullmatch(body["uid"])) and isinstance(body["screen"], str)
+                and bool(_SATELLITE.fullmatch(body["screen"])))
     return (body.get("action") == "step" and set(body) == {"action", "step"}
             and type(body["step"]) is int and -1 <= body["step"] <= 500)
 
@@ -30,14 +44,11 @@ def _lines(value):
     return [line[:MAX_TEXT] for line in value[:MAX_LINES] if isinstance(line, str)] if isinstance(value, list) else []
 
 
-def tidy(payload):
-    """The page's state with only the fields it shows, or None when it isn't the expected shape."""
-    if not isinstance(payload, dict) or type(payload.get("step")) is not int:
+def tidy_recipe(recipe):
+    """A recipe with only the fields the page shows, or None."""
+    if not (isinstance(recipe, dict) and isinstance(recipe.get("name"), str)):
         return None
-    recipe = payload.get("recipe")
-    tidy_recipe = None
-    if isinstance(recipe, dict) and isinstance(recipe.get("name"), str):
-        tidy_recipe = {
+    return {
             "name": _text(recipe["name"], 200),
             "categories": [_text(name, 60) for name in recipe.get("categories") or [] if isinstance(name, str)][:10],
             "servings": _text(recipe.get("servings"), 80),
@@ -51,8 +62,48 @@ def tidy(payload):
             "ingredients": _lines(recipe.get("ingredients")),
             "directions": _lines(recipe.get("directions")),
         }
-    return {"recipe": tidy_recipe, "step": payload["step"], "room": _text(payload.get("room"), 80),
+
+
+def tidy(payload):
+    """The page's state with only the fields it shows, or None when it isn't the expected shape."""
+    if not isinstance(payload, dict) or type(payload.get("step")) is not int:
+        return None
+    page = {"recipe": tidy_recipe(payload.get("recipe")), "step": payload["step"],
+            "room": _text(payload.get("room"), 80),
             "updated": payload.get("updated") if isinstance(payload.get("updated"), (int, float)) else 0}
+    if isinstance(payload.get("shown"), str):
+        page["shown"] = _text(payload["shown"], 80)
+    return page
+
+
+def tidy_browse(payload):
+    """The recipe browser's list, or None when it isn't the expected shape."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("recipes"), list):
+        return None
+    rows = []
+    for row in payload["recipes"][:MAX_BROWSE]:
+        if not (isinstance(row, dict) and isinstance(row.get("uid"), str) and _UID.fullmatch(row["uid"])
+                and isinstance(row.get("name"), str) and row["name"].strip()):
+            continue
+        minutes = row.get("total_minutes")
+        rating = row.get("rating")
+        rows.append({
+            "uid": row["uid"], "name": _text(row["name"], 200),
+            "categories": [_text(name, 60) for name in row.get("categories") or [] if isinstance(name, str)][:10],
+            "rating": rating if type(rating) is int and 0 <= rating <= 5 else 0,
+            "favourite": row.get("favourite") is True,
+            "total_minutes": minutes if type(minutes) is int and minutes > 0 else None,
+            "total_time": _text(row.get("total_time"), 60),
+            "ingredients": _text(row.get("ingredients"), 1200),
+        })
+    screens = [{"satellite": screen["satellite"], "area": _text(screen.get("area"), 80)}
+               for screen in payload.get("screens") or [] if isinstance(screen, dict)
+               and isinstance(screen.get("satellite"), str) and _SATELLITE.fullmatch(screen["satellite"])
+               and screen["satellite"]][:20]
+    total = payload.get("total")
+    return {"recipes": rows, "total": total if type(total) is int and total >= 0 else len(rows),
+            "complete": payload.get("complete") is not False, "ready": payload.get("ready") is not False,
+            "screens": screens}
 
 
 def _entry(request):
@@ -75,7 +126,14 @@ async def call_backend(hass, entry, change=None):
             status = response.status
     except (aiohttp.ClientError, TimeoutError, ValueError):
         return 502, None
-    page = tidy(payload)
+    action = change.get("action") if isinstance(change, dict) else None
+    if action == "browse":
+        page = tidy_browse(payload)
+    elif action == "view":
+        preview = tidy_recipe(payload.get("preview")) if isinstance(payload, dict) else None
+        page = {"preview": preview} if preview is not None else None
+    else:
+        page = tidy(payload)
     if page is not None:
         return status, page
     error = payload.get("error") if isinstance(payload, dict) else None

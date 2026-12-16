@@ -805,3 +805,34 @@ test('heating schedule edits periods and saves them (FUT-90)', async t => {
   assert.equal(calls.filter(args => args[0] === 'POST').length, 1);
   assert.match(root.querySelector('.heating-status').textContent, /at least one day/);
 });
+
+test('Settings -> Paprika shows the count and last sync, and Sync now asks Declan', async t => {
+  const synced = new Date(Date.now() - 5 * 60000).toISOString();
+  const {element, root, calls} = panel(t, {paprika:{recipes:212, ready:true, syncing:false, last_synced:synced,
+    reports_last_synced:true}});
+  await element.loadPaprika();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ['POST', 'declan_two/household', {paprika_status:true}]);
+  assert.equal(root.querySelector('.paprika-count').textContent, '212');
+  assert.match(root.querySelector('.paprika-synced').textContent, /\(5 min ago\)$/);
+  assert.equal(root.querySelector('.paprika-sync').disabled, false);
+  element._hass.callApi = async (...args) => {calls.push(args);
+    return {started:true, paprika:{recipes:212, ready:true, syncing:true, last_synced:synced, reports_last_synced:true}};};
+  await element.loadPaprika(true);
+  clearTimeout(element._paprikaTimer);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[2])), {paprika_sync:true});
+  assert.equal(root.querySelector('.paprika-status').textContent, 'Syncing…');
+  assert.equal(root.querySelector('.paprika-sync').disabled, true);
+});
+
+test('Settings -> Paprika with an older integration, and with Paprika unreachable', async t => {
+  const {element, root} = panel(t, {paprika:{recipes:40, ready:true, syncing:false, last_synced:null,
+    reports_last_synced:false, problem:'Update the Paprika integration in HACS to use Sync now.'}});
+  await element.loadPaprika(true);
+  clearTimeout(element._paprikaTimer);
+  assert.match(root.querySelector('.paprika-synced').textContent, /Update the Paprika integration/);
+  assert.match(root.querySelector('.paprika-status').textContent, /to use Sync now/);
+  element._hass.callApi = async () => ({paprika:null});
+  await element.loadPaprika();
+  assert.match(root.querySelector('.paprika-status').textContent, /Can't reach Paprika/);
+  assert.equal(root.querySelector('.paprika-count').textContent, '–');
+});

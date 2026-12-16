@@ -1,0 +1,230 @@
+"""The Recipe page's browser (browse, view, cook) and Settings -> Paprika (status, Sync now)."""
+import asyncio
+import unittest
+from unittest.mock import patch
+
+from declan.ha import paprika
+from declan.http import recipe_routes
+from declan.turn import recipes
+from tests.test_recipe_ha import ENTRY, Session, load
+from tests.test_recipes import BREAD, CONNECTION, KITCHEN, SCREENS, RecipeTestCase
+
+
+def _summary(number):
+    return {"uid": f"UID-{number:04d}", "name": f"Recipe {number:04d}", "categories": ["Dinner"], "rating": 3,
+            "favourite": number % 2 == 0, "total_minutes": 20 + number, "total_time": "", "ingredients": ["eggs"]}
+
+
+class FakePaprika:
+    """paprika.search_recipes and sync_recipes through ha_reads.call; ``offset`` refused when old."""
+
+    def __init__(self, count, *, old=False, sync=True, last_synced="2026-12-16T18:00:00+00:00"):
+        self.rows = [_summary(number) for number in range(count)]
+        self.old, self.sync, self.sent = old, sync, []
+        self.library = {"recipes": count, "ready": True, "syncing": False}
+        if last_synced is not None:
+            self.library["last_synced"] = last_synced
+
+    def __call__(self, connection, path, data, timeout):
+        action = path.split("/")[-1].split("?")[0]
+        self.sent.append((action, dict(data)))
+        if action == "sync_recipes":
+            if not self.sync:
+                raise OSError("Home Assistant returned 400")
+            return {"service_response": {"library": {**self.library, "syncing": True}}}
+        if "offset" in data and self.old:
+            raise OSError("Home Assistant returned 400")
+        start = data.get("offset", 0)
+        return {"service_response": {"recipes": self.rows[start:start + data["limit"]],
+                                     "total_matches": len(self.rows), "library": self.library}}
+
+
+class BrowseClientTests(unittest.TestCase):
+    def setUp(self):
+        paprika.forget_browse()
+        self.addCleanup(paprika.forget_browse)
+
+    def test_pages_through_every_recipe_sorted_by_name(self):
+        fake = FakePaprika(123)
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            found = paprika.browse(CONNECTION)
+        self.assertEqual((len(found["recipes"]), found["total"], found["complete"], found["ready"]),
+                         (123, 123, True, True))
+        self.assertEqual([data.get("offset") for _, data in fake.sent], [None, 50, 100])
+        self.assertEqual(found["recipes"][0], {"uid": "UID-0000", "name": "Recipe 0000", "categories": ["Dinner"],
+                                               "rating": 3, "favourite": True, "total_minutes": 20,
+                                               "total_time": "", "ingredients": "eggs"})
+
+    def test_cached_for_a_while_unless_fresh(self):
+        fake = FakePaprika(3)
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            paprika.browse(CONNECTION)
+            paprika.browse(CONNECTION)
+            self.assertEqual(len(fake.sent), 1)
+            paprika.browse(CONNECTION, fresh=True)
+        self.assertEqual(len(fake.sent), 2)
+
+    def test_older_integration_lists_the_first_fifty(self):
+        fake = FakePaprika(80, old=True)
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            found = paprika.browse(CONNECTION)
+        self.assertEqual((len(found["recipes"]), found["total"], found["complete"]), (50, 80, False))
+
+    def test_unreachable_paprika_raises(self):
+        with patch.object(paprika.ha_reads, "call", side_effect=OSError("Home Assistant returned 400")), \
+                self.assertRaises(paprika.RecipesUnavailable):
+            paprika.browse(CONNECTION)
+
+    def test_status_and_sync(self):
+        fake = FakePaprika(12)
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            self.assertEqual(paprika.status(CONNECTION),
+                             {"recipes": 12, "ready": True, "syncing": False,
+                              "last_synced": "2026-12-16T18:00:00+00:00", "reports_last_synced": True})
+            self.assertTrue(paprika.sync(CONNECTION)["syncing"])
+        self.assertEqual(fake.sent[-1], ("sync_recipes", {}))
+
+    def test_older_integration_status_and_sync(self):
+        fake = FakePaprika(12, sync=False, last_synced=None)
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            info = paprika.status(CONNECTION)
+            self.assertEqual((info["last_synced"], info["reports_last_synced"]), (None, False))
+            with self.assertRaises(paprika.SyncUnsupported):
+                paprika.sync(CONNECTION)
+        with patch.object(paprika.ha_reads, "call", side_effect=OSError("Home Assistant returned 400")), \
+                self.assertRaises(paprika.RecipesUnavailable) as caught:
+            paprika.sync(CONNECTION)
+        self.assertNotIsInstance(caught.exception, paprika.SyncUnsupported)
+
+
+class BrowseRouteTests(RecipeTestCase):
+    def run_route(self, body):
+        sent = []
+        handler = type("Handler", (), {"send_json": lambda self, status, payload: sent.append((status, payload))})()
+        with patch.object(recipes, "time", return_value=self.now):
+            recipe_routes.handle_post(handler, body, connection=CONNECTION)
+        return sent[-1]
+
+    def test_browse_lists_recipes_and_screens(self):
+        listing = {"recipes": [{"uid": "A", "name": "A"}], "total": 1, "complete": True, "ready": True}
+        with patch.object(paprika, "browse", return_value=listing) as browse:
+            status, payload = self.run_route({"action": "browse", "fresh": True})
+        browse.assert_called_once_with(CONNECTION, fresh=True)
+        self.assertEqual((status, payload["screens"]), (200, [{"satellite": KITCHEN, "area": "Kitchen"}]))
+
+    def test_view_doesnt_open_the_recipe(self):
+        status, payload = self.run_route({"action": "view", "uid": BREAD["uid"]})
+        self.assertEqual((status, payload["preview"]["name"]), (200, "Banana Bread"))
+        self.assertIsNone(recipes.current(path=self.path, now=self.now))
+        self.show.assert_not_called()
+
+    def test_cook_here_opens_it_without_a_kiosk(self):
+        status, payload = self.run_route({"action": "cook", "uid": BREAD["uid"], "screen": ""})
+        self.assertEqual((status, payload["recipe"]["name"], payload["step"], payload["shown"]),
+                         (200, "Banana Bread", -1, ""))
+        self.show.assert_not_called()
+        self.assertEqual(self.state()["latest"], "panel")
+        # "next step" by voice then follows the recipe opened here.
+        self.assertIn("Step 1", self.say("next step", KITCHEN).reply)
+
+    def test_cook_on_a_kiosk_puts_it_on_that_screen(self):
+        status, payload = self.run_route({"action": "cook", "uid": BREAD["uid"], "screen": KITCHEN})
+        self.assertEqual((status, payload["room"], payload["shown"]), (200, "Kitchen", "Kitchen"))
+        self.show.assert_called_once_with(CONNECTION, SCREENS[0])
+
+    def test_unknown_kiosk_and_bad_bodies(self):
+        self.assertEqual(self.run_route({"action": "cook", "uid": BREAD["uid"], "screen": "assist_satellite.attic"})[0],
+                         400)
+        for body in ({"action": "view"}, {"action": "view", "uid": "../x"}, {"action": "browse", "fresh": "yes"}, {"action": "browse", "fresh": 1},
+                     {"action": "cook", "uid": BREAD["uid"]}, {"action": "cook", "uid": BREAD["uid"], "screen": "x"}):
+            with self.subTest(body):
+                self.assertEqual(self.run_route(body)[0], 400)
+
+    def test_paprika_unavailable(self):
+        with patch.object(paprika, "browse", side_effect=paprika.RecipesUnavailable("no")):
+            status, payload = self.run_route({"action": "browse"})
+        self.assertEqual(status, 503)
+        self.assertIn("Recipe search", payload["error"])
+
+
+class BrowseProxyTests(unittest.TestCase):
+    def setUp(self):
+        self.box = {"session": Session(payload={})}
+        self.view, _ = load("recipe_view", self.box)
+
+    def test_changes_are_checked(self):
+        good = ({"action": "browse"}, {"action": "browse", "fresh": True}, {"action": "view", "uid": "ABC-1"},
+                {"action": "cook", "uid": "ABC-1", "screen": ""}, {"action": "cook", "uid": "ABC-1", "screen": KITCHEN})
+        for body in good:
+            self.assertTrue(self.view.valid_change(body), body)
+        bad: tuple = ({"action": "browse", "fresh": 1}, {"action": "view", "uid": "a b"},
+                      {"action": "cook", "uid": "A", "screen": "light.x"}, {"action": "cook", "uid": "A"},
+                      {"action": "view", "uid": "A", "extra": 1})
+        for body in bad:
+            self.assertFalse(self.view.valid_change(body), body)
+
+    def test_list_and_preview_are_tidied(self):
+        self.box["session"] = Session(payload={
+            "recipes": [{**_summary(1), "ingredients": "eggs", "photo": "x"}, {"uid": "bad uid", "name": "x"}],
+            "total": 1, "complete": False, "ready": True,
+            "screens": [{"satellite": KITCHEN, "area": "Kitchen"}, {"satellite": "light.x", "area": "?"}]})
+        status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "browse"}))
+        self.assertEqual(status, 200)
+        self.assertEqual([row["uid"] for row in page["recipes"]], ["UID-0001"])
+        self.assertNotIn("photo", page["recipes"][0])
+        self.assertEqual((page["complete"], page["screens"]), (False, [{"satellite": KITCHEN, "area": "Kitchen"}]))
+        self.box["session"] = Session(payload={"preview": {**BREAD, "photo": "x"}})
+        status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "view", "uid": "A"}))
+        self.assertEqual((status, page["preview"]["name"]), (200, "Banana Bread"))
+        self.assertNotIn("photo", page["preview"])
+        self.box["session"] = Session(payload={"recipe": None, "step": -1, "room": "Kitchen", "updated": 1,
+                                               "shown": "Kitchen"})
+        status, page = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "cook", "uid": "A", "screen": ""}))
+        self.assertEqual(page["shown"], "Kitchen")
+
+
+class PaprikaSettingsTests(unittest.TestCase):
+    NAMES = ("spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
+             "playlist_handler", "opener_factory", "preview", "apply")
+
+    def dispatch(self, body):
+        from declan.voice import settings_voice_post
+        sent = []
+        handler = type("Handler", (), {"path": "/api/settings/household",
+                                       "send_json": lambda self, status, payload: sent.append((status, payload))})()
+        with patch("declan.ha.welcome_home.connection", return_value=CONNECTION):
+            settings_voice_post.dispatch(handler, body, **dict.fromkeys(self.NAMES))
+        return sent[-1]
+
+    def test_status_sync_and_old_integration(self):
+        paprika.forget_browse()
+        fake = FakePaprika(7)
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            self.assertEqual(self.dispatch({"paprika_status": True})[1]["paprika"]["recipes"], 7)
+            status, payload = self.dispatch({"paprika_sync": True})
+        self.assertEqual((status, payload["started"], payload["paprika"]["syncing"]), (200, True, True))
+        with patch.object(paprika.ha_reads, "call", side_effect=FakePaprika(7, sync=False)):
+            payload = self.dispatch({"paprika_sync": True})[1]
+        self.assertIn("Update the Paprika integration", payload["paprika"]["problem"])
+        self.assertNotIn("started", payload)
+        with patch.object(paprika.ha_reads, "call", side_effect=OSError("Home Assistant returned 400")):
+            self.assertEqual(self.dispatch({"paprika_status": True}), (200, {"paprika": None}))
+        self.assertEqual(self.dispatch({"paprika_status": 1})[0], 400)
+
+    def test_proxy_checks(self):
+        from tests.test_household_settings import load_view
+        view, _ = load_view()
+        self.assertTrue(view.valid_paprika_change({"paprika_status": True}))
+        self.assertTrue(view.valid_paprika_change({"paprika_sync": True}))
+        for body in ({"paprika_status": 1}, {"paprika_sync": True, "paprika_status": True}, {"paprika": True}):
+            self.assertFalse(view.valid_paprika_change(body), body)
+        good = {"recipes": 7, "ready": True, "syncing": False, "last_synced": None, "reports_last_synced": False}
+        self.assertTrue(view.valid_paprika(good))
+        self.assertTrue(view.valid_paprika({**good, "problem": "Update the Paprika integration."}))
+        self.assertTrue(view.valid_paprika(None))
+        for bad in ({**good, "recipes": "7"}, {**good, "token": "x"}, {**good, "syncing": None}):
+            self.assertFalse(view.valid_paprika(bad), bad)
+
+
+if __name__ == "__main__":
+    unittest.main()

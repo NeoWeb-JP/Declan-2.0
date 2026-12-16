@@ -326,6 +326,12 @@ class DeclanTwoNativePanel extends HTMLElement {
         .renewals-form .household-toggle { display:flex; align-items:center; gap:10px; }
         .renewals-form button, .renewals-connect-form button, .renewals-check { justify-self:start; min-height:44px; }
         .renewals-list select { max-width:16rem; min-height:40px; }
+        .paprika-facts { display:grid; grid-template-columns:max-content 1fr; gap:8px 16px; margin:0; }
+        .paprika-facts dt { color:#a1ccdf; font-weight:600; }
+        .paprika-facts dd { margin:0; color:#e7f7ff; }
+        .paprika-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+        .paprika-sync { min-height:44px; }
+        .paprika-browse { color:#91e3ff; }
         .heating-control { display:grid; gap:14px; min-width:0; margin:12px 0; padding:16px; border:1px solid rgba(145,227,255,.25); border-radius:14px; background:rgba(145,227,255,.05); }
         .heating-reading { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px; }
         .heating-current { font-size:3rem; font-weight:700; line-height:1; color:#e8f7fd; font-variant-numeric:tabular-nums; }
@@ -833,6 +839,21 @@ class DeclanTwoNativePanel extends HTMLElement {
                 <div class="fresh-lines-list renewals-list" aria-label="Domains due"></div>
               </div>
             </details>
+            <details class="settings-section settings-section--paprika">
+              <summary><span class="settings-section-icon" aria-hidden="true">🍴</span><span class="settings-section-title">Paprika<small>Recipe count, last sync and Sync now</small></span></summary>
+              <div class="settings-section-content paprika">
+                <p class="muted">Declan reads your recipes through Home Assistant's Paprika integration (Recipe search on). It checks Paprika for new or changed recipes every 15 minutes; Sync now checks straight away, and only fetches recipes that changed.</p>
+                <dl class="paprika-facts">
+                  <dt>Recipes</dt><dd class="paprika-count">–</dd>
+                  <dt>Last synced</dt><dd class="paprika-synced">–</dd>
+                </dl>
+                <div class="paprika-actions">
+                  <button type="button" class="paprika-sync">Sync now</button>
+                  <a class="paprika-browse" href="/declan-recipe?browse" target="_top">Browse recipes</a>
+                </div>
+                <p class="paprika-status muted" role="status" aria-live="polite">Open this section to check Paprika.</p>
+              </div>
+            </details>
             <details class="settings-section">
               <summary><span class="settings-section-icon" aria-hidden="true">♫</span><span class="settings-section-title">Spotify integration<small>Connection status and API credentials</small></span></summary>
               <div class="settings-section-content">
@@ -953,6 +974,10 @@ class DeclanTwoNativePanel extends HTMLElement {
         event.preventDefault(); void this.finishQuickBooks();
       });
       this.bindPanelEvent('.renewals-check', 'click', () => { void this.checkRenewals(); });
+      this.bindPanelEvent('.settings-section--paprika', 'toggle', event => {
+        if (event.target.open) void this.loadPaprika(); else clearTimeout(this._paprikaTimer);
+      });
+      this.bindPanelEvent('.paprika-sync', 'click', () => { void this.loadPaprika(true); });
       this.bindPanelEvent('.heating-form', 'submit', event => {
         event.preventDefault(); void this.saveHeating();
       });
@@ -3082,6 +3107,67 @@ class DeclanTwoNativePanel extends HTMLElement {
     const address = form.elements.namedItem('callback').value.trim();
     if (!address) { this.shadowRoot.querySelector('.renewals-status').textContent = 'Paste the address first.'; return; }
     if (await this.renewalsPost({renewals_callback: address}, 'QuickBooks connected.')) form.elements.namedItem('callback').value = '';
+  }
+
+  // Settings -> Paprika: recipe count, last sync and Sync now (paprika_status / paprika_sync).
+  renderPaprika(info, extra) {
+    const count = this.shadowRoot.querySelector('.paprika-count');
+    const synced = this.shadowRoot.querySelector('.paprika-synced');
+    const status = this.shadowRoot.querySelector('.paprika-status');
+    const button = this.shadowRoot.querySelector('.paprika-sync');
+    if (!count || !synced || !status || !button) return;
+    if (!info) {
+      count.textContent = '–'; synced.textContent = '–'; button.disabled = false;
+      status.textContent = "Can't reach Paprika. Check the Paprika integration is set up in Home Assistant with Recipe search on.";
+      return;
+    }
+    count.textContent = String(info.recipes);
+    if (info.last_synced) {
+      const when = new Date(info.last_synced);
+      const minutes = Math.round((Date.now() - when.getTime()) / 60000);
+      const ago = minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago`
+        : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`;
+      synced.textContent = Number.isNaN(when.getTime()) ? info.last_synced
+        : `${when.toLocaleString(undefined, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})} (${ago})`;
+    } else {
+      synced.textContent = info.reports_last_synced ? 'Not yet' : 'Update the Paprika integration in HACS to see this';
+    }
+    button.disabled = info.syncing;
+    const notes = [];
+    if (info.syncing) notes.push('Syncing…');
+    else if (!info.ready) notes.push('Paprika is still reading your recipe book for the first time.');
+    if (info.problem) notes.push(info.problem);
+    if (extra && !info.syncing && !info.problem) notes.push(extra);
+    status.textContent = notes.join(' ');
+  }
+
+  async loadPaprika(sync = false) {
+    clearTimeout(this._paprikaTimer);
+    const status = this.shadowRoot.querySelector('.paprika-status');
+    const button = this.shadowRoot.querySelector('.paprika-sync');
+    if (sync && button) { button.disabled = true; status.textContent = 'Asking Paprika…'; }
+    else if (status && !this._paprikaLoaded) status.textContent = 'Checking Paprika…';
+    let response;
+    try {
+      response = await this._hass.callApi('POST', 'declan_two/household', sync ? {paprika_sync: true} : {paprika_status: true});
+    } catch {
+      if (status) status.textContent = 'Update the Declan integration to see Paprika here.';
+      if (button) button.disabled = false;
+      return;
+    }
+    this._paprikaLoaded = true;
+    const info = response && response.paprika;
+    this.renderPaprika(info, sync ? 'Up to date.' : '');
+    // While a sync runs, check again every few seconds (at most two minutes).
+    if (info && (info.syncing || sync)) {
+      this._paprikaPolls = sync ? 0 : (this._paprikaPolls || 0) + 1;
+      if (this._paprikaPolls < 40 && (info.syncing || sync)) {
+        this._paprikaTimer = setTimeout(() => {
+          const open = this.shadowRoot.querySelector('.settings-section--paprika');
+          if (open && open.open) void this.loadPaprika();
+        }, 3000);
+      }
+    }
   }
 
   async checkRenewals() {
