@@ -35,13 +35,13 @@ class FakeHA:
 
     def __init__(self, nodes=("kitchen_kiosk", "ks_amazon_x")):
         self.nodes = nodes
-        self.calls = []
-        self.timers = {node: [] for node in nodes}
+        self.calls: list[tuple[str, dict]] = []
+        self.timers: dict[str, list[dict]] = {node: [] for node in nodes}
         self.refuse = False
 
     def open(self, request, timeout=None):
         path = request.full_url.split("http://ha:8123", 1)[1]
-        data = json.loads(request.data) if request.data else None
+        data: dict = json.loads(request.data) if request.data else {}
         if path == "/api/template":
             return Response(ROWS)
         if path == "/api/services":
@@ -53,7 +53,8 @@ class FakeHA:
         self.calls.append((path, data))
         if self.refuse:
             from urllib.error import HTTPError
-            raise HTTPError(request.full_url, 400, "no", {}, None)
+            from email.message import Message
+            raise HTTPError(request.full_url, 400, "no", Message(), None)
         action = path.removeprefix("/api/services/esphome/").split("?")[0]
         node = next(node for node in self.nodes if action.startswith(node + "_"))
         name = action[len(node) + 1:]
