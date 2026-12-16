@@ -92,7 +92,7 @@ TOPICS = {
 # Movie Time and Sexy Time requests are replied to before Home Assistant has
 # worked out a toggle's direction, so their topics say plainly which way the
 # routine is going, or that a toggle line must not say either way.
-_DIRECTED_TOPICS = {
+_DIRECTED_TOPICS: dict[tuple[str, str | None], str] = {
     ("movie", "start"): TOPICS["movie_start"],
     ("movie", "end"): TOPICS["movie_end"],
     ("movie", "toggle"): ("accepting a movie night request; the house works out whether the film is starting "
