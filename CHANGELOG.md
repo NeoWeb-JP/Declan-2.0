@@ -12,6 +12,13 @@ This file records significant repository changes. Historical releases are availa
 
 - **Quieter satellites in quiet hours.** Settings → Household → **Satellite volume in quiet hours (%)**: from 23:00 to 07:00 each Kiosk Satellite's Assistant volume (Declan's voice, announcements, chimes and timer sounds; not the music) goes down to this level, and back to what it was at 07:00. Only turned down, never up. If someone changes the volume during the night, theirs is kept in the morning. A restart overnight still puts it back. 0, the default, leaves the volume alone.
 
+- **Kiosk Satellite ducks the music now, so Declan no longer does (FUT-10, FUT-86).** Kiosk Satellite turns the room's music down during every voice turn, announcement, timer and intercom call, then puts it back. Declan's own music dip did the same job a second time, so it's removed: timers, reminders, the intercom, calendar announcements, bin night, the morning greeting and welcomes now just speak. FUT-86 (keeping a dip through a restart) isn't needed any more.
+  - The **"Dip the room's music for announcements"** row is gone from Settings → Household → Satellites.
+  - **Before updating:** on each kiosk, check Kiosk Satellite → Settings → Music → **Player source**. It must be the speaker that plays that room's music (the kiosk itself through Sendspin, or the room's Music Assistant player), and **Duck volume during voice interactions** must be on. A room whose music plays on a speaker the kiosk doesn't follow won't dip any more.
+  - **Manual step:** update the Declan 2.0 integration in Home Assistant.
+
+- **Settings → Household → Satellites is gone.** It only existed to correct what Home Assistant reported, and everything is detected now: play audio, announcements and listening for a reply from Home Assistant as before, and **a screen from the kiosk's Screen entity** (Kiosk Satellite), which used to need switching on by hand. "What can the kitchen do?" still answers. Corrections saved there before are ignored.
+
 - **Good Morning also brings the utility room spotlights up to 10%.** It checks they came on at that level, alongside the lounge wall lights and the dining room lights, and the routine only counts as a full success when all three are confirmed.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Good Morning script syncs (it replaces the copy in Home Assistant).
 

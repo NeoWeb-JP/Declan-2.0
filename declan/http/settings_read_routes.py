@@ -109,15 +109,6 @@ def dispatch(handler, *, diagnostics, history,
             payload["heating"] = heating.listing(heating.connection())  # FUT-90
         except (OSError, ValueError):
             payload["heating"] = None
-        from declan.ha import satellites
-        try:
-            from urllib.request import ProxyHandler, build_opener
-            from declan.timers import timers
-            opener = build_opener(ProxyHandler({}))
-            payload["satellites"] = satellites.listing(
-                lambda template: timers.ha_json(opener, "/api/template", data={"template": template}, timeout=4))
-        except (OSError, ValueError, TypeError, TimeoutError):
-            payload["satellites"] = None
         handler.send_json(200, payload)
     elif path == "/api/settings/media-players":
         handler.approved_player_settings()

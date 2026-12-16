@@ -474,10 +474,10 @@ def _traveller(connection, now, path):
 
 def targets(connection):
     """Satellites that can take announcements and are online, in the rooms where someone is (FUT-83)."""
-    from declan.ha import music_dip, occupancy
+    from declan.ha import occupancy
     rows = satellites.from_connection(connection)
     online = [row["entity_id"] for row in rows if row["capabilities"]["announce"] and row["state"] not in _OFFLINE]
-    return occupancy.where_people_are(music_dip.caller(connection), online)
+    return occupancy.where_people_are(occupancy.caller(connection), online)
 
 
 def announce(connection, text):
@@ -488,11 +488,9 @@ def announce(connection, text):
         return False
     if not entities:
         return False
-    from declan.ha import music_dip
     try:
-        with music_dip.around(music_dip.caller(connection), entities):  # FUT-10
-            briefing.ha_reads.call(connection, "/api/services/assist_satellite/announce",
-                                   {"entity_id": entities, "message": text, "preannounce": True}, timeout=60)
+        briefing.ha_reads.call(connection, "/api/services/assist_satellite/announce",
+                               {"entity_id": entities, "message": text, "preannounce": True}, timeout=60)
     except (OSError, ValueError, TimeoutError):
         return False
     return True

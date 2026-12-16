@@ -212,10 +212,8 @@ def compose(connection, names, *, guest, now=None, choose=None, brief=True, offe
 
 
 def _speak(connection, satellite, text):
-    """Ask and listen where the satellite can; otherwise announce it. The room's music dips meanwhile (FUT-10)."""
-    from declan.ha import music_dip
-    with music_dip.around(music_dip.caller(connection), [satellite]):
-        return _say(connection, satellite, text)
+    """Ask and listen where the satellite can; otherwise announce it. Kiosk Satellite ducks the music itself."""
+    return _say(connection, satellite, text)
 
 
 def _say(connection, satellite, text):

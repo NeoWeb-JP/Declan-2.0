@@ -314,26 +314,19 @@ def valid_heating(value):
                                     and status.get("linked") in (True, False, None))))
 
 
-SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen", "dip"})
-
-
-def valid_satellite_change(body):
-    """FUT-32: {"save_satellite": {entity_id, audio?, announce?, reply?, screen?, dip?}}; null clears an override."""
-    target = body.get("save_satellite") if isinstance(body, dict) and set(body) == {"save_satellite"} else None
-    return (isinstance(target, dict) and isinstance(target.get("entity_id"), str)
-            and bool(re.fullmatch(r"assist_satellite\.[a-z0-9_]{1,80}", target["entity_id"]))
-            and set(target) - {"entity_id"} <= SATELLITE_CAPABILITIES
-            and all(value is None or type(value) is bool for key, value in target.items() if key != "entity_id"))
+SATELLITE_CAPABILITIES = frozenset({"audio", "announce", "reply", "screen"})
 
 
 def valid_satellites(value):
+    """An older Declan server still lists the satellites; the panel no longer shows them."""
     if value is None:
         return True
 
     def flags(item, partial):
-        # A server from before FUT-10 doesn't report "dip" yet.
-        return (isinstance(item, dict) and (set(item) <= SATELLITE_CAPABILITIES if partial
-                                            else set(item) in (SATELLITE_CAPABILITIES, SATELLITE_CAPABILITIES - {"dip"}))
+        # A server from 2.15 to the Kiosk Satellite switch still reports the old "dip" setting.
+        known = SATELLITE_CAPABILITIES | {"dip"}
+        return (isinstance(item, dict) and (set(item) <= known if partial
+                                            else set(item) in (SATELLITE_CAPABILITIES, known))
                 and all(type(flag) is bool for flag in item.values()))
     return (isinstance(value, list) and len(value) <= 40
             and all(isinstance(row, dict) and isinstance(row.get("entity_id"), str) and isinstance(row.get("area"), str)
@@ -412,7 +405,7 @@ class DeclanHouseholdView(HomeAssistantView):
         except (ValueError, TypeError):
             return web.json_response({"error": "Invalid JSON"}, status=400)
         if (valid_delete(body) or valid_forget(body) or valid_usual_change(body) or valid_theme_change(body)
-                or valid_house_info_change(body) or valid_satellite_change(body)
+                or valid_house_info_change(body)
                 or valid_personality_change(body) or valid_renewals_change(body)
                 or valid_heating_change(body)):
             return await self._relay(request, body)
@@ -459,13 +452,6 @@ class DeclanHouseholdView(HomeAssistantView):
                             isinstance(step, str) for step in steps):
                         raise ValueError("Invalid response")
                     return web.json_response({"saved": True, "steps": steps}, headers={"Cache-Control": "no-store"})
-                if body is not None and "save_satellite" in body:
-                    overrides = data.get("overrides") if isinstance(data, dict) else None
-                    if data.get("saved") is not True or not isinstance(overrides, dict) or not set(
-                            overrides) <= SATELLITE_CAPABILITIES:
-                        raise ValueError("Invalid response")
-                    return web.json_response({"saved": True, "overrides": overrides},
-                                             headers={"Cache-Control": "no-store"})
                 if body is not None and "save_house_info" in body:
                     if not isinstance(data, dict) or data.get("saved") is not True or not valid_house_info(
                             data.get("house_info")) or data.get("house_info") is None:
@@ -523,8 +509,8 @@ class DeclanHouseholdView(HomeAssistantView):
                     raise ValueError("Invalid response")
                 remember(hass, data["settings"])
                 payload = {"settings": data["settings"], "sources": sources}
-                for extra in ("generated", "whereabouts", "pantry", "usuals", "themes", "house_info", "satellites",
-                              "renewals", "heating"):
+                for extra in ("generated", "whereabouts", "pantry", "usuals", "themes", "house_info", "renewals",
+                              "heating"):
                     if extra in data:
                         payload[extra] = data[extra]
                 if isinstance(data.get("personality"), dict):
