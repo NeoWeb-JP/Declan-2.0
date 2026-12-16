@@ -173,9 +173,9 @@ def _valid_house_value(key, value):
         return isinstance(value, str) and len(value) <= 60 and set(_items(value)) <= BRIEFING_ITEMS
     if key == "calendars":
         return isinstance(value, str) and len(value) <= 600 and all(
-            re.fullmatch(r"calendar\.[a-z0-9_]{1,100}", item) for item in _items(value))
+            re.fullmatch(r"(?:calendar\.[a-z0-9_]{1,100}|icloud\.[a-z0-9_]{1,60})", item) for item in _items(value))
     if key == "bins":
-        return isinstance(value, str) and (value == "" or bool(re.fullmatch(r"(?:calendar|sensor)\.[a-z0-9_]{1,100}", value)))
+        return isinstance(value, str) and (value == "" or bool(re.fullmatch(r"(?:(?:calendar|sensor)\.[a-z0-9_]{1,100}|icloud\.[a-z0-9_]{1,60})", value)))
     return False
 
 

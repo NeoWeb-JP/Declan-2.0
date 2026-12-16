@@ -9,6 +9,8 @@ ROUTES = frozenset({
     "/api/settings/command-style",
     "/api/settings/chat",
     "/api/settings/household",
+    "/api/settings/shopping",
+    "/api/settings/icloud",
 })
 
 
@@ -51,6 +53,12 @@ def dispatch(handler, *, diagnostics, history,
     elif path == "/api/settings/command-style":
         from declan.turn import command_style
         handler.send_json(200, command_style.listing())
+    elif path == "/api/settings/icloud":
+        from declan.http import icloud_routes
+        icloud_routes.handle_get(handler)
+    elif path == "/api/settings/shopping":
+        from declan.http import shopping_routes
+        shopping_routes.handle_get(handler)
     elif path == "/api/settings/chat":
         from declan.ai import general_chat
         handler.send_json(200, general_chat.listing())

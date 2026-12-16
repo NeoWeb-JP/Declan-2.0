@@ -639,7 +639,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <label>Guest Wi-Fi password<input name="wifi_password" type="text" maxlength="63" autocomplete="off" spellcheck="false"></label>
                   <p class="muted">When anyone asks "what's the Wi-Fi password?" Declan reads these out (and they appear in History). Use a guest network. Leave empty to keep it secret.</p>
                   <label>Shopping list<input name="shopping_list" type="text" maxlength="105" autocomplete="off" spellcheck="false" placeholder="todo.shopping_list"></label>
-                  <p class="muted">The Home Assistant to-do list Declan means by "the shopping list", and where the pantry adds things that run low. To use your shared iPhone list, sync it into Home Assistant first (Home Assistant iPhone app → Settings → Reminders Sync), then enter that list's entity ID here, for example todo.shopping. Leave empty to use a list with "shopping" in its name.</p>
+                  <p class="muted">Leave empty to use Declan's own shopping list: sorted into supermarket aisles, open to everyone on the Shopping page in the sidebar, and shown in Home Assistant as todo.declan_shopping_list. The pantry adds things that run low to it. To use a Home Assistant to-do list instead, enter its entity ID here, for example todo.shopping.</p>
                   <fieldset class="household-people"><legend>People and pets</legend>
                     <label>First person's name (the cook)<input name="resident_one_name" type="text" maxlength="48" autocomplete="off"></label>
                     <label>Second person's name<input name="resident_two_name" type="text" maxlength="48" autocomplete="off"></label>
@@ -725,6 +725,18 @@ class DeclanTwoNativePanel extends HTMLElement {
                   </form>
                   <p class="house-info-status muted" role="status" aria-live="polite"></p>
                 </details>
+                <details class="house-info icloud-calendars"><summary>iCloud calendars</summary>
+                  <p class="muted">Declan reads your iCloud calendars himself, so the briefing, calendar announcements and bin night keep working when Home Assistant's iCloud or CalDAV integration logs out. Use an app-specific password, not your Apple ID password: on appleid.apple.com go to Sign-In and Security → App-Specific Passwords, make one called Declan and paste it here. It doesn't expire unless you change your Apple ID password or revoke it.</p>
+                  <form class="icloud-form">
+                    <label>Apple ID email<input name="apple_id" type="email" maxlength="260" autocomplete="off" spellcheck="false" placeholder="you@icloud.com"></label>
+                    <label>App-specific password<input name="password" type="password" maxlength="19" autocomplete="new-password" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
+                    <fieldset class="icloud-calendars-list" hidden><legend>Calendars Declan reads</legend></fieldset>
+                    <p class="muted">Chosen calendars show as icloud.name (for the Calendars and Bin collections boxes below) and in Home Assistant as calendar.declan_icloud_name for automations. Reload the Declan 2.0 integration after changing which calendars are chosen.</p>
+                    <button type="submit">Save and check with iCloud</button>
+                    <button type="button" class="icloud-forget secondary">Forget the sign-in</button>
+                  </form>
+                  <p class="icloud-status muted" role="status" aria-live="polite"></p>
+                </details>
                 <details class="house-info"><summary>Morning briefing, calendar announcements and morning greeting</summary>
                   <p class="muted">"What's my day look like?" (and after Good Morning, if ticked): the weather, bins when they go out today or tomorrow, today's calendar and the car, in about 15 seconds. Guests only get the weather and bins. Anything missing or not answering is skipped.</p>
                   <form class="house-info-form briefing-form">
@@ -734,7 +746,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                       <label class="household-toggle"><input type="checkbox" name="briefing_calendar"> Calendar</label>
                       <label class="household-toggle"><input type="checkbox" name="briefing_car"> Car</label>
                     </fieldset>
-                    <label>Calendars<input name="calendars" type="text" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Empty: all calendars, e.g. calendar.family, calendar.work"></label>
+                    <label>Calendars<input name="calendars" type="text" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Empty: all calendars, e.g. icloud.family, calendar.work"></label>
                     <label>Bin collections<input name="bins" type="text" maxlength="110" autocomplete="off" spellcheck="false" placeholder="calendar.bins or sensor.recycling"></label>
                     <label class="household-toggle"><input type="checkbox" name="briefing_in_good_morning"> Add the briefing after Good Morning</label>
                     <label class="household-toggle"><input type="checkbox" name="calendar_announcements"> Announce calendar events (15 minutes before you need to leave, using Waze drive time from home when the event has a location; all-day events at 19:00 the day before and 07:00 on the day). Off while Guest mode is on or nobody's home.</label>
@@ -931,6 +943,10 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.bindPanelEvent('.briefing-form', 'submit', event => {
         event.preventDefault(); void this.saveBriefing();
       });
+      this.bindPanelEvent('.icloud-form', 'submit', event => {
+        event.preventDefault(); void this.saveICloud();
+      });
+      this.bindPanelEvent('.icloud-forget', 'click', () => { void this.saveICloud(true); });
       this.bindPanelEvent('.renewals-form', 'submit', event => {
         event.preventDefault(); void this.saveRenewals();
       });
@@ -1118,7 +1134,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     if (name === 'players' && !this._playersLoaded) void this.loadPlayers();
     if (name === 'audit') { void this.loadHAAudit(); void this.loadScriptSync(); }
     if (name === 'responses' && !this._responseRoutinesLoaded) void this.loadResponseRoutines();
-    if (name === 'settings') { void this.loadSettingsStatus(); void this.loadAISettings(); void this.loadChatSettings(); void this.loadMusicSettings(); void this.loadCommandStyle(); void this.loadHousehold(); void this.loadLearnedIntents(); }
+    if (name === 'settings') { void this.loadSettingsStatus(); void this.loadAISettings(); void this.loadChatSettings(); void this.loadMusicSettings(); void this.loadCommandStyle(); void this.loadHousehold(); void this.loadICloud(); void this.loadLearnedIntents(); }
     if (name === 'updates') void this.openUpdatesPage();
     else this.stopUpdatePolling();
 
@@ -2610,6 +2626,71 @@ class DeclanTwoNativePanel extends HTMLElement {
     }
   }
 
+  async loadICloud() {
+    const status = this.shadowRoot.querySelector('.icloud-status');
+    if (!status) return;
+    try {
+      this.renderICloud(await this._hass.callApi('GET', 'declan_two/icloud'));
+    } catch {
+      status.textContent = 'Could not read the iCloud calendar settings. Update Declan and the integration together.';
+    }
+  }
+
+  renderICloud(info) {
+    const form = this.shadowRoot.querySelector('.icloud-form');
+    const status = this.shadowRoot.querySelector('.icloud-status');
+    const list = this.shadowRoot.querySelector('.icloud-calendars-list');
+    if (!form || !info || !Array.isArray(info.calendars)) return;
+    form.elements.namedItem('apple_id').value = info.apple_id || '';
+    form.elements.namedItem('password').value = '';
+    form.elements.namedItem('password').placeholder = info.password_saved ? 'Saved (leave empty to keep it)' : 'xxxx-xxxx-xxxx-xxxx';
+    list.replaceChildren(list.querySelector('legend') || document.createElement('legend'));
+    list.querySelector('legend').textContent = 'Calendars Declan reads';
+    for (const calendar of info.calendars) {
+      const label = document.createElement('label');
+      label.className = 'household-toggle';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.name = 'icloud_calendar';
+      box.value = calendar.id;
+      box.checked = calendar.chosen === true;
+      label.append(box, ` ${calendar.name} (${calendar.id})`);
+      list.append(label);
+    }
+    list.hidden = !info.calendars.length;
+    status.textContent = info.last_error ? `Problem: ${info.last_error}`
+      : info.password_saved ? `Signed in${info.last_ok ? `, last read ${new Date(info.last_ok).toLocaleString()}` : ''}.`
+      : 'Not signed in.';
+  }
+
+  async saveICloud(forget = false) {
+    const form = this.shadowRoot.querySelector('.icloud-form');
+    const status = this.shadowRoot.querySelector('.icloud-status');
+    let save;
+    if (forget) {
+      if (!confirm('Forget the iCloud sign-in? Declan stops reading these calendars.')) return;
+      save = {forget: true};
+    } else {
+      const appleId = form.elements.namedItem('apple_id').value.trim();
+      const password = form.elements.namedItem('password').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,24}$/.test(appleId)) { status.textContent = 'Enter the Apple ID email you sign in to iCloud with.'; return; }
+      if (password && !/^[A-Za-z]{4}-?[A-Za-z]{4}-?[A-Za-z]{4}-?[A-Za-z]{4}$/.test(password)) { status.textContent = 'That doesn\'t look like an app-specific password (xxxx-xxxx-xxxx-xxxx).'; return; }
+      save = {apple_id: appleId};
+      if (password) save.password = password;
+      const boxes = [...form.querySelectorAll('input[name="icloud_calendar"]')];
+      if (boxes.length) save.chosen = boxes.filter(box => box.checked).map(box => box.value);
+    }
+    status.textContent = forget ? 'Forgetting…' : 'Checking with iCloud…';
+    try {
+      this.renderICloud(await this._hass.callApi('POST', 'declan_two/icloud', {save}));
+      if (!forget) status.textContent = `Saved. ${status.textContent}`;
+    } catch (error) {
+      const body = error && error.body;
+      if (body && body.listing) this.renderICloud(body.listing);
+      status.textContent = (body && typeof body.error === 'string') ? body.error : 'Could not save that. Try again.';
+    }
+  }
+
   async loadHousehold() {
     if (!this._hass) return;
     const form = this.shadowRoot.querySelector('.household-form');
@@ -3258,7 +3339,7 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.renderHouseInfo(response.house_info);
       status.textContent = 'Saved.';
     } catch {
-      status.textContent = 'Could not save that. Calendars must be calendar entities separated by commas; bins a calendar or sensor entity; morning music up to 60 letters or numbers.';
+      status.textContent = 'Could not save that. Calendars must be calendar entities or icloud.name calendars separated by commas; bins a calendar, icloud.name or sensor; morning music up to 60 letters or numbers.';
     }
   }
 
