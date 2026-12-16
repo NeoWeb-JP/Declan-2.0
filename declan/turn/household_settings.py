@@ -41,6 +41,10 @@ entities; reminder_notify lists the notify services that also get reminders on
 phones; default_country is the two-letter country used when a place name is
 ambiguous.
 
+quiet_volume: from 23:00 to 07:00 each Kiosk Satellite's Assistant volume is
+turned down to this percentage and put back at 07:00 (declan.ha.quiet_volume).
+0, the default, leaves the volume alone.
+
 A value saved in Settings wins, then the environment variable, then the default.
 """
 import json
@@ -54,7 +58,7 @@ CHRISTMAS = ("auto", "on", "off")
 ENVIRONMENT = {"guest_tone": "DECLAN_GUEST_TONE", "shelve_days": "DECLAN_SHELVE_DAYS",
                "fresh_lines": "DECLAN_FRESH_LINES", "christmas": "DECLAN_CHRISTMAS_MODE",
                "wifi_name": "DECLAN_WIFI_NAME", "wifi_password": "DECLAN_WIFI_PASSWORD",
-               "shopping_list": "DECLAN_SHOPPING_LIST",
+               "shopping_list": "DECLAN_SHOPPING_LIST", "quiet_volume": "DECLAN_QUIET_VOLUME",
                "weather_entity": "DECLAN_WEATHER_ENTITY", "indoor_entity": "DECLAN_INDOOR_TEMPERATURE_ENTITY",
                "reminder_notify": "DECLAN_REMINDER_NOTIFY", "default_country": "DECLAN_DEFAULT_COUNTRY"}  # nosec B105 - variable names
 # Kept in Declan's saved server settings (declan.core.configuration), not in the JSON file.
@@ -67,6 +71,7 @@ SERVER = {"resident_one_name": ("DECLAN_RESIDENT_ONE_NAME", ""),
           "visitors_entity": ("DECLAN_VISITORS_ENTITY", "input_boolean.visitors_present")}
 DEFAULTS: dict[str, object] = {"guest_tone": "home", "shelve_days": 3, "fresh_lines": True,
                                "christmas": "auto", "wifi_name": "", "wifi_password": "", "shopping_list": "",
+                               "quiet_volume": 0,
                                "weather_entity": "weather.forecast_home", "indoor_entity": "climate.home",
                                "reminder_notify": "", "default_country": "GB",
                                **{key: default for key, (_, default) in SERVER.items()}}  # nosec B105 - empty default
@@ -90,6 +95,8 @@ def _valid(key, value):
         return type(value) is int and 0 <= value <= MAX_SHELVE_DAYS
     if key == "fresh_lines":
         return type(value) is bool
+    if key == "quiet_volume":
+        return type(value) is int and 0 <= value <= 100
     if key == "christmas":
         return isinstance(value, str) and value in CHRISTMAS
     if key in {"wifi_name", "wifi_password"}:
@@ -118,12 +125,12 @@ def _from_environment(key):
     raw = os.environ.get(ENVIRONMENT[key], "").strip().lower()
     if key in {"guest_tone", "christmas"}:
         return raw if _valid(key, raw) else None
-    if key == "shelve_days":
+    if key in {"shelve_days", "quiet_volume"}:
         try:
-            days = int(raw)
+            number = int(raw)
         except ValueError:
             return None
-        return days if _valid(key, days) else None
+        return number if _valid(key, number) else None
     return True if raw in _ON else False if raw in _OFF else None
 
 
@@ -164,7 +171,7 @@ def save(payload, path=None):
     if (not isinstance(payload, dict) or "guest_tone" not in payload or not set(payload) <= set(DEFAULTS)
             or not all(_valid(key, value) for key, value in payload.items())):
         raise ValueError("Choose a guest tone (home or polite), shelve days from 0 to 30, fresh lines on or off, "
-                         "Christmas mode auto, on or off, a Wi-Fi name and password of up to 63 plain characters, "
+                         "Christmas mode auto, on or off, a quiet hours volume from 0 to 100, a Wi-Fi name and password of up to 63 plain characters, "
                          "a shopping list that is a Home Assistant to-do entity (todo.…) or empty, names of "
                          "letters, spaces, apostrophes and hyphens (up to 8 pets of each kind, separated by "
                          "commas), and Home Assistant entities of the right kind.")
@@ -199,6 +206,11 @@ def guest_tone(path=None):
 
 def shelve_days(path=None):
     return listing(path, server=False)["settings"]["shelve_days"]
+
+
+def quiet_volume(path=None):
+    """Percent for the kiosks' Assistant volume in quiet hours; 0 leaves it alone."""
+    return listing(path, server=False)["settings"]["quiet_volume"]
 
 
 def fresh_lines(path=None):

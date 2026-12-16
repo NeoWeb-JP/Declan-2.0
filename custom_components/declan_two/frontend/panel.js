@@ -635,6 +635,8 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <option value="off">Off</option>
                   </select></label>
                   <p class="muted">Christmas lines, Christmas music for "play some music" (add playlists to the Christmas category), cooking timers, "how many sleeps till Christmas?", and a quieter Boxing Day. Saying "Christmas mode on" or "off" changes this too.</p>
+                  <label class="quiet-volume-field">Satellite volume in quiet hours (%)<input name="quiet_volume" type="number" min="0" max="100" step="5" inputmode="numeric"></label>
+                  <p class="muted quiet-volume-field">From 23:00 to 07:00 each Kiosk Satellite's Assistant volume (Declan's voice, announcements, chimes and timers; not the music) goes down to this, and back to what it was at 07:00. If someone changes it during the night, theirs is kept. 0 leaves the volume alone.</p>
                   <label>Guest Wi-Fi name<input name="wifi_name" type="text" maxlength="63" autocomplete="off"></label>
                   <label>Guest Wi-Fi password<input name="wifi_password" type="text" maxlength="63" autocomplete="off" spellcheck="false"></label>
                   <p class="muted">When anyone asks "what's the Wi-Fi password?" Declan reads these out (and they appear in History). Use a guest network. Leave empty to keep it secret.</p>
@@ -2705,6 +2707,10 @@ class DeclanTwoNativePanel extends HTMLElement {
       form.elements.namedItem('wifi_name').value = response.settings.wifi_name || '';
       form.elements.namedItem('wifi_password').value = response.settings.wifi_password || '';
       form.elements.namedItem('shopping_list').value = response.settings.shopping_list || '';
+      // An older Declan has no quiet hours volume: hide it and don't send it.
+      this._quietVolume = typeof response.settings.quiet_volume === 'number';
+      form.elements.namedItem('quiet_volume').value = String(response.settings.quiet_volume ?? 0);
+      for (const element of this.shadowRoot.querySelectorAll('.quiet-volume-field')) element.hidden = !this._quietVolume;
       // An older Declan doesn't report these yet; only send back the ones it knows.
       this._householdExtras = HOUSEHOLD_EXTRAS.filter(([key]) => typeof response.settings[key] === 'string');
       for (const [key] of HOUSEHOLD_EXTRAS) {
@@ -2747,6 +2753,8 @@ class DeclanTwoNativePanel extends HTMLElement {
     try {
       const days = Number(form.elements.namedItem('shelve_days').value);
       if (!Number.isInteger(days) || days < 0 || days > 30) { status.textContent = 'Rest days must be a whole number from 0 to 30.'; return; }
+      const quietVolume = Number(form.elements.namedItem('quiet_volume').value);
+      if (this._quietVolume && (!Number.isInteger(quietVolume) || quietVolume < 0 || quietVolume > 100)) { status.textContent = 'Quiet hours volume must be a whole number from 0 to 100.'; return; }
       const shoppingList = form.elements.namedItem('shopping_list').value.trim().toLowerCase();
       if (shoppingList && !/^todo\.[a-z0-9_]{1,100}$/.test(shoppingList)) { status.textContent = 'The shopping list must be a to-do entity ID like todo.shopping, or empty.'; return; }
       const extras = {};
@@ -2761,7 +2769,7 @@ class DeclanTwoNativePanel extends HTMLElement {
         christmas: form.elements.namedItem('christmas').value,
         wifi_name: form.elements.namedItem('wifi_name').value.trim(),
         wifi_password: form.elements.namedItem('wifi_password').value,
-        shopping_list: shoppingList, ...extras}});
+        shopping_list: shoppingList, ...(this._quietVolume ? {quiet_volume: quietVolume} : {}), ...extras}});
       await this.loadHousehold();
       form.elements.namedItem('guest_tone').value = response.settings.guest_tone;
       status.textContent = 'Saved. It applies to Declan\'s next reply.';

@@ -1,0 +1,102 @@
+"""Kiosks turn down in quiet hours and come back at 07:00."""
+import json
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from declan.ha import kiosks, quiet_volume
+from declan.turn import household_settings
+
+NIGHT = datetime(2026, 12, 16, 23, 5, tzinfo=timezone.utc)
+MORNING = datetime(2026, 12, 17, 7, 1, tzinfo=timezone.utc)
+KIOSKS = [kiosks.Kiosk("assist_satellite.kitchen", "Kitchen", "kitchen", "number.kitchen_assistant_volume"),
+          kiosks.Kiosk("assist_satellite.bedroom", "Bedroom", "bedroom", "number.bedroom_assistant_volume"),
+          kiosks.Kiosk("assist_satellite.garage", "Garage", None, None)]
+
+
+class FakeHA:
+    def __init__(self, values):
+        self.values = dict(values)
+        self.sets = []
+
+    def template(self, connection, text, **kwargs):
+        entities = json.loads(text.removeprefix("{{ ").split(" | map", 1)[0])
+        return [str(self.values[entity]) if entity in self.values else "unavailable" for entity in entities]
+
+    def call(self, connection, path, data=None, **kwargs):
+        assert path == "/api/services/number/set_value"
+        self.sets.append((data["entity_id"], data["value"]))
+        self.values[data["entity_id"]] = data["value"]
+
+
+class QuietVolumeTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "quiet.json"
+        self.ha = FakeHA({"number.kitchen_assistant_volume": 70.0, "number.bedroom_assistant_volume": 15.0})
+        self.enterContext(patch.object(kiosks, "find", return_value=KIOSKS))
+        self.enterContext(patch.object(quiet_volume.ha_reads, "template", side_effect=self.ha.template))
+        self.enterContext(patch.object(quiet_volume.ha_reads, "call", side_effect=self.ha.call))
+        self.level = self.enterContext(patch.object(household_settings, "quiet_volume", return_value=20))
+
+    def run_at(self, when):
+        quiet_volume.due(None, now=when, path=self.path)
+
+    def test_down_at_night_and_back_in_the_morning(self):
+        self.run_at(NIGHT)
+        self.assertEqual(self.ha.sets, [("number.kitchen_assistant_volume", 20)])  # the bedroom is already quieter
+        self.run_at(NIGHT)
+        self.assertEqual(len(self.ha.sets), 1)  # once, not every minute
+        self.run_at(MORNING)
+        self.assertEqual(self.ha.sets[-1], ("number.kitchen_assistant_volume", 70.0))
+        self.run_at(MORNING)
+        self.assertEqual(len(self.ha.sets), 2)
+
+    def test_a_change_during_the_night_is_kept(self):
+        self.run_at(NIGHT)
+        self.ha.values["number.kitchen_assistant_volume"] = 45.0  # someone turned it up
+        self.run_at(NIGHT)
+        self.run_at(MORNING)
+        self.assertEqual(self.ha.sets, [("number.kitchen_assistant_volume", 20)])
+        self.assertEqual(self.ha.values["number.kitchen_assistant_volume"], 45.0)
+
+    def test_survives_a_restart_and_waits_for_an_offline_kiosk(self):
+        self.run_at(NIGHT)
+        self.ha.values.pop("number.kitchen_assistant_volume")  # offline at 07:00
+        self.run_at(MORNING)
+        self.assertEqual(len(self.ha.sets), 1)
+        self.ha.values["number.kitchen_assistant_volume"] = 20.0  # back, still at the night level
+        self.run_at(MORNING)  # a later run (the file kept what it was)
+        self.assertEqual(self.ha.sets[-1], ("number.kitchen_assistant_volume", 70.0))
+
+    def test_off_leaves_it_alone_and_turning_it_off_restores(self):
+        self.level.return_value = 0
+        self.run_at(NIGHT)
+        self.assertEqual(self.ha.sets, [])
+        self.level.return_value = 20
+        self.run_at(NIGHT)
+        self.level.return_value = 0  # switched off at midnight
+        self.run_at(NIGHT)
+        self.assertEqual(self.ha.values["number.kitchen_assistant_volume"], 70.0)
+
+
+
+class QuietVolumeSettingTests(unittest.TestCase):
+    def test_the_setting(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "household.json"
+            self.assertEqual(household_settings.quiet_volume(path), 0)
+            household_settings.save({"guest_tone": "home", "quiet_volume": 25}, path)
+            self.assertEqual(household_settings.quiet_volume(path), 25)
+            for bad in (101, -1, "20", 2.5, True):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    household_settings.save({"guest_tone": "home", "quiet_volume": bad}, path)
+            with patch.dict("os.environ", {"DECLAN_QUIET_VOLUME": "30"}):
+                self.assertEqual(household_settings.quiet_volume(Path(folder) / "none.json"), 30)
+
+
+if __name__ == "__main__":
+    unittest.main()

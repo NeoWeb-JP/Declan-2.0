@@ -149,6 +149,14 @@ def main(*, description, argv, environ, history_store, timer_store, server_facto
                             logging.exception("The heating schedule could not be checked.")
                     if calendar_ticks % 12 == 4:
                         background("heating-schedule", check_heating)  # FUT-90: about once a minute
+                    def check_quiet_volume():
+                        try:
+                            from declan.ha import quiet_volume
+                            quiet_volume.due(ha_connect())
+                        except Exception:
+                            logging.exception("The quiet hours volume could not be checked.")
+                    if calendar_ticks % 12 == 10:
+                        background("quiet-volume", check_quiet_volume)  # about once a minute
                 if clock() >= next_prune:
                     def prune_history():
                         try:

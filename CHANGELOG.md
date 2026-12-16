@@ -4,6 +4,14 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Timers now live on the Kiosk Satellite that heard you.** Declan still understands every timer request ("set a pasta timer for 8 minutes", "boerewors 12 minutes, chops 8", "how long on the chops?", "add 2 minutes to the pasta timer", "cancel the chops timer"), but hands the timer to the kiosk. It counts down full screen, rings with the kiosk's timer sound, and "stop" or Dismiss silences it. The kiosk's **Silence after** and **Dismiss after** settings stop it ringing forever. Home Assistant holds it, so a Declan restart doesn't lose it, and it shows on the kiosk's Timers card.
+  - "List timers" and "how much time is left…" cover the kiosks' timers and Declan's together.
+  - Declan keeps a timer himself only where a kiosk can't take it: a satellite that isn't a Kiosk Satellite, a kiosk whose ESPHome actions he couldn't match to it (it's logged), or a kiosk that refuses. **Reminders stay Declan's** (they speak a message and go to your phone).
+  - `DECLAN_KIOSK_TIMERS=off` keeps every timer in Declan.
+  - **Manual steps:** none in Declan. On each kiosk, check Settings → ESPHome → **Expose kiosk entities** is on (that's where the timer actions come from) and set **Silence after** under Settings → Timers if you want a limit. Changing a kiosk timer by voice needs Home Assistant 2026.12 or later.
+
+- **Quieter satellites in quiet hours.** Settings → Household → **Satellite volume in quiet hours (%)**: from 23:00 to 07:00 each Kiosk Satellite's Assistant volume (Declan's voice, announcements, chimes and timer sounds; not the music) goes down to this level, and back to what it was at 07:00. Only turned down, never up. If someone changes the volume during the night, theirs is kept in the morning. A restart overnight still puts it back. 0, the default, leaves the volume alone.
+
 - **Good Morning also brings the utility room spotlights up to 10%.** It checks they came on at that level, alongside the lounge wall lights and the dining room lights, and the routine only counts as a full success when all three are confirmed.
   - **Manual step:** update the Declan 2.0 integration in Home Assistant so the new Good Morning script syncs (it replaces the copy in Home Assistant).
 

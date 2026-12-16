@@ -1,6 +1,7 @@
 """Household timers with durable deadlines and satellite-specific alarms."""
 
 import json
+import logging
 import math
 import os
 import re
@@ -15,6 +16,8 @@ from urllib.request import Request
 
 from declan.core.execution_results import ExecutionResult, Outcome
 from declan.ha import ha_replies
+
+LOGGER = logging.getLogger(__name__)
 
 
 DATABASE = Path(__file__).resolve().parents[2] / ".data" / "timers.sqlite3"
@@ -118,6 +121,22 @@ def ha_json(opener, path, *, data=None, timeout=2):
     except HTTPError as error:
         error.close()
         raise ValueError("Home Assistant rejected the timer request") from None
+
+
+def ha_connection(opener):
+    """Declan's usual (url, headers, opener) connection over the timer engine's opener, or None."""
+    url = os.environ.get("DECLAN_HA_URL", "").strip().rstrip("/")
+    token = os.environ.get("DECLAN_HA_TOKEN", "").strip()
+    parsed = urlsplit(url)
+    if (not token or parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+        return None
+    return url, {"Authorization": f"Bearer {token}"}, opener
+
+
+def _declan_rows():
+    with database() as db:
+        return [{**dict(row), "source": "declan"} for row in db.execute("SELECT * FROM timers ORDER BY deadline, id")]
 
 
 def resolve_output(opener, satellite, device, *, browser=False, room=None):
@@ -267,6 +286,9 @@ def handle_result(phrase, opener, *, satellite=None, device=None, browser=False)
                 if destination is not None:
                     return ExecutionResult(f"I couldn't identify one available Assist satellite in {destination}. The timer wasn't set.", Outcome.UNAVAILABLE)
                 return ExecutionResult("I couldn't verify an alarm output. Set the timer from an available Assist satellite or configure a browser timer output.", Outcome.UNAVAILABLE)
+            on_kiosk = _start_on_kiosk(opener, output, name, duration, named=bool(prefix or separator))
+            if on_kiosk is not None:
+                return on_kiosk
             deadline = time() + duration
             with database() as db:
                 db.execute("BEGIN IMMEDIATE")
@@ -286,50 +308,77 @@ def handle_result(phrase, opener, *, satellite=None, device=None, browser=False)
         name = timer_name(match["target"]) if match else ""
         room = match["room"] if match else None
         now = time()
-        with database() as db:
-            if removal or adjustment:
-                db.execute("BEGIN IMMEDIATE")
-            timers = db.execute("SELECT * FROM timers ORDER BY deadline, id").fetchall()
-            matches = [timer for timer in timers
-                       if (not name or timer["name"].casefold() == name.casefold())
-                       and (not room or timer["room"].casefold() == room.casefold())]
-            if adjustment and name and not room and not matches:
-                matches = [timer for timer in timers if timer["room"].casefold() == name.casefold()]
-            if not matches:
-                return ExecutionResult("I couldn't find a matching timer." if name or room else "There are no timers.", Outcome.NO_TIMER)
-            if len(matches) > 1 and (name or removal or adjustment):
-                options = ". ".join(describe(timer, now) for timer in matches)
-                return ExecutionResult(f"Which timer do you mean? {options}.", Outcome.UNRESOLVED)
-            if not (removal or adjustment):
-                return ExecutionResult(". ".join(describe(timer, now) for timer in matches) + ".", Outcome.TIMER_STATUS)
-            timer = matches[0]
-            expired = timer["deadline"] <= now
-            named_timer = timer_label(timer["name"])
-            if adjustment:
-                if amount is None:
-                    return ExecutionResult("Give me a valid timer adjustment.", Outcome.UNRESOLVED)
-                if expired:
-                    return ExecutionResult(f"The {named_timer} in {timer['room']} has already expired.", Outcome.UNRESOLVED)
-                increase = adjustment[1] == "increase"
-                deadline = timer["deadline"] + (amount if increase else -amount)
-                if deadline - now > MAX_SECONDS:
-                    return ExecutionResult("A timer can't have more than 24 hours left.", Outcome.UNRESOLVED)
-                deadline = max(now, deadline)
-                db.execute("UPDATE timers SET deadline = ?, next_alarm = ?, last_alarm_ok = NULL WHERE id = ?",
-                           (deadline, deadline, timer["id"]))
-                remaining = math.ceil(deadline - now)
-                label = f"The {named_timer} in {timer['room']}"
-                return ExecutionResult(f"{label} now has {format_duration(remaining)} left." if remaining
-                        else f"{label} is due now.", Outcome.TIMER_ADJUSTED)
-            if removal is None:
-                return None
-            # "Cancel" and "stop" mean the same to people: a running timer is
-            # cancelled and a ringing one is silenced, whichever word was used.
-            db.execute("DELETE FROM timers WHERE id = ?", (timer["id"],))
-            verb = "Cancelled" if not expired else "Stopped the alarm for"
-            return ExecutionResult(f"{verb} {timer['name']}.", Outcome.TIMER_CANCELLED if not expired else Outcome.TIMER_STOPPED)
+        from declan.timers import kiosk_timers
+        connection = ha_connection(opener)
+        timers = sorted(_declan_rows() + kiosk_timers.records(connection, now=now),
+                        key=lambda timer: (timer["deadline"], str(timer.get("id", ""))))
+        matches = [timer for timer in timers
+                   if (not name or timer["name"].casefold() == name.casefold())
+                   and (not room or timer["room"].casefold() == room.casefold())]
+        if adjustment and name and not room and not matches:
+            matches = [timer for timer in timers if timer["room"].casefold() == name.casefold()]
+        if not matches:
+            return ExecutionResult("I couldn't find a matching timer." if name or room else "There are no timers.", Outcome.NO_TIMER)
+        if len(matches) > 1 and (name or removal or adjustment):
+            options = ". ".join(describe(timer, now) for timer in matches)
+            return ExecutionResult(f"Which timer do you mean? {options}.", Outcome.UNRESOLVED)
+        if not (removal or adjustment):
+            return ExecutionResult(". ".join(describe(timer, now) for timer in matches) + ".", Outcome.TIMER_STATUS)
+        timer = matches[0]
+        expired = timer["deadline"] <= now
+        named_timer = timer_label(timer["name"])
+        if adjustment:
+            if amount is None:
+                return ExecutionResult("Give me a valid timer adjustment.", Outcome.UNRESOLVED)
+            if expired:
+                return ExecutionResult(f"The {named_timer} in {timer['room']} has already expired.", Outcome.UNRESOLVED)
+            increase = adjustment[1] == "increase"
+            deadline = timer["deadline"] + (amount if increase else -amount)
+            if deadline - now > MAX_SECONDS:
+                return ExecutionResult("A timer can't have more than 24 hours left.", Outcome.UNRESOLVED)
+            deadline = max(now, deadline)
+            if timer["source"] == "kiosk":
+                kiosk_timers.adjust(connection, timer, round(deadline - timer["deadline"]))
+            else:
+                with database() as db:
+                    db.execute("UPDATE timers SET deadline = ?, next_alarm = ?, last_alarm_ok = NULL WHERE id = ?",
+                               (deadline, deadline, timer["id"]))
+            remaining = math.ceil(deadline - now)
+            label = f"The {named_timer} in {timer['room']}"
+            return ExecutionResult(f"{label} now has {format_duration(remaining)} left." if remaining
+                    else f"{label} is due now.", Outcome.TIMER_ADJUSTED)
+        if removal is None:
+            return None
+        # "Cancel" and "stop" mean the same to people: a running timer is
+        # cancelled and a ringing one is silenced, whichever word was used.
+        if timer["source"] == "kiosk":
+            kiosk_timers.cancel(connection, timer)
+        else:
+            with database() as db:
+                db.execute("DELETE FROM timers WHERE id = ?", (timer["id"],))
+        verb = "Cancelled" if not expired else "Stopped the alarm for"
+        return ExecutionResult(f"{verb} {timer['name']}.", Outcome.TIMER_CANCELLED if not expired else Outcome.TIMER_STOPPED)
     except (OSError, ValueError, sqlite3.Error):
         return ExecutionResult("I couldn't complete that timer request.", Outcome.UNAVAILABLE)
+
+
+def _start_on_kiosk(opener, output, name, duration, *, named):
+    """Start the timer on the Kiosk Satellite that will ring it; None leaves it to Declan."""
+    from declan.timers import kiosk_timers
+    connection = ha_connection(opener)
+    kiosk = kiosk_timers.kiosk_for(connection, output[0])
+    if kiosk is None:
+        return None
+    try:
+        if any(timer["name"].casefold() == name.casefold() and timer["satellite"] == kiosk.satellite
+               for timer in kiosk_timers.records(connection, [kiosk])):
+            return ExecutionResult(f"There's already a timer named {name} in {output[1]}. Use a different name.",
+                                   Outcome.UNRESOLVED)
+        kiosk_timers.start(connection, kiosk, name.removesuffix(" timer") if named else "", duration)
+    except (OSError, ValueError, TypeError, TimeoutError) as error:
+        LOGGER.warning("Kiosk %s didn't take the timer (%s); Declan keeps it.", kiosk.node, type(error).__name__)
+        return None
+    return ExecutionResult(f"Set {name} for {format_duration(duration)}. Alarm output: {output[1]}.", Outcome.TIMER_SET)
 
 
 def _when(deadline, now):
