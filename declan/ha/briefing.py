@@ -20,10 +20,11 @@ import logging
 import os
 import re
 import time
-from datetime import date, datetime, time as day_time, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as day_time
 
 from declan.core.execution_results import ExecutionResult, Outcome
-from declan.ha import car, ha_reads, house_info
+from declan.ha import car, ha_reads, house_info, icloud_calendar
 
 LOGGER = logging.getLogger(__name__)
 MAX_WORDS = 45
@@ -124,8 +125,20 @@ def calendar_rows(connection, entities, start, end, *, timeout=4):
     error only when no calendar could be read, so callers still know Home Assistant
     isn't answering."""
     deadline = time.monotonic() + timeout * 2
-    found, failed, error = {}, [], None
+    found: dict = {}
+    failed: list[str] = []
+    error: Exception | None = None
+    icloud = [entity for entity in dict.fromkeys(entities) if entity.startswith(icloud_calendar.PREFIX)]
+    if icloud:
+        # Read by Declan himself over CalDAV, not through Home Assistant.
+        try:
+            found.update(icloud_calendar.events(icloud, start, end))
+        except icloud_calendar.CalendarError as caught:
+            error = caught
+        failed.extend(entity for entity in icloud if entity not in found)
     for entity in dict.fromkeys(entities):
+        if entity.startswith(icloud_calendar.PREFIX):
+            continue
         left = deadline - time.monotonic()
         if left <= 0.5:
             failed.append(entity)
@@ -144,7 +157,7 @@ def calendar_rows(connection, entities, start, end, *, timeout=4):
     if failed:
         LOGGER.warning("Calendar read skipped %s (%s)", ", ".join(failed), error or "out of time")
     if not found and error is not None:
-        raise error
+        raise OSError(str(error)) if isinstance(error, icloud_calendar.CalendarError) else error
     return found
 
 
@@ -161,9 +174,21 @@ def _events(connection, entities, start, end, *, timeout=4):
 
 
 def _calendars(connection):
-    rows = ha_reads.template(connection, "{{ states.calendar | rejectattr('state', 'in', ['unavailable', 'unknown'])"
-                                         " | map(attribute='entity_id') | list | to_json }}")
-    return [row for row in rows if isinstance(row, str)] if isinstance(rows, list) else []
+    """Every calendar: Home Assistant's, then the iCloud ones Declan reads himself.
+
+    The integration's calendar.declan_icloud_* entities are the same iCloud calendars
+    shown to Home Assistant, so they're left out here to avoid saying events twice."""
+    own = icloud_calendar.ids()
+    try:
+        rows = ha_reads.template(connection, "{{ states.calendar | rejectattr('state', 'in', ['unavailable', 'unknown'])"
+                                             " | map(attribute='entity_id') | list | to_json }}")
+    except (OSError, ValueError, TypeError, TimeoutError):
+        if not own:
+            raise
+        rows = []
+    found = [row for row in rows if isinstance(row, str) and not row.startswith("calendar.declan_icloud_")] \
+        if isinstance(rows, list) else []
+    return found + own
 
 
 def calendar(connection, *, now=None, timeout=4, day=0):
@@ -198,7 +223,7 @@ def bins_tomorrow(connection, *, now=None, timeout=4):
         return []
     now = now or datetime.now().astimezone()
     tomorrow = now.date() + timedelta(days=1)
-    if entity.startswith("calendar."):
+    if entity.startswith(("calendar.", icloud_calendar.PREFIX)):
         start = datetime.combine(now.date(), day_time.min, tzinfo=now.tzinfo)
         events = _events(connection, [entity], start, start + timedelta(days=2), timeout=timeout)
         return list(dict.fromkeys(summary for day, _, summary in events if day == tomorrow))[:3]
@@ -219,7 +244,7 @@ def bins(connection, *, now=None, timeout=4):
     if not entity:
         return None
     now = now or datetime.now().astimezone()
-    if entity.startswith("calendar."):
+    if entity.startswith(("calendar.", icloud_calendar.PREFIX)):
         start = datetime.combine(now.date(), day_time.min, tzinfo=now.tzinfo)
         events = _events(connection, [entity], start, start + timedelta(days=2), timeout=timeout)
         today = [summary for day, _, summary in events if day == now.date()]
