@@ -55,8 +55,8 @@ DEFAULTS: dict[str, object] = {"car_name": "the car", "car_battery": "", "car_in
                                "morning_greeting": True, "morning_music": "something good",
                                "announce_where_people_are": True, "bin_night": True, "leave_now": True}
 BRIEFING_ITEMS = ("weather", "calendar", "car", "bins")
-_CALENDAR = re.compile(r"calendar\.[a-z0-9_]{1,100}")
-_BINS = re.compile(r"(?:calendar|sensor)\.[a-z0-9_]{1,100}")
+_CALENDAR = re.compile(r"(?:calendar\.[a-z0-9_]{1,100}|icloud\.[a-z0-9_]{1,60})")
+_BINS = re.compile(r"(?:(?:calendar|sensor)\.[a-z0-9_]{1,100}|icloud\.[a-z0-9_]{1,60})")
 _ON = frozenset({"1", "true", "yes", "on"})
 _OFF = frozenset({"0", "false", "no", "off"})
 _SENSOR = re.compile(r"sensor\.[a-z0-9_]{1,100}")
