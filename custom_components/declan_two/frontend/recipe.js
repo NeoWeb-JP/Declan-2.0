@@ -6,6 +6,8 @@
    Talks only to /api/declan_two/recipe through Home Assistant. */
 const REFRESH_MS = 2000;
 const QUICK_MINUTES = 30;
+const PAGE_SIZE = 50;
+const PHOTO_LOADS = 2;       // thumbnails fetched at once (Paprika sends a new photo one a second)
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => (
   {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
@@ -24,6 +26,8 @@ class DeclanRecipePanel extends HTMLElement {
     this._listError = '';
     this._listBusy = false;
     this._filter = {text: '', category: '', favourites: false, quick: false};
+    this._pageIndex = 0;
+    this._photoRun = 0;
     this._preview = null;
     this._notice = '';
     this._shown = '';
@@ -155,28 +159,93 @@ class DeclanRecipePanel extends HTMLElement {
     });
   }
 
+  _title(recipe) {
+    return `
+      <div class="title${recipe.photo ? ' has-photo' : ''}">
+        ${recipe.photo ? `<img class="hero" alt="" src="${escapeHtml(recipe.photo)}">` : ''}
+        <div class="title-text">
+          <h2>${escapeHtml(recipe.name)}</h2>
+          <div class="chips">${this._meta(recipe)}</div>
+          ${recipe.description ? `<p class="description">${escapeHtml(recipe.description)}</p>` : ''}
+        </div>
+      </div>`;
+  }
+
   _card(row) {
     const bits = [];
     if (row.total_time) bits.push(row.total_time);
     else if (row.total_minutes) bits.push(`${row.total_minutes} min`);
     if (row.rating) bits.push('★'.repeat(row.rating));
     return `<li><button class="card" data-uid="${escapeHtml(row.uid)}">
+        <span class="thumb">${row.photo ? `<img alt="" data-src="${escapeHtml(row.photo)}">` : ''}</span>
         <span class="name">${row.favourite ? '<span class="fav" aria-label="Favourite">♥</span> ' : ''}${escapeHtml(row.name)}</span>
         ${bits.length ? `<span class="meta">${escapeHtml(bits.join(' · '))}</span>` : ''}
         ${row.categories.length ? `<span class="cats">${escapeHtml(row.categories.join(', '))}</span>` : ''}
       </button></li>`;
   }
 
+  _filterChanged() {
+    this._pageIndex = 0;
+    this._renderResults();
+  }
+
+  _pickCategory(name) {
+    this._filter.category = name;
+    this.shadowRoot.querySelectorAll('[data-category]').forEach((button) => {
+      const active = button.dataset.category === name;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    this._filterChanged();
+  }
+
   _renderResults() {
     const holder = this.shadowRoot && this.shadowRoot.querySelector('.results');
     if (!holder || !this._list) return;
     const found = this._matches();
-    const count = this.shadowRoot.querySelector('.count');
     const all = this._list.recipes.length;
-    if (count) count.textContent = found.length === all ? `${all} recipe${all === 1 ? '' : 's'}` : `${found.length} of ${all}`;
-    holder.innerHTML = found.length ? `<ul class="cards">${found.map((row) => this._card(row)).join('')}</ul>`
-      : `<p class="muted none">${all ? 'Nothing matches. Try fewer words.' : 'No recipes in Paprika yet.'}</p>`;
+    const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
+    this._pageIndex = Math.min(Math.max(0, this._pageIndex), pages - 1);
+    const first = this._pageIndex * PAGE_SIZE;
+    const shown = found.slice(first, first + PAGE_SIZE);
+    const count = this.shadowRoot.querySelector('.count');
+    if (count) {
+      count.textContent = found.length > PAGE_SIZE ? `${first + 1}–${first + shown.length} of ${found.length}`
+        : found.length === all ? `${all} recipe${all === 1 ? '' : 's'}` : `${found.length} of ${all}`;
+    }
+    const pager = pages > 1 ? `<nav class="pager" aria-label="Pages">
+        <button class="page-prev" ${this._pageIndex === 0 ? 'disabled' : ''}>‹ Previous</button>
+        <span class="page-where">Page ${this._pageIndex + 1} of ${pages}</span>
+        <button class="page-next" ${this._pageIndex >= pages - 1 ? 'disabled' : ''}>Next ›</button></nav>` : '';
+    holder.innerHTML = found.length ? `<ul class="cards">${shown.map((row) => this._card(row)).join('')}</ul>${pager}`
+      : `<p class="muted none">${all ? 'Nothing matches. Try fewer words or another category.' : 'No recipes in Paprika yet.'}</p>`;
+    holder.scrollTop = 0;
     holder.querySelectorAll('[data-uid]').forEach((button) => button.addEventListener('click', () => this._open(button.dataset.uid)));
+    const turn = (by) => { this._pageIndex += by; this._renderResults(); };
+    const previous = holder.querySelector('.page-prev');
+    if (previous) previous.addEventListener('click', () => turn(-1));
+    const next = holder.querySelector('.page-next');
+    if (next) next.addEventListener('click', () => turn(1));
+    this._loadPhotos(holder);
+  }
+
+  // Thumbnails load a couple at a time, top to bottom, so the first visit to a page
+  // doesn't ask Paprika for 50 photos at once. A newer page or filter stops the old run.
+  _loadPhotos(holder) {
+    const run = ++this._photoRun;
+    const queue = [...holder.querySelectorAll('img[data-src]')];
+    const worker = async () => {
+      while (queue.length && run === this._photoRun) {
+        const image = queue.shift();
+        await new Promise((resolve) => {
+          image.addEventListener('load', resolve, {once: true});
+          image.addEventListener('error', () => { image.remove(); resolve(); }, {once: true});
+          image.src = image.dataset.src;
+          image.removeAttribute('data-src');
+        });
+      }
+    };
+    for (let index = 0; index < PHOTO_LOADS; index += 1) worker();
   }
 
   _browseBody() {
@@ -186,24 +255,34 @@ class DeclanRecipePanel extends HTMLElement {
       return `${intro}<p class="muted loading">${this._listBusy ? 'Getting the recipes…' : escapeHtml(this._listError)}</p>
         ${this._listError ? '<button class="retry">Try again</button>' : ''}`;
     }
-    const categories = [...new Set(this._list.recipes.flatMap((row) => row.categories))].sort((a, b) => a.localeCompare(b));
+    const counts = new Map();
+    for (const row of this._list.recipes) for (const name of row.categories) counts.set(name, (counts.get(name) || 0) + 1);
+    const categories = [...counts.keys()].sort((a, b) => a.localeCompare(b));
     const notes = [];
     if (!this._list.complete) notes.push(`Showing ${this._list.recipes.length} of ${this._list.total}. Update the Paprika integration in HACS to see them all.`);
     if (!this._list.ready) notes.push('Paprika is still reading your recipe book, so some may be missing for a few minutes.');
     const f = this._filter;
+    const category = (name, label, total) => `<li><button data-category="${escapeHtml(name)}" class="${name === f.category ? 'active' : ''}"
+        aria-pressed="${name === f.category}"><span>${escapeHtml(label)}</span><span class="n">${total}</span></button></li>`;
     return `${intro}
-      <div class="toolbar">
-        <input class="search" type="search" placeholder="Search name, category or ingredient" aria-label="Search recipes" value="${escapeHtml(f.text)}">
-        <select class="category" aria-label="Category"><option value="">All categories</option>
-          ${categories.map((name) => `<option${name === f.category ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select>
-        <label class="toggle"><input type="checkbox" class="favourites"${f.favourites ? ' checked' : ''}> Favourites</label>
-        <label class="toggle"><input type="checkbox" class="quick"${f.quick ? ' checked' : ''}> ${QUICK_MINUTES} min or less</label>
-        <span class="count"></span>
-        <button class="refresh" ${this._listBusy ? 'disabled' : ''}>${this._listBusy ? 'Refreshing…' : 'Refresh'}</button>
-      </div>
-      ${notes.map((note) => `<p class="note">${escapeHtml(note)}</p>`).join('')}
-      ${this._listError ? `<p class="error" role="alert">${escapeHtml(this._listError)}</p>` : ''}
-      <div class="results"></div>`;
+      <div class="browse">
+        <aside class="categories" aria-label="Categories"><h3>Categories</h3><ul>
+          ${category('', 'All recipes', this._list.recipes.length)}
+          ${categories.map((name) => category(name, name, counts.get(name))).join('')}
+        </ul></aside>
+        <div class="listing">
+          <div class="toolbar">
+            <input class="search" type="search" placeholder="Search name, category or ingredient" aria-label="Search recipes" value="${escapeHtml(f.text)}">
+            <label class="toggle"><input type="checkbox" class="favourites"${f.favourites ? ' checked' : ''}> Favourites</label>
+            <label class="toggle"><input type="checkbox" class="quick"${f.quick ? ' checked' : ''}> ${QUICK_MINUTES} min or less</label>
+            <span class="count"></span>
+            <button class="refresh" ${this._listBusy ? 'disabled' : ''}>${this._listBusy ? 'Refreshing…' : 'Refresh'}</button>
+          </div>
+          ${notes.map((note) => `<p class="note">${escapeHtml(note)}</p>`).join('')}
+          ${this._listError ? `<p class="error" role="alert">${escapeHtml(this._listError)}</p>` : ''}
+          <div class="results"></div>
+        </div>
+      </div>`;
   }
 
   _previewBody() {
@@ -221,11 +300,7 @@ class DeclanRecipePanel extends HTMLElement {
       : '<li class="muted">No steps written down.</li>';
     return `
       <nav class="top">${back}</nav>
-      <div class="title">
-        <h2>${escapeHtml(recipe.name)}</h2>
-        <div class="chips">${this._meta(recipe)}</div>
-        ${recipe.description ? `<p class="description">${escapeHtml(recipe.description)}</p>` : ''}
-      </div>
+      ${this._title(recipe)}
       <div class="columns">
         <section class="ingredients"><h3>Ingredients</h3><ul>${ingredients}</ul></section>
         <section class="directions"><h3>Method</h3><ol>${steps}</ol>
@@ -293,11 +368,7 @@ class DeclanRecipePanel extends HTMLElement {
     const total = recipe.directions.length;
     const where = step < 0 ? 'Ingredients' : `Step ${step + 1} of ${total}`;
     return `
-      <div class="title">
-        <h2>${escapeHtml(recipe.name)}</h2>
-        <div class="chips">${this._meta(recipe)}</div>
-        ${recipe.description ? `<p class="description">${escapeHtml(recipe.description)}</p>` : ''}
-      </div>
+      ${this._title(recipe)}
       <div class="columns">
         <section class="ingredients"><h3>Ingredients</h3><ul>${ingredients}</ul></section>
         <section class="directions"><h3>Method</h3><ol>${steps}</ol>
@@ -372,6 +443,28 @@ class DeclanRecipePanel extends HTMLElement {
         .hint { padding: 12px; }
         .hint .big { font-size: 22px; margin: 0 0 4px; }
         .hint p { margin: 0; }
+        .browse { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px 1fr; gap: 14px; }
+        .categories { min-height: 0; overflow-y: auto; background: var(--card-background-color); border: 1px solid var(--divider-color);
+          border-radius: 14px; padding: 4px 8px 10px; }
+        .categories h3 { margin: 10px 8px 6px; }
+        .categories button { width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: center; text-align: left;
+          min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--primary-text-color);
+          font: inherit; font-size: 16px; cursor: pointer; }
+        .categories button .n { color: var(--secondary-text-color); font-size: 14px; }
+        .categories button.active { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .categories button.active .n { color: inherit; opacity: .85; }
+        .listing { min-height: 0; display: flex; flex-direction: column; }
+        .thumb { display: block; aspect-ratio: 4 / 3; margin: -14px -14px 6px; border-radius: 13px 13px 0 0; overflow: hidden;
+          background: var(--secondary-background-color); }
+        .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px 0 4px; }
+        .pager button { min-height: 48px; min-width: 120px; font-size: 17px; border-radius: 12px; border: 1px solid var(--divider-color);
+          background: var(--card-background-color); color: var(--primary-text-color); }
+        .pager button:disabled { opacity: .35; }
+        .page-where { color: var(--secondary-text-color); }
+        .title.has-photo { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 10px; }
+        .title .hero { flex: none; width: 160px; height: 120px; object-fit: cover; border-radius: 12px; }
+        .title-text { min-width: 0; }
         .toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
         .toolbar .search { flex: 1 1 260px; min-height: 48px; font-size: 18px; padding: 0 14px; border-radius: 12px;
           border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); }
@@ -400,6 +493,17 @@ class DeclanRecipePanel extends HTMLElement {
           nav button { min-width: 0; flex: 1; }
           nav.top button { flex: none; }
           nav.cooking button { flex: 1 1 100%; min-height: 56px; }
+          .browse { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+          .categories { padding: 6px; overflow-x: auto; overflow-y: hidden; }
+          .categories h3 { display: none; }
+          .categories ul { display: flex; gap: 6px; }
+          .categories button { width: auto; white-space: nowrap; border: 1px solid var(--divider-color); }
+          .title .hero { width: 96px; height: 72px; }
+          .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+          .card { padding: 10px; }
+          .thumb { margin: -10px -10px 4px; }
+          .card .name { font-size: 16px; }
+          .card .cats { display: none; }
           nav .where { display: none; }
         }
       </style>
@@ -428,10 +532,12 @@ class DeclanRecipePanel extends HTMLElement {
     on('.to-list', 'click', () => this._browse());
     on('.retry', 'click', () => this._loadList(true));
     on('.refresh', 'click', () => this._loadList(true));
-    on('.search', 'input', (event) => { this._filter.text = event.target.value; this._renderResults(); });
-    on('.category', 'change', (event) => { this._filter.category = event.target.value; this._renderResults(); });
-    on('.favourites', 'change', (event) => { this._filter.favourites = event.target.checked; this._renderResults(); });
-    on('.quick', 'change', (event) => { this._filter.quick = event.target.checked; this._renderResults(); });
+    on('.search', 'input', (event) => { this._filter.text = event.target.value; this._filterChanged(); });
+    on('.favourites', 'change', (event) => { this._filter.favourites = event.target.checked; this._filterChanged(); });
+    on('.quick', 'change', (event) => { this._filter.quick = event.target.checked; this._filterChanged(); });
+    this.shadowRoot.querySelectorAll('[data-category]').forEach((button) => button.addEventListener('click', () => this._pickCategory(button.dataset.category)));
+    const hero = this.shadowRoot.querySelector('.hero');
+    if (hero) hero.addEventListener('error', () => hero.remove(), {once: true});
     this.shadowRoot.querySelectorAll('.cook').forEach((button) => button.addEventListener('click', () => this._cook(button.dataset.screen)));
     if (mode === 'browse') this._renderResults();
     const current = this.shadowRoot.querySelector('.step.current');

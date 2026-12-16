@@ -115,12 +115,13 @@ test('nothing open: every recipe is listed, and search, category, favourites and
   assert.deepEqual(names(root), ['Chicken <Curry>'], 'ingredients are searched');
   assert.equal(root.querySelector('.count').textContent, '1 of 3');
   typeInto(root, '.search', '');
-  typeInto(root, '.category', 'Baking', 'change');
+  root.querySelector('[data-category="Baking"]').click();
   assert.deepEqual(names(root), ['♥ Banana Bread', 'Flapjacks']);
+  assert.equal(root.querySelector('[data-category="Baking"]').getAttribute('aria-pressed'), 'true');
   typeInto(root, '.favourites', true, 'change');
   assert.deepEqual(names(root), ['♥ Banana Bread']);
   typeInto(root, '.favourites', false, 'change');
-  typeInto(root, '.category', '', 'change');
+  root.querySelector('[data-category=""]').click();
   typeInto(root, '.quick', true, 'change');
   assert.deepEqual(names(root), ['Chicken <Curry>']);
   typeInto(root, '.search', 'zzz');
@@ -176,4 +177,61 @@ test('an older Paprika integration lists only the first 50 and says so; a failed
   assert.equal(root.querySelector('.error').textContent, "Can't reach Declan.");
   assert.equal(names(root).length, 3, 'the last list stays up');
   assert.deepEqual(calls.at(-1)[2], {action: 'browse', fresh: true});
+});
+
+test('categories down the side with counts, 50 recipes a page, and the page resets when the filter changes', async (t) => {
+  const {root, state} = page(t, {recipe: null, step: -1, room: '', updated: 0});
+  state.list = {...LIST, total: 120, recipes: Array.from({length: 120}, (_, index) => ({
+    uid: `R-${index}`, name: `Recipe ${String(index).padStart(3, '0')}`, categories: index < 30 ? ['Dinner'] : ['Baking'],
+    rating: 0, favourite: false, total_minutes: null, total_time: '', ingredients: '', photo: null}))};
+  await flush(); await flush();
+  const sidebar = [...root.querySelectorAll('[data-category]')].map((button) => [...button.children].map((part) => part.textContent).join(' '));
+  assert.deepEqual(sidebar, ['All recipes 120', 'Baking 90', 'Dinner 30']);
+  assert.equal(root.querySelectorAll('.card').length, 50);
+  assert.equal(root.querySelector('.page-where').textContent, 'Page 1 of 3');
+  assert.equal(root.querySelector('.count').textContent, '1–50 of 120');
+  assert.ok(root.querySelector('.page-prev').disabled);
+  root.querySelector('.page-next').click();
+  root.querySelector('.page-next').click();
+  assert.equal(root.querySelector('.page-where').textContent, 'Page 3 of 3');
+  assert.equal(root.querySelectorAll('.card').length, 20);
+  assert.equal(names(root)[0], 'Recipe 100');
+  assert.ok(root.querySelector('.page-next').disabled);
+  root.querySelector('[data-category="Dinner"]').click();
+  assert.equal(root.querySelectorAll('.card').length, 30);
+  assert.equal(root.querySelector('.pager'), null, 'one page needs no pager');
+  assert.equal(root.querySelector('.count').textContent, '30 of 120');
+});
+
+test('photos: thumbnails load two at a time, a missing one is dropped, and the recipe shows its photo', async (t) => {
+  const {root, state} = page(t, {recipe: null, step: -1, room: '', updated: 0});
+  const link = (uid) => `/api/paprika/photo/E1/${uid}?authSig=abc.def`;
+  state.list = {...LIST, recipes: LIST.recipes.map((row) => ({...row, photo: row.uid === 'B-2' ? null : link(row.uid)}))};
+  await flush(); await flush();
+  const images = [...root.querySelectorAll('.thumb img')];
+  assert.equal(images.length, 2, 'no image for a recipe without a photo');
+  assert.deepEqual(images.map((image) => image.getAttribute('src')), [link('A-1'), link('C-3')]);
+  images[0].dispatchEvent(new images[0].ownerDocument.defaultView.Event('error'));
+  assert.equal(root.querySelectorAll('.thumb img').length, 1, 'a photo that fails is removed');
+  root.querySelector('[data-uid="A-1"]').click();
+  await flush();
+  assert.equal(root.querySelector('.hero'), null, 'the preview payload has no photo');
+});
+
+test('a photo too many to load at once waits its turn', async (t) => {
+  const {root, state} = page(t, {recipe: null, step: -1, room: '', updated: 0});
+  state.list = {...LIST, recipes: LIST.recipes.map((row) => ({...row, photo: `/api/paprika/photo/E1/${row.uid}?authSig=x`}))};
+  await flush(); await flush();
+  const images = [...root.querySelectorAll('.thumb img')];
+  assert.deepEqual(images.map((image) => image.hasAttribute('src')), [true, true, false]);
+  images[1].dispatchEvent(new images[1].ownerDocument.defaultView.Event('load'));
+  await flush();
+  assert.ok(images[2].hasAttribute('src'));
+});
+
+test('the open recipe shows its photo', async (t) => {
+  const {root} = page(t, {...PAGE, recipe: {...PAGE.recipe, photo: '/api/paprika/photo/E1/A-1?authSig=x'}});
+  await flush();
+  assert.equal(root.querySelector('.hero').getAttribute('src'), '/api/paprika/photo/E1/A-1?authSig=x');
+  assert.ok(root.querySelector('.title').classList.contains('has-photo'));
 });
