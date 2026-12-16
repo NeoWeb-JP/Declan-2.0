@@ -12,6 +12,7 @@ const PAGE = {room: 'Kitchen', step: -1, updated: 1, recipe: {
   ingredients: ['For the loaf:', '3 bananas', '200g flour'], directions: ['Heat the oven.', 'Mix.', 'Bake 50 minutes.']}};
 
 const LIST = {total: 3, complete: true, ready: true, screens: [{satellite: 'assist_satellite.kitchen_kiosk', area: 'Kitchen'}],
+  unavailable: [{area: 'Utility Room', reason: 'restart its kiosk app so its Dashboard view lists the Recipe page'}],
   recipes: [
     {uid: 'A-1', name: 'Banana Bread', categories: ['Baking'], rating: 4, favourite: true, total_minutes: 90, total_time: '1 hr 30 min', ingredients: 'bananas · flour'},
     {uid: 'B-2', name: 'Chicken <Curry>', categories: ['Dinner'], rating: 0, favourite: false, total_minutes: 25, total_time: '', ingredients: 'chicken · rice'},
@@ -137,6 +138,7 @@ test('a recipe from the list: look at it, then cook it here or on a kiosk', asyn
   assert.ok(root.querySelector('h2').innerHTML.includes('Banana &lt;b&gt;Bread'));
   assert.equal(root.querySelectorAll('.step.current').length, 0, 'a preview has no current step');
   assert.deepEqual([...root.querySelectorAll('.cook')].map((b) => b.textContent), ['Cook here', 'On the Kitchen screen']);
+  assert.match(root.querySelector('.missing').textContent, /^Not listed: Utility Room \(restart its kiosk app/);
   root.querySelector('.to-list').click();
   await flush();
   assert.equal(names(root).length, 3, 'back to the list without asking again');

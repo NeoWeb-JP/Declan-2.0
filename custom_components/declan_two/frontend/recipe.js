@@ -291,6 +291,7 @@ class DeclanRecipePanel extends HTMLElement {
     if (this._preview.error) return `<nav class="top">${back}</nav><p class="error" role="alert">${escapeHtml(this._preview.error)}</p>`;
     const recipe = this._preview.recipe;
     const screens = this._list ? this._list.screens : [];
+    const missing = this._list && Array.isArray(this._list.unavailable) ? this._list.unavailable : [];
     const ingredients = recipe.ingredients.length
       ? recipe.ingredients.map((line) => isHeading(line)
         ? `<li class="heading">${escapeHtml(line.replace(/:\s*$/, ''))}</li>` : `<li>${escapeHtml(line)}</li>`).join('')
@@ -309,7 +310,8 @@ class DeclanRecipePanel extends HTMLElement {
       <nav class="cooking">
         <button class="next cook" data-screen="">Cook here</button>
         ${screens.map((screen) => `<button class="cook" data-screen="${escapeHtml(screen.satellite)}">On the ${escapeHtml(screen.area || 'kiosk')} screen</button>`).join('')}
-      </nav>`;
+      </nav>
+      ${missing.length ? `<p class="note missing">Not listed: ${missing.map((row) => `${escapeHtml(row.area)} (${escapeHtml(row.reason)})`).join('; ')}.</p>` : ''}`;
   }
 
   _message(error, fallback) {
@@ -457,6 +459,7 @@ class DeclanRecipePanel extends HTMLElement {
         .thumb { display: block; aspect-ratio: 4 / 3; margin: -14px -14px 6px; border-radius: 13px 13px 0 0; overflow: hidden;
           background: var(--secondary-background-color); }
         .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .missing { text-align: right; margin: 0 0 8px; font-size: 14px; }
         .pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px 0 4px; }
         .pager button { min-height: 48px; min-width: 120px; font-size: 17px; border-radius: 12px; border: 1px solid var(--divider-color);
           background: var(--card-background-color); color: var(--primary-text-color); }

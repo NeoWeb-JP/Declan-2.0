@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Each kiosk listed once on the Recipe page, and missing rooms explained.** "On the … screen" listed every kiosk twice (a kiosk can have two voice satellites in Home Assistant); now it's one button per kiosk. A room whose satellite can't show the Recipe page is named under the buttons with the reason: "restart its kiosk app so its Dashboard view lists the Recipe page", or "no kiosk screen there". Refresh on the list rechecks the kiosks, so after restarting a kiosk app it appears without waiting 5 minutes.
+  - **Manual step:** if the Kitchen (or any room) is "Not listed" with "restart its kiosk app", restart the Kiosk Satellite app on that kiosk, then press Refresh on the Recipe page.
+
 - **Recipe photos, categories down the side, and 50 recipes a page.** The Recipe page's list now has your Paprika categories down the left with how many recipes each has (a scrolling row on phones). Tap one to filter, or **All recipes**. It shows 50 recipes a page with **Previous** and **Next**, and goes back to page 1 when you search or filter. Each card shows the recipe's photo. Photos load two at a time down the page, so the first visit fills in over a few seconds, and they're instant after that. The photo also shows next to the recipe's name when you open it or cook it. Recipes without a photo look as before.
   - **Manual steps:** merge `NeoWeb-JP/paprika-ha` #3, redownload Paprika Recipes in HACS and restart Home Assistant, then turn on **Recipe photos** under the Paprika integration's **Configure** button. Update the Declan 2.0 integration and refresh the Recipe page. Without Recipe photos the list works as before, just without pictures.
 

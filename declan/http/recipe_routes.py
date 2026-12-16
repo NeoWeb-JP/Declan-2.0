@@ -6,7 +6,8 @@ or {"action": "close"} (Done: the recipe closes and the kiosk goes back to its d
 
 The page's recipe browser also POSTs here:
 - {"action": "browse"} (add "fresh": true to skip the 2-minute cache): every recipe,
-  {"recipes": [...], "total", "complete", "ready", "screens": [{"satellite", "area"}]}.
+  {"recipes": [...], "total", "complete", "ready", "screens": [{"satellite", "area"}] (one per kiosk),
+  "unavailable": [{"area", "reason"}] (rooms whose satellite can't show the Recipe page, and why)}.
 - {"action": "view", "uid"}: one recipe in full, {"preview": {...}}, without opening it.
 - {"action": "cook", "uid", "screen": "" or a kiosk}: open it (and put it on that kiosk),
   returning the page state plus "shown": the kiosk's area, or "".
@@ -61,12 +62,13 @@ def _browse(handler, body, connection):
     if body["action"] == "browse":
         found = paprika.browse(connection, fresh=body.get("fresh") is True)
         try:
-            screens = [{"satellite": screen.satellite, "area": screen.area}
-                       for screen in recipe_screen.screens(connection)]
+            kiosks, missing = recipe_screen.listing(connection, fresh=body.get("fresh") is True)
+            screens = [{"satellite": screen.satellite, "area": screen.area} for screen in kiosks]
+            unavailable = [{"area": area, "reason": reason} for area, reason in missing]
         except (OSError, ValueError, TypeError, TimeoutError) as error:
             LOGGER.info("Recipe screens unavailable (%s)", type(error).__name__)
-            screens = []
-        handler.send_json(200, {**found, "screens": screens})
+            screens, unavailable = [], []
+        handler.send_json(200, {**found, "screens": screens, "unavailable": unavailable})
     elif body["action"] == "view":
         handler.send_json(200, {"preview": paprika.get(connection, body["uid"])})
     else:
