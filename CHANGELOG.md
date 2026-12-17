@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Find duplicate recipes in Settings → Paprika.** **Find duplicates** checks every Paprika recipe and lists the ones that look like copies. Same name (ignoring case, accents, punctuation and a trailing "(copy)", "- Copy" or " 2") are ticked for the bin, keeping the favourite, then the best rated, then the one with a photo or the most ingredients. Different names with the same ingredient list (three or more lines) are shown as a maybe and never ticked for you. **Move ticked to Paprika's trash** bins them one at a time; they land in Paprika's own trash, so you can restore them in the app until you empty it. If binning isn't available, the duplicates stay listed (flagged) and it says why.
+  - **Manual steps:** update the Declan 2.0 integration. Binning needs `NeoWeb-JP/paprika-ha` #5 (redownload Paprika Recipes in HACS and restart Home Assistant); without it Find duplicates still lists them.
+
 - **Each kiosk listed once on the Recipe page, and missing rooms explained.** "On the … screen" listed every kiosk twice (a kiosk can have two voice satellites in Home Assistant); now it's one button per kiosk. A room whose satellite can't show the Recipe page is named under the buttons with the reason: "restart its kiosk app so its Dashboard view lists the Recipe page", or "no kiosk screen there". Refresh on the list rechecks the kiosks, so after restarting a kiosk app it appears without waiting 5 minutes.
   - **Manual step:** if the Kitchen (or any room) is "Not listed" with "restart its kiosk app", restart the Kiosk Satellite app on that kiosk, then press Refresh on the Recipe page.
 
