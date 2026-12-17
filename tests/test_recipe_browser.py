@@ -358,17 +358,21 @@ class PaprikaSettingsTests(unittest.TestCase):
 
         self.assertTrue(view.valid_paprika_change({"paprika_duplicates": True}))
         self.assertTrue(view.valid_paprika_change({"paprika_trash": "ABC-1"}))
-        for body in ({"paprika_duplicates": 1}, {"paprika_trash": "a/b"}, {"paprika_trash": "A", "paprika_sync": True}):
-            self.assertFalse(view.valid_paprika_change(body), body)
-        recipe = {"uid": "A", "name": "Soup", "rating": 0, "favourite": False, "categories": [], "total_time": "",
+        refused: tuple[dict, ...] = ({"paprika_duplicates": 1}, {"paprika_trash": "a/b"},
+                                     {"paprika_trash": "A", "paprika_sync": True})
+        for change in refused:
+            self.assertFalse(view.valid_paprika_change(change), change)
+        recipe: dict = {"uid": "A", "name": "Soup", "rating": 0, "favourite": False, "categories": [], "total_time": "",
                   "ingredients": 3, "keep": True}
-        found = {"groups": [{"match": "name", "recipes": [recipe, {**recipe, "uid": "B", "keep": False}]}],
+        found: dict = {"groups": [{"match": "name", "recipes": [recipe, {**recipe, "uid": "B", "keep": False}]}],
                  "checked": 2, "complete": True, "ready": True}
         self.assertTrue(view.valid_duplicates(found))
         self.assertTrue(view.valid_duplicates(None))
-        for bad in ({**found, "token": "x"}, {**found, "groups": [{"match": "name", "recipes": [recipe]}]},
-                    {**found, "groups": [{"match": "name", "recipes": [recipe, {**recipe, "uid": "a b"}]}]}):
-            self.assertFalse(view.valid_duplicates(bad), bad)
+        wrong: tuple[dict, ...] = (
+            {**found, "token": "x"}, {**found, "groups": [{"match": "name", "recipes": [recipe]}]},
+            {**found, "groups": [{"match": "name", "recipes": [recipe, {**recipe, "uid": "a b"}]}]})
+        for listing in wrong:
+            self.assertFalse(view.valid_duplicates(listing), listing)
         self.assertTrue(view.valid_trashed({"trashed": {"uid": "A", "name": "Soup"}}))
         self.assertTrue(view.valid_trashed({"trashed": None, "problem": "Update it."}))
         self.assertFalse(view.valid_trashed({"trashed": {"uid": "A", "name": "Soup"}, "extra": 1}))

@@ -222,13 +222,15 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                 if "paprika_duplicates" in body:
                     handler.send_json(200, {"duplicates": paprika.duplicates(connection)})
                 else:
-                    handler.send_json(200, {"trashed": {"uid": value, "name": paprika.trash(connection, value)}})
+                    trashed: dict = {"trashed": {"uid": value, "name": paprika.trash(connection, value)}}
+                    handler.send_json(200, trashed)
             except paprika.TrashUnsupported as error:
                 handler.send_json(200, {"trashed": None, "problem": str(error)})
             except (paprika.RecipesUnavailable, OSError, ValueError, TypeError, TimeoutError) as error:
                 LOGGER.info("Paprika duplicates unavailable (%s)", type(error).__name__)
-                handler.send_json(200, {"duplicates": None} if "paprika_duplicates" in body else
-                                  {"trashed": None, "problem": "Paprika didn't answer. Try again in a moment."})
+                failed: dict = ({"duplicates": None} if "paprika_duplicates" in body else
+                                {"trashed": None, "problem": "Paprika didn't answer. Try again in a moment."})
+                handler.send_json(200, failed)
             return
         if isinstance(body, dict) and len(body) == 1 and set(body) <= {"save_heating", "heating_control"}:
             # FUT-90: the heating controller and schedule in Settings -> Household.
