@@ -98,7 +98,7 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
             except OSError:
                 handler.send_json(503, {"error": "Could not save that."})
             return
-        if isinstance(body, dict) and len(body) == 1 and set(body) <= {"save_theme", "theme_satellite", "try_theme"}:
+        if isinstance(body, dict) and len(body) == 1 and set(body) <= {"save_theme", "theme_satellite", "theme_delay", "try_theme"}:
             # FUT-46: entrance themes in Settings -> Household.
             from declan.ha import entrance_themes
             value = next(iter(body.values()))
@@ -109,6 +109,8 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                         value.get("person"), value.get("media_id"), value.get("enabled"))})
                 elif "theme_satellite" in body:
                     handler.send_json(200, {"saved": True, "satellite": entrance_themes.save_satellite(value)})
+                elif "theme_delay" in body:
+                    handler.send_json(200, {"saved": True, "delay": entrance_themes.save_delay(value)})
                 else:
                     from urllib.request import ProxyHandler, build_opener
                     from declan.timers import timers

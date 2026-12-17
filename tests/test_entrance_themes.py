@@ -41,6 +41,7 @@ class EntranceThemeTests(unittest.TestCase):
         self.due(T0)  # first sight: recorded only
         themes.save_satellite("assist_satellite.hallway")
         themes.save_theme("person.jaco", CLIP, True)
+        themes.save_delay(0)  # most tests check the arrival rules, not the wait
 
     def leave_and_return(self, away_for=30 * 60, start=T0 + 60, quiet=False):
         self.ha.people["person.jaco"] = "not_home"
@@ -99,8 +100,50 @@ class EntranceThemeTests(unittest.TestCase):
         self.due(T0)
         themes.save_satellite("assist_satellite.hallway")
         themes.save_theme("person.jaco", CLIP, True)
+        themes.save_delay(0)
         self.ha.people["person.jaco"] = "home"
         self.assertEqual(self.due(T0 + 20 * 60), ["person.jaco"])
+
+    def test_the_theme_waits_so_you_are_out_of_the_car(self):
+        self.setup_jaco()
+        themes.save_delay(20)
+        arrived = T0 + 60 + 30 * 60
+        self.assertEqual(self.leave_and_return(), [])  # phone is home, still in the car
+        self.assertEqual(self.due(arrived + 10), [])
+        self.assertEqual(self.due(arrived + 20), ["person.jaco"])
+        self.assertEqual(len(self.ha.played()), 1)
+        self.assertEqual(self.due(arrived + 30), [])  # once only
+
+    def test_default_wait_is_20_seconds(self):
+        self.setup_jaco()
+        with closing_settings() as db:
+            db.execute("DELETE FROM settings WHERE key = 'delay'")
+        self.assertEqual(themes.delay(), 20)
+        self.assertEqual(themes.listing()["delay"], 20)
+
+    def test_leaving_again_or_music_starting_during_the_wait_drops_it(self):
+        self.setup_jaco()
+        themes.save_delay(20)
+        self.leave_and_return()
+        self.ha.people["person.jaco"] = "not_home"
+        self.assertEqual(self.due(T0 + 60 + 30 * 60 + 15), [])
+        self.ha.people["person.jaco"] = "home"
+        self.assertEqual(self.due(T0 + 60 + 30 * 60 + 40), [])  # 25 s away isn't an arrival
+        self.assertEqual(self.ha.played(), [])
+        arrived = T0 + 10_000 + 30 * 60
+        self.leave_and_return(start=T0 + 10_000)
+        self.ha.busy = True  # music started while they were walking in
+        self.assertEqual(self.due(arrived + 20), [])
+        self.ha.busy = False
+        self.assertEqual(self.due(arrived + 30), [])  # dropped, not played later
+        self.assertEqual(self.ha.played(), [])
+
+    def test_wait_validation(self):
+        for bad in (-1, 301, 2.5, "20", True, None):
+            with self.assertRaises(ValueError):
+                themes.save_delay(bad)
+        self.assertEqual(themes.save_delay(45), 45)
+        self.assertEqual(themes.delay(), 45)
 
     def test_settings_validation_listing_and_try_it(self):
         self.due(T0)
@@ -138,6 +181,20 @@ class EntranceThemeTests(unittest.TestCase):
             self.assertEqual(themes.satellite(), "")
 
 
+def closing_settings():
+    import sqlite3
+
+    class _Ctx:
+        def __enter__(self):
+            self.db = sqlite3.connect(themes.PATH)
+            return self.db
+
+        def __exit__(self, *exc):
+            self.db.commit()
+            self.db.close()
+    return _Ctx()
+
+
 class HouseholdProxyThemeTests(unittest.TestCase):
     def test_change_bodies(self):
         from tests.test_household_settings import load_view
@@ -146,11 +203,16 @@ class HouseholdProxyThemeTests(unittest.TestCase):
         self.assertTrue(view.valid_theme_change({"theme_satellite": ""}))
         self.assertTrue(view.valid_theme_change({"theme_satellite": "assist_satellite.hallway"}))
         self.assertTrue(view.valid_theme_change({"try_theme": "person.jaco"}))
+        self.assertTrue(view.valid_theme_change({"theme_delay": 0}))
+        self.assertTrue(view.valid_theme_change({"theme_delay": 300}))
+        self.assertFalse(view.valid_theme_change({"theme_delay": 301}))
+        self.assertFalse(view.valid_theme_change({"theme_delay": "20"}))
+        self.assertFalse(view.valid_theme_change({"theme_delay": True}))
         self.assertFalse(view.valid_theme_change({"theme_satellite": "media_player.x"}))
         self.assertFalse(view.valid_theme_change({"save_theme": {"person": "light.x", "media_id": CLIP, "enabled": True}}))
         self.assertFalse(view.valid_theme_change({"save_theme": {"person": "person.jaco", "media_id": CLIP, "enabled": "yes"}}))
         self.assertTrue(view.valid_themes(None))
-        self.assertTrue(view.valid_themes({"satellite": "", "people": [
+        self.assertTrue(view.valid_themes({"satellite": "", "delay": 20, "people": [
             {"person": "person.jaco", "name": "Jaco", "media_id": "", "enabled": False, "home": True, "played_at": None}]}))
         self.assertFalse(view.valid_themes({"satellite": "", "people": [{"person": "person.jaco"}]}))
 

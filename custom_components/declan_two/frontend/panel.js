@@ -721,10 +721,14 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <div class="fresh-lines-list usuals-list" aria-label="The usual"></div>
                 </details>
                 <details class="themes"><summary>Entrance themes</summary>
-                  <p class="muted">When someone gets home (their phone, from Home Assistant's People), their clip plays once on the entrance satellite. Upload a short clip (about 10 seconds) to Home Assistant's Media, then paste its media-source:// ID, e.g. media-source://media_source/local/themes/jaco.mp3. Never during quiet hours (23:00 to 07:00), in Guest mode, or while music is playing in that room.</p>
+                  <p class="muted">When someone gets home (their phone, from Home Assistant's People), their clip plays once on the entrance satellite. Upload a short clip (about 10 seconds) to Home Assistant's Media, then paste its media-source:// ID, e.g. media-source://media_source/local/themes/jaco.mp3. It waits a few seconds after the phone gets home, so you're out of the car first. Never during quiet hours (23:00 to 07:00), in Guest mode, or while music is playing in that room.</p>
                   <form class="theme-satellite-form">
                     <label>Entrance satellite<input name="satellite" type="text" maxlength="100" autocomplete="off" placeholder="assist_satellite.hallway"></label>
                     <button type="submit">Save satellite</button>
+                  </form>
+                  <form class="theme-delay-form">
+                    <label>Wait before playing (seconds)<input name="delay" type="number" min="0" max="300" step="1" inputmode="numeric"></label>
+                    <button type="submit">Save wait</button>
                   </form>
                   <p class="themes-status muted" role="status" aria-live="polite"></p>
                   <div class="fresh-lines-list themes-list" aria-label="Entrance themes"></div>
@@ -1004,6 +1008,9 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.bindPanelEvent('.heating-resume', 'click', () => { void this.heatingCommand('resume'); });
       this.bindPanelEvent('.heating-boost', 'click', () => { void this.heatingCommand('boost'); });
       this.bindPanelEvent('.heating-stop-boost', 'click', () => { void this.heatingCommand('stop_boost'); });
+      this.bindPanelEvent('.theme-delay-form', 'submit', event => {
+        event.preventDefault(); void this.saveThemeDelay();
+      });
       this.bindPanelEvent('.theme-satellite-form', 'submit', event => {
         event.preventDefault(); void this.saveThemeSatellite();
       });
@@ -2977,6 +2984,8 @@ class DeclanTwoNativePanel extends HTMLElement {
     list.replaceChildren();
     if (!themes || !Array.isArray(themes.people)) { status.textContent = 'Could not read the entrance themes.'; return; }
     this.shadowRoot.querySelector('.theme-satellite-form').elements.namedItem('satellite').value = themes.satellite || '';
+    this.shadowRoot.querySelector('.theme-delay-form').elements.namedItem('delay').value =
+      Number.isInteger(themes.delay) ? themes.delay : 20;
     status.textContent = themes.people.length
       ? (themes.satellite ? '' : 'Choose the entrance satellite so themes can play.')
       : 'Nobody yet. People from Home Assistant appear here within a few seconds of Declan starting.';
@@ -3546,6 +3555,17 @@ class DeclanTwoNativePanel extends HTMLElement {
     } catch {
       status.textContent = 'Could not save that. Use a name of up to 30 letters, and a sensor entity like sensor.car_battery (or leave it empty).';
     }
+  }
+
+  async saveThemeDelay() {
+    const form = this.shadowRoot.querySelector('.theme-delay-form');
+    const status = this.shadowRoot.querySelector('.themes-status');
+    const seconds = Number(form.elements.namedItem('delay').value);
+    try {
+      if (!Number.isInteger(seconds) || seconds < 0 || seconds > 300) throw new Error('range');
+      await this._hass.callApi('POST', 'declan_two/household', {theme_delay: seconds});
+      status.textContent = seconds ? `Themes will play ${seconds} seconds after someone gets home.` : 'Themes will play as soon as someone gets home.';
+    } catch { status.textContent = 'Could not save that. Use a whole number of seconds from 0 to 300.'; }
   }
 
   async saveThemeSatellite() {

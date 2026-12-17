@@ -126,12 +126,15 @@ def valid_usuals(value):
 
 
 def valid_theme_change(body):
-    """FUT-46: {"save_theme": {person, media_id, enabled}}, {"theme_satellite": str} or {"try_theme": person}."""
+    """FUT-46: {"save_theme": {person, media_id, enabled}}, {"theme_satellite": str}, {"theme_delay": seconds}
+    or {"try_theme": person}."""
     if not isinstance(body, dict) or len(body) != 1:
         return False
     if "theme_satellite" in body:
         value = body["theme_satellite"]
         return isinstance(value, str) and (value == "" or bool(re.fullmatch(r"assist_satellite\.[a-z0-9_]{1,80}", value)))
+    if "theme_delay" in body:
+        return type(body["theme_delay"]) is int and 0 <= body["theme_delay"] <= 300
     if "try_theme" in body:
         return isinstance(body["try_theme"], str) and bool(re.fullmatch(r"person\.[a-z0-9_]{1,80}", body["try_theme"]))
     target = body.get("save_theme")
@@ -145,6 +148,7 @@ def valid_themes(value):
     if value is None:
         return True
     return (isinstance(value, dict) and isinstance(value.get("satellite"), str)
+            and (type(value.get("delay", 20)) is int)
             and isinstance(value.get("people"), list) and len(value["people"]) <= 50
             and all(isinstance(row, dict) and isinstance(row.get("person"), str) and isinstance(row.get("name"), str)
                     and isinstance(row.get("media_id"), str) and type(row.get("enabled")) is bool

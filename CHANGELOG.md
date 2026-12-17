@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Entrance themes wait until you're out of the car.** A phone joins the home Wi-Fi before you've even parked, so the theme now plays 20 seconds after Home Assistant says someone is home. Change it in Settings → Household → Entrance themes → **Wait before playing** (0 to 300 seconds). If they leave again before then, or music starts in the entrance room, Guest mode comes on or quiet hours begin during the wait, it's dropped, not played later.
+  - **Manual steps:** update the Declan 2.0 integration.
+
 - **Bin all ticked duplicates with one press, and a duplicate count after each sync.** **Move ticked to Paprika's trash** now queues every ticked recipe and Declan works through them in the background, a few seconds apart. Paprika stops taking saves after about five in a row, so when it refuses one Declan waits (30 s, then up to 5 min) and carries on with the same recipe; the page says "Paprika needs a breather" and you can leave it. Anything it still couldn't bin stays flagged. Settings → Paprika also shows **Duplicates**: how many spare same-name copies the last sync found (plus same-ingredient maybes), counted again in the background after each sync or bin.
   - **Manual steps:** update the Declan 2.0 integration.
 
