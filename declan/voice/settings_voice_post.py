@@ -209,6 +209,29 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                 LOGGER.info("Paprika status unavailable (%s)", type(error).__name__)
             handler.send_json(200, reply)
             return
+        if isinstance(body, dict) and len(body) == 1 and set(body) <= {"paprika_duplicates", "paprika_trash"}:
+            # Settings -> Paprika -> Find duplicates, and moving a ticked one to Paprika's trash.
+            from declan.ha import paprika, welcome_home
+            value = next(iter(body.values()))
+            if ("paprika_duplicates" in body and value is not True) or (
+                    "paprika_trash" in body and not (isinstance(value, str) and paprika._UID.fullmatch(value))):
+                handler.send_json(400, {"error": "Invalid settings"})
+                return
+            connection = welcome_home.connection()
+            try:
+                if "paprika_duplicates" in body:
+                    handler.send_json(200, {"duplicates": paprika.duplicates(connection)})
+                else:
+                    trashed: dict = {"trashed": {"uid": value, "name": paprika.trash(connection, value)}}
+                    handler.send_json(200, trashed)
+            except paprika.TrashUnsupported as error:
+                handler.send_json(200, {"trashed": None, "problem": str(error)})
+            except (paprika.RecipesUnavailable, OSError, ValueError, TypeError, TimeoutError) as error:
+                LOGGER.info("Paprika duplicates unavailable (%s)", type(error).__name__)
+                failed: dict = ({"duplicates": None} if "paprika_duplicates" in body else
+                                {"trashed": None, "problem": "Paprika didn't answer. Try again in a moment."})
+                handler.send_json(200, failed)
+            return
         if isinstance(body, dict) and len(body) == 1 and set(body) <= {"save_heating", "heating_control"}:
             # FUT-90: the heating controller and schedule in Settings -> Household.
             from declan.ha import heating

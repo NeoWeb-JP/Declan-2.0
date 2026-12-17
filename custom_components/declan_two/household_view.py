@@ -226,11 +226,62 @@ def valid_renewals_change(body):
 
 
 PAPRIKA_KEYS = frozenset({"paprika_status", "paprika_sync"})
+DUPLICATE_KEYS = frozenset({"paprika_duplicates", "paprika_trash"})
+_RECIPE_UID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
 def valid_paprika_change(body):
-    """Settings -> Paprika: read the status, or Sync now."""
-    return isinstance(body, dict) and len(body) == 1 and set(body) <= PAPRIKA_KEYS and next(iter(body.values())) is True
+    """Settings -> Paprika: read the status, Sync now, Find duplicates, or bin one recipe."""
+    if not (isinstance(body, dict) and len(body) == 1):
+        return False
+    if set(body) <= PAPRIKA_KEYS or "paprika_duplicates" in body:
+        return next(iter(body.values())) is True
+    value = body.get("paprika_trash")
+    return isinstance(value, str) and bool(_RECIPE_UID.fullmatch(value))
+
+
+def _text(value, limit):
+    return isinstance(value, str) and len(value) <= limit
+
+
+def valid_duplicates(value):
+    """Find duplicates' groups (names, ratings and counts only), or None when Paprika can't be reached."""
+    if value is None:
+        return True
+    if not (isinstance(value, dict) and set(value) == {"groups", "checked", "complete", "ready"}
+            and type(value["checked"]) is int and value["checked"] >= 0
+            and type(value["complete"]) is bool and type(value["ready"]) is bool
+            and isinstance(value["groups"], list) and len(value["groups"]) <= 200):
+        return False
+    for group in value["groups"]:
+        if not (isinstance(group, dict) and set(group) == {"match", "recipes"}
+                and group["match"] in {"name", "ingredients"} and isinstance(group["recipes"], list)
+                and 2 <= len(group["recipes"]) <= 10):
+            return False
+        for recipe in group["recipes"]:
+            if not (isinstance(recipe, dict) and set(recipe) == {"uid", "name", "rating", "favourite", "categories",
+                                                                  "total_time", "ingredients", "keep"}
+                    and isinstance(recipe["uid"], str) and bool(_RECIPE_UID.fullmatch(recipe["uid"]))
+                    and _text(recipe["name"], 200) and _text(recipe["total_time"], 60)
+                    and type(recipe["rating"]) is int and 0 <= recipe["rating"] <= 5
+                    and type(recipe["ingredients"]) is int and recipe["ingredients"] >= 0
+                    and type(recipe["favourite"]) is bool and type(recipe["keep"]) is bool
+                    and isinstance(recipe["categories"], list) and len(recipe["categories"]) <= 5
+                    and all(_text(name, 60) for name in recipe["categories"])):
+                return False
+    return True
+
+
+def valid_trashed(data):
+    """A bin reply: {"trashed": {"uid", "name"}} or {"trashed": None, "problem": "..."}."""
+    if not isinstance(data, dict) or "trashed" not in data:
+        return False
+    trashed = data["trashed"]
+    if trashed is None:
+        return set(data) == {"trashed", "problem"} and _text(data["problem"], 200)
+    return (set(data) == {"trashed"} and isinstance(trashed, dict) and set(trashed) == {"uid", "name"}
+            and isinstance(trashed["uid"], str) and bool(_RECIPE_UID.fullmatch(trashed["uid"]))
+            and _text(trashed["name"], 200))
 
 
 def valid_paprika(value):
@@ -447,7 +498,9 @@ class DeclanHouseholdView(HomeAssistantView):
             session = async_get_clientsession(hass)
             url = entry.data["url"] + "/api/settings/household"
             kwargs = {"headers": {"Authorization": f"Bearer {entry.data['token']}"},
-                      "timeout": aiohttp.ClientTimeout(total=10), "allow_redirects": False}
+                      # Find duplicates reads every recipe through Home Assistant, 50 at a time.
+                      "timeout": aiohttp.ClientTimeout(total=60 if body and "paprika_duplicates" in body else 10),
+                      "allow_redirects": False}
             async with (session.get(url, **kwargs) if body is None else session.post(url, json=body, **kwargs)) as response:
                 if body is not None and (
                         (response.status == 400 and set(body) & (RENEWAL_KEYS | HEATING_KEYS))
@@ -490,6 +543,14 @@ class DeclanHouseholdView(HomeAssistantView):
                         raise ValueError("Invalid response")
                     return web.json_response({"saved": True, "heating": data["heating"]},
                                              headers={"Cache-Control": "no-store"})
+                if body is not None and "paprika_duplicates" in body:
+                    if not isinstance(data, dict) or "duplicates" not in data or not valid_duplicates(data["duplicates"]):
+                        raise ValueError("Invalid response")
+                    return web.json_response({"duplicates": data["duplicates"]}, headers={"Cache-Control": "no-store"})
+                if body is not None and "paprika_trash" in body:
+                    if not valid_trashed(data):
+                        raise ValueError("Invalid response")
+                    return web.json_response(data, headers={"Cache-Control": "no-store"})
                 if body is not None and set(body) & PAPRIKA_KEYS:
                     if not isinstance(data, dict) or "paprika" not in data or not valid_paprika(data["paprika"]):
                         raise ValueError("Invalid response")

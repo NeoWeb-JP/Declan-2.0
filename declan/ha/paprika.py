@@ -238,3 +238,119 @@ def sync(connection):
     forget_browse()
     library = _library(response)
     return _status(library, 0) if library else status(connection)
+
+
+# --- Settings -> Paprika -> Find duplicates ------------------------------------
+
+DUPLICATE_GROUPS = 200    # groups sent to the page at most
+GROUP_SIZE = 10           # recipes listed per group at most
+# A copy's suffix: "(copy)", "(2)", "- Copy", "copy 2", or a lone " 2" to " 9" ("Chicken 65" keeps its 65).
+_COPY = re.compile(r"\s*(?:\((?:copy|duplicate|\d{1,2})\)|-?\s*copy(?:\s+\d{1,2})?|\s[2-9])\s*$", re.IGNORECASE)
+_WORD = re.compile(r"[^\w]+")
+
+
+def _plain(text):
+    """Lower case, accents and punctuation gone, single spaces: "Crème Brûlée!" -> "creme brulee"."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", text.casefold())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return " ".join(_WORD.sub(" ", text).split())
+
+
+def duplicate_name(name):
+    """The name two copies of a recipe share: "Banana Bread (copy)", "banana bread 2" -> "banana bread"."""
+    name = name.strip()
+    while True:
+        trimmed = _COPY.sub("", name)
+        if trimmed == name or not trimmed.strip():
+            break
+        name = trimmed
+    return _plain(name)
+
+
+def _same_ingredients(row):
+    """The ingredient list as one key, or None when there are too few lines to be sure."""
+    lines = [_plain(line) for line in row.get("ingredients", "").split(" · ")]
+    lines = sorted(line for line in lines if line)
+    return "|".join(lines) if len(lines) >= 3 else None
+
+
+def _keep_order(row):
+    """Best copy first: favourite, then rating, photo, most ingredients, then name for a steady order."""
+    return (not row["favourite"], -row["rating"], row["photo"] is None,
+            -len(row.get("ingredients", "")), row["name"].casefold(), row["uid"])
+
+
+def _group(rows, match):
+    rows = sorted(rows, key=_keep_order)[:GROUP_SIZE]
+    return {"match": match, "recipes": [
+        {"uid": row["uid"], "name": row["name"], "rating": row["rating"], "favourite": row["favourite"],
+         "categories": row["categories"][:5], "total_time": row["total_time"] or (
+             f"{row['total_minutes']} min" if row["total_minutes"] else ""),
+         "ingredients": len([line for line in row.get("ingredients", "").split(" · ") if line.strip()]),
+         "keep": index == 0}
+        for index, row in enumerate(rows)]}
+
+
+def find_duplicates(rows):
+    """Groups of recipes that look like copies of each other.
+
+    "name": the same name once case, accents, punctuation and a trailing "(copy)"
+    or number are ignored. These are almost always real duplicates.
+    "ingredients": different names but the same ingredient lines (three or more).
+    Only a best guess, so the page doesn't tick these for the bin.
+    The first recipe in each group is the one to keep (see _keep_order).
+    """
+    by_name: dict = {}
+    for row in rows:
+        key = duplicate_name(row["name"])
+        if key:
+            by_name.setdefault(key, []).append(row)
+    groups = [_group(found, "name") for found in by_name.values() if len(found) > 1]
+    grouped = {recipe["uid"] for group in groups for recipe in group["recipes"]}
+    by_ingredients: dict = {}
+    for row in rows:
+        key = _same_ingredients(row) if row["uid"] not in grouped else None
+        if key:
+            by_ingredients.setdefault(key, []).append(row)
+    groups += [_group(found, "ingredients") for found in by_ingredients.values() if len(found) > 1]
+    groups.sort(key=lambda group: (group["match"] != "name", group["recipes"][0]["name"].casefold()))
+    return groups[:DUPLICATE_GROUPS]
+
+
+def duplicates(connection):
+    """Settings -> Paprika -> Find duplicates: {"groups", "checked", "complete", "ready"}.
+
+    Reads every recipe fresh (a recipe binned a minute ago must not come back).
+    "complete" is False when the Paprika integration couldn't list every recipe,
+    and "ready" False while it's still reading the recipe book for the first time.
+    """
+    found = browse(connection, fresh=True)
+    return {"groups": find_duplicates(found["recipes"]), "checked": len(found["recipes"]),
+            "complete": found["complete"], "ready": found["ready"]}
+
+
+class TrashUnsupported(RecipesUnavailable):
+    """Home Assistant refused paprika.trash_recipe: usually an integration from before it existed."""
+
+
+def trash(connection, uid):
+    """Move one recipe to Paprika's trash (restorable in the Paprika app). Returns its name.
+
+    Needs the Paprika integration's paprika.trash_recipe action. Home Assistant answers
+    400 both for an unknown action and for a recipe it no longer has, so that error
+    asks for an update or a sync; anything else is Paprika or Home Assistant not answering.
+    """
+    if not isinstance(uid, str) or not _UID.fullmatch(uid):
+        raise RecipesUnavailable("That isn't a recipe ID.")
+    try:
+        response = _call(connection, "trash_recipe", {"uid": uid})
+    except RecipesUnavailable as error:
+        if "returned 400" in str(error):
+            raise TrashUnsupported("Home Assistant wouldn't bin it. Update the Paprika integration in HACS, "
+                                   "or Sync now if it's already gone.") from None
+        raise
+    forget_browse()
+    trashed = response.get("trashed") if isinstance(response.get("trashed"), dict) else {}
+    name = trashed.get("name")
+    return name.strip()[:200] if isinstance(name, str) and name.strip() else ""

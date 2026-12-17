@@ -254,6 +254,48 @@ class BrowseProxyTests(unittest.TestCase):
         self.assertEqual(page["shown"], "Kitchen")
 
 
+def _row(uid, name, ingredients="eggs · flour · milk", **extra):
+    return {"uid": uid, "name": name, "categories": [], "rating": 0, "favourite": False, "total_minutes": None,
+            "total_time": "", "ingredients": ingredients, "photo": None, **extra}
+
+
+class DuplicateTests(unittest.TestCase):
+    def test_copies_by_name_keep_the_favourite_and_ignore_case_accents_and_copy_suffixes(self):
+        groups = paprika.find_duplicates([
+            _row("A", "Banana Bread (copy)"), _row("B", "banana bread"), _row("C", "Banana Bread 2", favourite=True),
+            _row("D", "Crème Brûlée"), _row("E", "Creme Brulee - Copy", rating=4), _row("F", "Chicken 65"),
+            _row("G", "Chicken", ingredients="x")])
+        self.assertEqual([[r["uid"] for r in g["recipes"]] for g in groups], [["C", "B", "A"], ["E", "D"]])
+        self.assertEqual({g["match"] for g in groups}, {"name"})
+        self.assertEqual([r["keep"] for r in groups[0]["recipes"]], [True, False, False])
+
+    def test_same_ingredients_under_different_names_are_a_separate_guess(self):
+        same = "200g rice · 1 onion · 2 tbsp curry paste"
+        groups = paprika.find_duplicates([_row("A", "Curry", same), _row("B", "Weeknight curry", same),
+                                          _row("C", "Toast", "bread · butter"), _row("D", "Jam toast", "bread · butter")])
+        self.assertEqual([(g["match"], [r["uid"] for r in g["recipes"]]) for g in groups], [("ingredients", ["A", "B"])])
+
+    def test_duplicates_reads_fresh_and_bin_sends_one_recipe(self):
+        paprika.forget_browse()
+        fake = FakePaprika(3)
+        fake.rows[1]["name"] = "Recipe 0000"
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            paprika.browse(CONNECTION)
+            found = paprika.duplicates(CONNECTION)
+        self.assertEqual(len([action for action, _ in fake.sent if action == "search_recipes"]), 2, "not the cache")
+        self.assertEqual((found["checked"], found["complete"], len(found["groups"])), (3, True, 1))
+        reply = {"service_response": {"trashed": {"uid": "UID-0001", "name": "Recipe 0000"}}}
+        with patch.object(paprika.ha_reads, "call", return_value=reply) as call:
+            self.assertEqual(paprika.trash(CONNECTION, "UID-0001"), "Recipe 0000")
+        self.assertEqual(call.call_args.args[1:3], ("/api/services/paprika/trash_recipe?return_response",
+                                                   {"uid": "UID-0001"}))
+        with (patch.object(paprika.ha_reads, "call", side_effect=OSError("Home Assistant returned 400")),
+              self.assertRaises(paprika.TrashUnsupported)):
+            paprika.trash(CONNECTION, "UID-0001")
+        with self.assertRaises(paprika.RecipesUnavailable):
+            paprika.trash(CONNECTION, "../x")
+
+
 class PaprikaSettingsTests(unittest.TestCase):
     NAMES = ("spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
              "playlist_handler", "opener_factory", "preview", "apply")
@@ -282,6 +324,24 @@ class PaprikaSettingsTests(unittest.TestCase):
             self.assertEqual(self.dispatch({"paprika_status": True}), (200, {"paprika": None}))
         self.assertEqual(self.dispatch({"paprika_status": 1})[0], 400)
 
+    def test_find_duplicates_and_bin_through_settings(self):
+        paprika.forget_browse()
+        fake = FakePaprika(2)
+        fake.rows[1]["name"] = "Recipe 0000 (copy)"
+        with patch.object(paprika.ha_reads, "call", side_effect=fake):
+            status, payload = self.dispatch({"paprika_duplicates": True})
+        self.assertEqual((status, payload["duplicates"]["checked"], len(payload["duplicates"]["groups"])), (200, 2, 1))
+        with patch.object(paprika, "trash", return_value="Recipe 0000 (copy)"):
+            self.assertEqual(self.dispatch({"paprika_trash": "UID-0001"}),
+                             (200, {"trashed": {"uid": "UID-0001", "name": "Recipe 0000 (copy)"}}))
+        with patch.object(paprika, "trash", side_effect=paprika.TrashUnsupported("Update the Paprika integration.")):
+            self.assertEqual(self.dispatch({"paprika_trash": "UID-0001"}),
+                             (200, {"trashed": None, "problem": "Update the Paprika integration."}))
+        with patch.object(paprika.ha_reads, "call", side_effect=OSError("down")):
+            self.assertEqual(self.dispatch({"paprika_duplicates": True}), (200, {"duplicates": None}))
+        for body in ({"paprika_duplicates": 1}, {"paprika_trash": "a b"}, {"paprika_trash": True}):
+            self.assertEqual(self.dispatch(body)[0], 400, body)
+
     def test_proxy_checks(self):
         from tests.test_household_settings import load_view
         view, _ = load_view()
@@ -295,6 +355,27 @@ class PaprikaSettingsTests(unittest.TestCase):
         self.assertTrue(view.valid_paprika(None))
         for bad in ({**good, "recipes": "7"}, {**good, "token": "x"}, {**good, "syncing": None}):
             self.assertFalse(view.valid_paprika(bad), bad)
+
+        self.assertTrue(view.valid_paprika_change({"paprika_duplicates": True}))
+        self.assertTrue(view.valid_paprika_change({"paprika_trash": "ABC-1"}))
+        refused: tuple[dict, ...] = ({"paprika_duplicates": 1}, {"paprika_trash": "a/b"},
+                                     {"paprika_trash": "A", "paprika_sync": True})
+        for change in refused:
+            self.assertFalse(view.valid_paprika_change(change), change)
+        recipe: dict = {"uid": "A", "name": "Soup", "rating": 0, "favourite": False, "categories": [], "total_time": "",
+                  "ingredients": 3, "keep": True}
+        found: dict = {"groups": [{"match": "name", "recipes": [recipe, {**recipe, "uid": "B", "keep": False}]}],
+                 "checked": 2, "complete": True, "ready": True}
+        self.assertTrue(view.valid_duplicates(found))
+        self.assertTrue(view.valid_duplicates(None))
+        wrong: tuple[dict, ...] = (
+            {**found, "token": "x"}, {**found, "groups": [{"match": "name", "recipes": [recipe]}]},
+            {**found, "groups": [{"match": "name", "recipes": [recipe, {**recipe, "uid": "a b"}]}]})
+        for listing in wrong:
+            self.assertFalse(view.valid_duplicates(listing), listing)
+        self.assertTrue(view.valid_trashed({"trashed": {"uid": "A", "name": "Soup"}}))
+        self.assertTrue(view.valid_trashed({"trashed": None, "problem": "Update it."}))
+        self.assertFalse(view.valid_trashed({"trashed": {"uid": "A", "name": "Soup"}, "extra": 1}))
 
 
 if __name__ == "__main__":

@@ -836,3 +836,38 @@ test('Settings -> Paprika with an older integration, and with Paprika unreachabl
   assert.match(root.querySelector('.paprika-status').textContent, /Can't reach Paprika/);
   assert.equal(root.querySelector('.paprika-count').textContent, '–');
 });
+
+test('Settings -> Paprika -> Find duplicates lists groups, ticks only same-name copies, and bins them one by one', async t => {
+  const recipe = (uid, name, keep, extra = {}) => ({uid, name, rating:0, favourite:false, categories:[],
+    total_time:'', ingredients:4, keep, ...extra});
+  const {element, root, calls} = panel(t, {duplicates:{checked:120, complete:true, ready:true, groups:[
+    {match:'name', recipes:[recipe('A1', 'Banana Bread', true, {favourite:true}), recipe('A2', 'Banana Bread (copy)', false)]},
+    {match:'ingredients', recipes:[recipe('B1', 'Tikka', true), recipe('B2', '<img src=x onerror=alert(1)>', false)]}]}});
+  await element.findDuplicates();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ['POST', 'declan_two/household', {paprika_duplicates:true}]);
+  const ticks = [...root.querySelectorAll('.paprika-dupes input')];
+  assert.deepEqual(ticks.map(box => [box.value, box.checked]), [['A1', false], ['A2', true], ['B1', false], ['B2', false]]);
+  assert.equal(root.querySelector('.paprika-dupes img'), null, 'names are text, not HTML');
+  assert.match(root.querySelector('.paprika-dupes-status').textContent, /2 possible duplicate groups in 120 recipes/);
+  element.ownerDocument.defaultView.confirm = () => true;
+  element._hass.callApi = async (...args) => { calls.push(args); return {trashed:{uid:args[2].paprika_trash, name:'Banana Bread (copy)'}}; };
+  await element.binDuplicates();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[2])), {paprika_trash:'A2'});
+  assert.equal(root.querySelectorAll('.paprika-dupe').length, 1, 'a group left with one recipe goes');
+  assert.match(root.querySelector('.paprika-dupes-status').textContent, /Moved 1 to Paprika's trash/);
+});
+
+test('Find duplicates keeps the rest flagged when Paprika can\'t bin them', async t => {
+  const recipe = (uid, keep) => ({uid, name:'Soup', rating:0, favourite:false, categories:[], total_time:'', ingredients:3, keep});
+  const {element, root} = panel(t, {duplicates:{checked:3, complete:true, ready:true, groups:[
+    {match:'name', recipes:[recipe('S1', true), recipe('S2', false), recipe('S3', false)]}]}});
+  await element.findDuplicates();
+  element.ownerDocument.defaultView.confirm = () => true;
+  element._hass.callApi = async () => ({trashed:null, problem:'Update the Paprika integration in HACS.'});
+  await element.binDuplicates();
+  assert.equal(root.querySelectorAll('.paprika-dupes input').length, 3);
+  assert.match(root.querySelector('.paprika-dupes-status').textContent, /Update the Paprika integration.*still flagged/);
+  element._hass.callApi = async () => ({duplicates:null});
+  await element.findDuplicates();
+  assert.match(root.querySelector('.paprika-dupes-status').textContent, /Can't reach Paprika/);
+});

@@ -332,6 +332,12 @@ class DeclanTwoNativePanel extends HTMLElement {
         .paprika-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
         .paprika-sync { min-height:44px; }
         .paprika-browse { color:#91e3ff; }
+        .paprika-find, .paprika-bin { min-height:44px; }
+        .paprika-dupes { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
+        .paprika-dupe { display:grid; gap:6px; padding:12px; border:1px solid rgba(145,227,255,.25); border-radius:12px; }
+        .paprika-dupe-why { color:#a1ccdf; font-size:.9em; }
+        .paprika-dupe label { display:flex; align-items:center; gap:10px; min-height:36px; color:#e7f7ff; }
+        .paprika-dupe-meta { color:#a1ccdf; font-size:.85em; }
         .heating-control { display:grid; gap:14px; min-width:0; margin:12px 0; padding:16px; border:1px solid rgba(145,227,255,.25); border-radius:14px; background:rgba(145,227,255,.05); }
         .heating-reading { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px; }
         .heating-current { font-size:3rem; font-weight:700; line-height:1; color:#e8f7fd; font-variant-numeric:tabular-nums; }
@@ -850,8 +856,15 @@ class DeclanTwoNativePanel extends HTMLElement {
                 <div class="paprika-actions">
                   <button type="button" class="paprika-sync">Sync now</button>
                   <a class="paprika-browse" href="/declan-recipe?browse" target="_top">Browse recipes</a>
+                  <button type="button" class="paprika-find">Find duplicates</button>
                 </div>
                 <p class="paprika-status muted" role="status" aria-live="polite">Open this section to check Paprika.</p>
+                <div class="paprika-duplicates" hidden>
+                  <p class="muted">Tick the copies to bin. They go to Paprika's own trash, so you can restore them in the Paprika app until you empty it. Same-name copies are ticked for you (keeping the favourite, best rated or fullest one); same-ingredient matches are only a guess, so nothing in those is ticked.</p>
+                  <ul class="paprika-dupes"></ul>
+                  <button type="button" class="paprika-bin" hidden>Move ticked to Paprika's trash</button>
+                  <p class="paprika-dupes-status muted" role="status" aria-live="polite"></p>
+                </div>
               </div>
             </details>
             <details class="settings-section">
@@ -978,6 +991,8 @@ class DeclanTwoNativePanel extends HTMLElement {
         if (event.target.open) void this.loadPaprika(); else clearTimeout(this._paprikaTimer);
       });
       this.bindPanelEvent('.paprika-sync', 'click', () => { void this.loadPaprika(true); });
+      this.bindPanelEvent('.paprika-find', 'click', () => { void this.findDuplicates(); });
+      this.bindPanelEvent('.paprika-bin', 'click', () => { void this.binDuplicates(); });
       this.bindPanelEvent('.heating-form', 'submit', event => {
         event.preventDefault(); void this.saveHeating();
       });
@@ -3168,6 +3183,97 @@ class DeclanTwoNativePanel extends HTMLElement {
         }, 3000);
       }
     }
+  }
+
+  // Settings -> Paprika -> Find duplicates (paprika_duplicates), then bin ticked ones one at a time (paprika_trash).
+  renderDuplicates(found) {
+    const box = this.shadowRoot.querySelector('.paprika-duplicates');
+    const list = this.shadowRoot.querySelector('.paprika-dupes');
+    const bin = this.shadowRoot.querySelector('.paprika-bin');
+    const status = this.shadowRoot.querySelector('.paprika-dupes-status');
+    if (!box || !list || !bin || !status) return;
+    box.hidden = false;
+    list.replaceChildren();
+    const groups = found ? found.groups : [];
+    for (const group of groups) {
+      const item = document.createElement('li');
+      item.className = 'paprika-dupe';
+      const why = document.createElement('span');
+      why.className = 'paprika-dupe-why';
+      why.textContent = group.match === 'name' ? 'Same name' : 'Same ingredients, different names (maybe)';
+      item.append(why);
+      for (const recipe of group.recipes) {
+        const label = document.createElement('label');
+        const tick = document.createElement('input');
+        tick.type = 'checkbox';
+        tick.value = recipe.uid;
+        tick.checked = group.match === 'name' && !recipe.keep;
+        const name = document.createElement('span');
+        name.textContent = `${recipe.favourite ? '♥ ' : ''}${recipe.name}${recipe.keep ? ' (keep)' : ''}`;
+        const meta = document.createElement('span');
+        meta.className = 'paprika-dupe-meta';
+        meta.textContent = [recipe.rating ? '★'.repeat(recipe.rating) : '', recipe.total_time,
+          `${recipe.ingredients} ingredients`, recipe.categories.join(', ')].filter(Boolean).join(' · ');
+        label.append(tick, name, meta);
+        item.append(label);
+      }
+      list.append(item);
+    }
+    bin.hidden = !groups.length;
+    if (!found) status.textContent = "Can't reach Paprika. Check the Paprika integration is set up in Home Assistant with Recipe search on.";
+    else {
+      const notes = [groups.length ? `${groups.length} possible duplicate ${groups.length === 1 ? 'group' : 'groups'} in ${found.checked} recipes.`
+        : `No duplicates in ${found.checked} recipes.`];
+      if (!found.ready) notes.push('Paprika is still reading your recipe book, so some may be missing.');
+      else if (!found.complete) notes.push('Only some recipes could be checked: update the Paprika integration in HACS.');
+      status.textContent = notes.join(' ');
+    }
+  }
+
+  async findDuplicates() {
+    const button = this.shadowRoot.querySelector('.paprika-find');
+    const status = this.shadowRoot.querySelector('.paprika-dupes-status');
+    const box = this.shadowRoot.querySelector('.paprika-duplicates');
+    if (box) box.hidden = false;
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Checking every recipe…';
+    try {
+      const response = await this._hass.callApi('POST', 'declan_two/household', {paprika_duplicates: true});
+      this.renderDuplicates(response && response.duplicates);
+    } catch {
+      if (status) status.textContent = 'Update the Declan integration to find duplicates.';
+    }
+    if (button) button.disabled = false;
+  }
+
+  async binDuplicates() {
+    const ticked = [...this.shadowRoot.querySelectorAll('.paprika-dupes input:checked')];
+    const status = this.shadowRoot.querySelector('.paprika-dupes-status');
+    const bin = this.shadowRoot.querySelector('.paprika-bin');
+    if (!ticked.length) { if (status) status.textContent = 'Tick the copies to bin first.'; return; }
+    if (!window.confirm(`Move ${ticked.length} ${ticked.length === 1 ? 'recipe' : 'recipes'} to Paprika's trash? You can restore them from the trash in the Paprika app.`)) return;
+    if (bin) bin.disabled = true;
+    let binned = 0;
+    let problem = '';
+    for (const box of ticked) {
+      if (status) status.textContent = `Binning ${binned + 1} of ${ticked.length}…`;
+      let reply;
+      try {
+        reply = await this._hass.callApi('POST', 'declan_two/household', {paprika_trash: box.value});
+      } catch {
+        reply = {trashed: null, problem: 'Update the Declan integration to bin duplicates.'};
+      }
+      if (!reply || !reply.trashed) { problem = (reply && reply.problem) || "Paprika didn't answer."; break; }
+      binned += 1;
+      const row = box.closest('label');
+      if (row) row.remove();
+    }
+    for (const group of [...this.shadowRoot.querySelectorAll('.paprika-dupe')]) {
+      if (group.querySelectorAll('input').length < 2) group.remove();
+    }
+    if (bin) { bin.disabled = false; bin.hidden = !this.shadowRoot.querySelector('.paprika-dupe'); }
+    const done = binned ? `Moved ${binned} to Paprika's trash.` : '';
+    if (status) status.textContent = problem ? `${done} ${problem} The rest are still flagged above.`.trim() : done;
   }
 
   async checkRenewals() {
