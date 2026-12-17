@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Bin all ticked duplicates with one press, and a duplicate count after each sync.** **Move ticked to Paprika's trash** now queues every ticked recipe and Declan works through them in the background, a few seconds apart. Paprika stops taking saves after about five in a row, so when it refuses one Declan waits (30 s, then up to 5 min) and carries on with the same recipe; the page says "Paprika needs a breather" and you can leave it. Anything it still couldn't bin stays flagged. Settings → Paprika also shows **Duplicates**: how many spare same-name copies the last sync found (plus same-ingredient maybes), counted again in the background after each sync or bin.
+  - **Manual steps:** update the Declan 2.0 integration.
+
 - **Find duplicate recipes in Settings → Paprika.** **Find duplicates** checks every Paprika recipe and lists the ones that look like copies. Same name (ignoring case, accents, punctuation and a trailing "(copy)", "- Copy" or " 2") are ticked for the bin, keeping the favourite, then the best rated, then the one with a photo or the most ingredients. Different names with the same ingredient list (three or more lines) are shown as a maybe and never ticked for you. **Move ticked to Paprika's trash** bins them one at a time; they land in Paprika's own trash, so you can restore them in the app until you empty it. If binning isn't available, the duplicates stay listed (flagged) and it says why.
   - **Manual steps:** update the Declan 2.0 integration. Binning needs `NeoWeb-JP/paprika-ha` #5 (redownload Paprika Recipes in HACS and restart Home Assistant); without it Find duplicates still lists them.
 

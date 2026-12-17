@@ -852,6 +852,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                 <dl class="paprika-facts">
                   <dt>Recipes</dt><dd class="paprika-count">–</dd>
                   <dt>Last synced</dt><dd class="paprika-synced">–</dd>
+                  <dt>Duplicates</dt><dd class="paprika-dupe-count">–</dd>
                 </dl>
                 <div class="paprika-actions">
                   <button type="button" class="paprika-sync">Sync now</button>
@@ -3137,6 +3138,15 @@ class DeclanTwoNativePanel extends HTMLElement {
       return;
     }
     count.textContent = String(info.recipes);
+    const dupes = this.shadowRoot.querySelector('.paprika-dupe-count');
+    if (dupes) {
+      if (typeof info.duplicates !== 'number') dupes.textContent = info.counting ? 'Checking…' : '–';
+      else {
+        const maybe = info.maybe_duplicates ? ` (+${info.maybe_duplicates} maybe)` : '';
+        dupes.textContent = info.duplicates ? `${info.duplicates} ${info.duplicates === 1 ? 'copy' : 'copies'}${maybe}`
+          : `None${maybe}`;
+      }
+    }
     if (info.last_synced) {
       const when = new Date(info.last_synced);
       const minutes = Math.round((Date.now() - when.getTime()) / 60000);
@@ -3174,9 +3184,10 @@ class DeclanTwoNativePanel extends HTMLElement {
     const info = response && response.paprika;
     this.renderPaprika(info, sync ? 'Up to date.' : '');
     // While a sync runs, check again every few seconds (at most two minutes).
-    if (info && (info.syncing || sync)) {
+    // ...and the same while the duplicate count is being worked out after a sync.
+    if (info && (info.syncing || sync || info.counting)) {
       this._paprikaPolls = sync ? 0 : (this._paprikaPolls || 0) + 1;
-      if (this._paprikaPolls < 40 && (info.syncing || sync)) {
+      if (this._paprikaPolls < 40) {
         this._paprikaTimer = setTimeout(() => {
           const open = this.shadowRoot.querySelector('.settings-section--paprika');
           if (open && open.open) void this.loadPaprika();
@@ -3246,34 +3257,53 @@ class DeclanTwoNativePanel extends HTMLElement {
     if (button) button.disabled = false;
   }
 
+  // One press queues every ticked recipe; Declan bins them in the background at Paprika's pace
+  // (it stops taking saves after about five in a row), and this follows along every few seconds.
   async binDuplicates() {
-    const ticked = [...this.shadowRoot.querySelectorAll('.paprika-dupes input:checked')];
+    const ticked = [...this.shadowRoot.querySelectorAll('.paprika-dupes input:checked')].map(box => box.value);
     const status = this.shadowRoot.querySelector('.paprika-dupes-status');
-    const bin = this.shadowRoot.querySelector('.paprika-bin');
     if (!ticked.length) { if (status) status.textContent = 'Tick the copies to bin first.'; return; }
     if (!window.confirm(`Move ${ticked.length} ${ticked.length === 1 ? 'recipe' : 'recipes'} to Paprika's trash? You can restore them from the trash in the Paprika app.`)) return;
+    const bin = this.shadowRoot.querySelector('.paprika-bin');
     if (bin) bin.disabled = true;
-    let binned = 0;
-    let problem = '';
-    for (const box of ticked) {
-      if (status) status.textContent = `Binning ${binned + 1} of ${ticked.length}…`;
-      let reply;
-      try {
-        reply = await this._hass.callApi('POST', 'declan_two/household', {paprika_trash: box.value});
-      } catch {
-        reply = {trashed: null, problem: 'Update the Declan integration to bin duplicates.'};
-      }
-      if (!reply || !reply.trashed) { problem = (reply && reply.problem) || "Paprika didn't answer."; break; }
-      binned += 1;
-      const row = box.closest('label');
+    this._binTotal = ticked.length;
+    await this.followBins({paprika_bins: ticked.slice(0, 200)});
+  }
+
+  async followBins(body = {paprika_bin_status: true}) {
+    clearTimeout(this._binTimer);
+    const status = this.shadowRoot.querySelector('.paprika-dupes-status');
+    const bin = this.shadowRoot.querySelector('.paprika-bin');
+    let job;
+    try {
+      job = (await this._hass.callApi('POST', 'declan_two/household', body) || {}).binning;
+    } catch {
+      job = null;
+    }
+    if (!job) {
+      if (status) status.textContent = 'Update the Declan integration to bin duplicates.';
+      if (bin) bin.disabled = false;
+      return;
+    }
+    for (const uid of job.binned) {
+      const box = [...this.shadowRoot.querySelectorAll('.paprika-dupes input')].find(input => input.value === uid);
+      const row = box && box.closest('label');
       if (row) row.remove();
     }
     for (const group of [...this.shadowRoot.querySelectorAll('.paprika-dupe')]) {
       if (group.querySelectorAll('input').length < 2) group.remove();
     }
+    const done = `Moved ${job.binned.length} to Paprika's trash.`;
+    if (job.running) {
+      const wait = job.waiting > 5 ? ` Paprika needs a breather, carrying on in ${job.waiting} s.` : '';
+      if (status) status.textContent = `${done} ${job.left} to go.${wait} You can leave this page; Declan carries on.`;
+      this._binTimer = setTimeout(() => { void this.followBins(); }, 3000);
+      return;
+    }
     if (bin) { bin.disabled = false; bin.hidden = !this.shadowRoot.querySelector('.paprika-dupe'); }
-    const done = binned ? `Moved ${binned} to Paprika's trash.` : '';
-    if (status) status.textContent = problem ? `${done} ${problem} The rest are still flagged above.`.trim() : done;
+    const skipped = job.skipped.length ? ` ${job.skipped.length} couldn't be binned and are still flagged above.` : '';
+    if (status) status.textContent = `${done}${skipped}${job.problem ? ` ${job.problem}` : ''}`;
+    void this.loadPaprika();
   }
 
   async checkRenewals() {

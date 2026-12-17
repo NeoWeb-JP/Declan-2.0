@@ -226,7 +226,7 @@ def valid_renewals_change(body):
 
 
 PAPRIKA_KEYS = frozenset({"paprika_status", "paprika_sync"})
-DUPLICATE_KEYS = frozenset({"paprika_duplicates", "paprika_trash"})
+DUPLICATE_KEYS = frozenset({"paprika_duplicates", "paprika_trash", "paprika_bins", "paprika_bin_status"})
 _RECIPE_UID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
@@ -234,10 +234,24 @@ def valid_paprika_change(body):
     """Settings -> Paprika: read the status, Sync now, Find duplicates, or bin one recipe."""
     if not (isinstance(body, dict) and len(body) == 1):
         return False
-    if set(body) <= PAPRIKA_KEYS or "paprika_duplicates" in body:
+    if set(body) <= PAPRIKA_KEYS or set(body) <= {"paprika_duplicates", "paprika_bin_status"}:
         return next(iter(body.values())) is True
+    if "paprika_bins" in body:
+        value = body["paprika_bins"]
+        return (isinstance(value, list) and 0 < len(value) <= 200
+                and all(isinstance(uid, str) and bool(_RECIPE_UID.fullmatch(uid)) for uid in value))
     value = body.get("paprika_trash")
     return isinstance(value, str) and bool(_RECIPE_UID.fullmatch(value))
+
+
+def valid_binning(value):
+    """The background bin job: how many are left, which went, which were skipped, and any wait."""
+    return (isinstance(value, dict) and set(value) == {"running", "left", "binned", "skipped", "waiting", "problem"}
+            and type(value["running"]) is bool and _text(value["problem"], 200)
+            and all(type(value[key]) is int and value[key] >= 0 for key in ("left", "waiting"))
+            and all(isinstance(value[key], list) and len(value[key]) <= 200
+                    and all(isinstance(uid, str) and bool(_RECIPE_UID.fullmatch(uid)) for uid in value[key])
+                    for key in ("binned", "skipped")))
 
 
 def _text(value, limit):
@@ -289,7 +303,11 @@ def valid_paprika(value):
     if value is None:
         return True
     return (isinstance(value, dict)
-            and set(value) <= {"recipes", "ready", "syncing", "last_synced", "reports_last_synced", "problem"}
+            and set(value) <= {"recipes", "ready", "syncing", "last_synced", "reports_last_synced", "problem",
+                               "duplicates", "maybe_duplicates", "counting"}
+            and all(value.get(key) is None or (type(value[key]) is int and value[key] >= 0)
+                    for key in ("duplicates", "maybe_duplicates"))
+            and type(value.get("counting", False)) is bool
             and type(value.get("recipes")) is int and value["recipes"] >= 0
             and all(type(value.get(key)) is bool for key in ("ready", "syncing", "reports_last_synced"))
             and (value.get("last_synced") is None or (isinstance(value["last_synced"], str)
@@ -547,6 +565,10 @@ class DeclanHouseholdView(HomeAssistantView):
                     if not isinstance(data, dict) or "duplicates" not in data or not valid_duplicates(data["duplicates"]):
                         raise ValueError("Invalid response")
                     return web.json_response({"duplicates": data["duplicates"]}, headers={"Cache-Control": "no-store"})
+                if body is not None and set(body) & {"paprika_bins", "paprika_bin_status"}:
+                    if not isinstance(data, dict) or not valid_binning(data.get("binning")):
+                        raise ValueError("Invalid response")
+                    return web.json_response({"binning": data["binning"]}, headers={"Cache-Control": "no-store"})
                 if body is not None and "paprika_trash" in body:
                     if not valid_trashed(data):
                         raise ValueError("Invalid response")

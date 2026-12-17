@@ -296,6 +296,84 @@ class DuplicateTests(unittest.TestCase):
             paprika.trash(CONNECTION, "../x")
 
 
+class BinQueueTests(unittest.TestCase):
+    """One press bins every ticked recipe, waiting out Paprika's limit (about five saves in a row)."""
+
+    def setUp(self):
+        paprika._BIN.update(queue=[], binned=[], skipped=[], waiting_until=0.0, problem="", running=False)
+        self.waits: list[float] = []
+        patcher = patch.object(paprika, "_sleep", side_effect=self.waits.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        start = patch.object(paprika, "_start", side_effect=lambda target, *args: target(*args))
+        start.start()
+        self.addCleanup(start.stop)
+
+    def test_one_press_bins_them_all_and_waits_when_paprika_stops(self):
+        sent = []
+
+        def trash(connection, uid):
+            sent.append(uid)
+            if len(sent) == 6:   # the sixth save in a row is refused, then works after a wait
+                raise paprika.RecipesUnavailable("Home Assistant returned 500")
+        uids = [f"UID-{n}" for n in range(8)]
+        with patch.object(paprika, "trash", side_effect=trash):
+            job = paprika.bin_many(CONNECTION, uids + ["UID-0", "bad uid"])
+        self.assertEqual(job["binned"], uids, "every one binned once, in order")
+        self.assertEqual((job["running"], job["left"], job["skipped"], job["problem"]), (False, 0, [], ""))
+        self.assertEqual(sent, uids[:6] + uids[5:], "the refused recipe is tried again")
+        self.assertIn(paprika.BIN_WAITS[0], self.waits)
+        self.assertEqual(self.waits.count(paprika.BIN_PAUSE), 7, "a pause between recipes")
+
+    def test_gives_up_after_the_last_wait_and_keeps_the_rest_flagged(self):
+        with patch.object(paprika, "trash", side_effect=paprika.RecipesUnavailable("Home Assistant returned 500")):
+            job = paprika.bin_many(CONNECTION, ["A", "B"])
+        self.assertEqual((job["binned"], job["skipped"]), ([], ["A", "B"]))
+        self.assertIn("kept refusing", job["problem"])
+        self.assertEqual([wait for wait in self.waits if wait != paprika.BIN_PAUSE], list(paprika.BIN_WAITS))
+
+    def test_one_missing_recipe_is_skipped_but_three_in_a_row_means_the_action_is_missing(self):
+        gone = paprika.TrashUnsupported("Update the Paprika integration.")
+        with patch.object(paprika, "trash", side_effect=[gone, None]):
+            job = paprika.bin_many(CONNECTION, ["A", "B"])
+        self.assertEqual((job["binned"], job["skipped"], job["problem"]), (["B"], ["A"], ""))
+        with patch.object(paprika, "trash", side_effect=gone):
+            job = paprika.bin_many(CONNECTION, ["A", "B", "C", "D"])
+        self.assertEqual((job["skipped"], job["problem"]), (["A", "B", "C", "D"], "Update the Paprika integration."))
+
+
+class DuplicateCountTests(unittest.TestCase):
+    def setUp(self):
+        paprika.forget_browse()
+        paprika._COUNT.update(key=None, copies=None, maybe=None, running=False)
+        self.started: list[tuple] = []
+        patcher = patch.object(paprika, "_start", side_effect=lambda target, *args: self.started.append((target, args)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_counted_in_the_background_and_again_after_each_sync(self):
+        info = {"recipes": 3, "ready": True, "syncing": False, "last_synced": "2026-12-17T05:00:00+00:00"}
+        first = paprika.with_duplicates(CONNECTION, info)
+        self.assertEqual((first["duplicates"], first["counting"]), (None, True))
+        self.assertEqual(paprika.with_duplicates(CONNECTION, info)["counting"], True)
+        self.assertEqual(len(self.started), 1, "one count at a time")
+        rows = [_row("A", "Soup"), _row("B", "Soup (copy)"), _row("C", "Soup 2"),
+                _row("D", "Curry", "rice · onion · paste"), _row("E", "Quick curry", "rice · onion · paste")]
+        target, args = self.started.pop()
+        with patch.object(paprika, "browse", return_value={"recipes": rows}):
+            target(*args)
+        counted = paprika.with_duplicates(CONNECTION, info)
+        self.assertEqual((counted["duplicates"], counted["maybe_duplicates"], counted["counting"]), (2, 1, False))
+        self.assertEqual(self.started, [])
+        later = paprika.with_duplicates(CONNECTION, {**info, "last_synced": "2026-12-17T05:15:00+00:00"})
+        self.assertEqual((later["duplicates"], later["counting"], len(self.started)), (2, True, 1))
+
+    def test_not_counted_while_paprika_is_still_reading_or_syncing(self):
+        for info in ({"recipes": 3, "ready": False, "syncing": False}, {"recipes": 3, "ready": True, "syncing": True}):
+            self.assertFalse(paprika.with_duplicates(CONNECTION, info)["counting"])
+        self.assertEqual(self.started, [])
+
+
 class PaprikaSettingsTests(unittest.TestCase):
     NAMES = ("spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
              "playlist_handler", "opener_factory", "preview", "apply")
@@ -305,7 +383,8 @@ class PaprikaSettingsTests(unittest.TestCase):
         sent = []
         handler = type("Handler", (), {"path": "/api/settings/household",
                                        "send_json": lambda self, status, payload: sent.append((status, payload))})()
-        with patch("declan.ha.welcome_home.connection", return_value=CONNECTION):
+        with (patch("declan.ha.welcome_home.connection", return_value=CONNECTION),
+              patch.object(paprika, "_start")):  # no background duplicate count during these tests
             settings_voice_post.dispatch(handler, body, **dict.fromkeys(self.NAMES))
         return sent[-1]
 
@@ -341,6 +420,14 @@ class PaprikaSettingsTests(unittest.TestCase):
             self.assertEqual(self.dispatch({"paprika_duplicates": True}), (200, {"duplicates": None}))
         for body in ({"paprika_duplicates": 1}, {"paprika_trash": "a b"}, {"paprika_trash": True}):
             self.assertEqual(self.dispatch(body)[0], 400, body)
+        with patch.object(paprika, "bin_many", return_value={"running": True}) as many:
+            self.assertEqual(self.dispatch({"paprika_bins": ["A", "B"]}), (200, {"binning": {"running": True}}))
+        many.assert_called_once_with(CONNECTION, ["A", "B"])
+        with patch.object(paprika, "bin_status", return_value={"running": False}):
+            self.assertEqual(self.dispatch({"paprika_bin_status": True}), (200, {"binning": {"running": False}}))
+        refused: tuple[dict, ...] = ({"paprika_bins": []}, {"paprika_bins": ["a b"]}, {"paprika_bin_status": 1})
+        for change in refused:
+            self.assertEqual(self.dispatch(change)[0], 400, change)
 
     def test_proxy_checks(self):
         from tests.test_household_settings import load_view
@@ -376,6 +463,16 @@ class PaprikaSettingsTests(unittest.TestCase):
         self.assertTrue(view.valid_trashed({"trashed": {"uid": "A", "name": "Soup"}}))
         self.assertTrue(view.valid_trashed({"trashed": None, "problem": "Update it."}))
         self.assertFalse(view.valid_trashed({"trashed": {"uid": "A", "name": "Soup"}, "extra": 1}))
+        self.assertTrue(view.valid_paprika_change({"paprika_bins": ["A", "B-2"]}))
+        self.assertTrue(view.valid_paprika_change({"paprika_bin_status": True}))
+        for change in ({"paprika_bins": []}, {"paprika_bins": ["a/b"]}, {"paprika_bins": "A"}):
+            self.assertFalse(view.valid_paprika_change(change), change)
+        job = {"running": True, "left": 3, "binned": ["A"], "skipped": [], "waiting": 30, "problem": ""}
+        self.assertTrue(view.valid_binning(job))
+        for broken in ({**job, "token": "x"}, {**job, "binned": ["a b"]}, {**job, "left": -1}):
+            self.assertFalse(view.valid_binning(broken), broken)
+        self.assertTrue(view.valid_paprika({**good, "duplicates": 2, "maybe_duplicates": None, "counting": True}))
+        self.assertFalse(view.valid_paprika({**good, "duplicates": "2"}))
 
 
 if __name__ == "__main__":
