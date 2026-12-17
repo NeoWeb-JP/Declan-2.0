@@ -205,12 +205,29 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                         reply = {"paprika": {**paprika.status(connection), "problem": str(error)}}
                 else:
                     reply = {"paprika": paprika.status(connection)}
+                reply["paprika"] = paprika.with_duplicates(connection, reply["paprika"])
             except (paprika.RecipesUnavailable, OSError, ValueError, TypeError, TimeoutError) as error:
                 LOGGER.info("Paprika status unavailable (%s)", type(error).__name__)
             handler.send_json(200, reply)
             return
+        if isinstance(body, dict) and len(body) == 1 and set(body) <= {"paprika_bins", "paprika_bin_status"}:
+            # Settings -> Paprika -> Move ticked to Paprika's trash: one press queues them all,
+            # binned in the background at Paprika's pace; the page polls paprika_bin_status.
+            from declan.ha import paprika, welcome_home
+            value = next(iter(body.values()))
+            if "paprika_bin_status" in body:
+                ok = value is True
+            else:
+                ok = (isinstance(value, list) and 0 < len(value) <= paprika.BIN_MAX
+                      and all(isinstance(uid, str) and paprika._UID.fullmatch(uid) for uid in value))
+            if not ok:
+                handler.send_json(400, {"error": "Invalid settings"})
+                return
+            handler.send_json(200, {"binning": paprika.bin_status() if "paprika_bin_status" in body
+                                    else paprika.bin_many(welcome_home.connection(), value)})
+            return
         if isinstance(body, dict) and len(body) == 1 and set(body) <= {"paprika_duplicates", "paprika_trash"}:
-            # Settings -> Paprika -> Find duplicates, and moving a ticked one to Paprika's trash.
+            # Settings -> Paprika -> Find duplicates, and moving one recipe to Paprika's trash.
             from declan.ha import paprika, welcome_home
             value = next(iter(body.values()))
             if ("paprika_duplicates" in body and value is not True) or (

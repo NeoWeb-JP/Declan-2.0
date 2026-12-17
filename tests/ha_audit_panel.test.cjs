@@ -850,24 +850,46 @@ test('Settings -> Paprika -> Find duplicates lists groups, ticks only same-name 
   assert.equal(root.querySelector('.paprika-dupes img'), null, 'names are text, not HTML');
   assert.match(root.querySelector('.paprika-dupes-status').textContent, /2 possible duplicate groups in 120 recipes/);
   element.ownerDocument.defaultView.confirm = () => true;
-  element._hass.callApi = async (...args) => { calls.push(args); return {trashed:{uid:args[2].paprika_trash, name:'Banana Bread (copy)'}}; };
+  const job = (extra) => ({binning:{running:false, left:0, binned:[], skipped:[], waiting:0, problem:'', ...extra}});
+  const replies = [job({running:true, left:1, waiting:40}), job({binned:['A2']})];
+  element._hass.callApi = async (...args) => { calls.push(args); return replies.shift() || {paprika:null}; };
   await element.binDuplicates();
-  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[2])), {paprika_trash:'A2'});
+  clearTimeout(element._binTimer);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[2])), {paprika_bins:['A2']}, 'one press sends every ticked recipe');
+  assert.match(root.querySelector('.paprika-dupes-status').textContent, /1 to go\. Paprika needs a breather, carrying on in 40 s/);
+  await element.followBins();
+  clearTimeout(element._binTimer);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.find(args => args[2] && args[2].paprika_bin_status)[2])), {paprika_bin_status:true});
   assert.equal(root.querySelectorAll('.paprika-dupe').length, 1, 'a group left with one recipe goes');
   assert.match(root.querySelector('.paprika-dupes-status').textContent, /Moved 1 to Paprika's trash/);
 });
 
-test('Find duplicates keeps the rest flagged when Paprika can\'t bin them', async t => {
+test('Find duplicates keeps what Paprika wouldn\'t bin flagged', async t => {
   const recipe = (uid, keep) => ({uid, name:'Soup', rating:0, favourite:false, categories:[], total_time:'', ingredients:3, keep});
   const {element, root} = panel(t, {duplicates:{checked:3, complete:true, ready:true, groups:[
     {match:'name', recipes:[recipe('S1', true), recipe('S2', false), recipe('S3', false)]}]}});
   await element.findDuplicates();
   element.ownerDocument.defaultView.confirm = () => true;
-  element._hass.callApi = async () => ({trashed:null, problem:'Update the Paprika integration in HACS.'});
+  element._hass.callApi = async () => ({binning:{running:false, left:0, binned:['S2'], skipped:['S3'], waiting:0,
+    problem:'Paprika kept refusing. Try the rest again later.'}});
   await element.binDuplicates();
-  assert.equal(root.querySelectorAll('.paprika-dupes input').length, 3);
-  assert.match(root.querySelector('.paprika-dupes-status').textContent, /Update the Paprika integration.*still flagged/);
+  assert.equal(root.querySelectorAll('.paprika-dupes input').length, 2);
+  assert.match(root.querySelector('.paprika-dupes-status').textContent, /Moved 1.*1 couldn't be binned and are still flagged.*kept refusing/);
   element._hass.callApi = async () => ({duplicates:null});
   await element.findDuplicates();
   assert.match(root.querySelector('.paprika-dupes-status').textContent, /Can't reach Paprika/);
+});
+
+test('Settings -> Paprika shows how many duplicates the last sync found', async t => {
+  const info = {recipes:212, ready:true, syncing:false, last_synced:null, reports_last_synced:true};
+  const {element, root} = panel(t, {paprika:{...info, duplicates:null, maybe_duplicates:null, counting:true}});
+  await element.loadPaprika();
+  clearTimeout(element._paprikaTimer);
+  assert.equal(root.querySelector('.paprika-dupe-count').textContent, 'Checking…');
+  element._hass.callApi = async () => ({paprika:{...info, duplicates:7, maybe_duplicates:2, counting:false}});
+  await element.loadPaprika();
+  assert.equal(root.querySelector('.paprika-dupe-count').textContent, '7 copies (+2 maybe)');
+  element._hass.callApi = async () => ({paprika:{...info, duplicates:0, maybe_duplicates:0, counting:false}});
+  await element.loadPaprika();
+  assert.equal(root.querySelector('.paprika-dupe-count').textContent, 'None');
 });

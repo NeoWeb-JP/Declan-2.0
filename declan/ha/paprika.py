@@ -10,6 +10,7 @@ Declan never talks to Paprika itself: no Paprika login is stored on his side.
 import logging
 import re
 import threading
+import time
 from datetime import datetime, timedelta
 from datetime import time as day_time
 from time import monotonic
@@ -354,3 +355,154 @@ def trash(connection, uid):
     trashed = response.get("trashed") if isinstance(response.get("trashed"), dict) else {}
     name = trashed.get("name")
     return name.strip()[:200] if isinstance(name, str) and name.strip() else ""
+
+
+# --- binning a batch in the background -----------------------------------------
+# Paprika stops taking saves after about five in a row (seen 17 Dec 2026: the sixth
+# fails), then takes them again a little later. So one press queues every ticked
+# recipe and this works through them: a pause between recipes, and after a refusal
+# a longer wait before trying the same recipe again.
+
+BIN_PAUSE = 3                          # seconds between recipes
+BIN_WAITS = (30, 60, 120, 180, 300)    # after Paprika refuses, before the same recipe again
+BIN_MAX = 200                          # recipes queued at once
+_GONE_IN_A_ROW = 3                     # 400s in a row: the action is missing, not just one recipe
+_BIN_LOCK = threading.Lock()
+_BIN: dict = {"queue": [], "binned": [], "skipped": [], "waiting_until": 0.0, "problem": "", "running": False}
+_sleep = time.sleep
+
+
+def _start(target, *args):
+    threading.Thread(target=target, args=args, name=f"paprika-{target.__name__}", daemon=True).start()
+
+
+def bin_status():
+    """{"running", "left", "binned" (uids), "skipped" (uids), "waiting" (seconds), "problem"}."""
+    with _BIN_LOCK:
+        return {"running": _BIN["running"], "left": len(_BIN["queue"]), "binned": list(_BIN["binned"][-BIN_MAX:]),
+                "skipped": list(_BIN["skipped"][-BIN_MAX:]),
+                "waiting": max(0, round(_BIN["waiting_until"] - monotonic())), "problem": _BIN["problem"]}
+
+
+def bin_many(connection, uids):
+    """Queue recipes for Paprika's trash and start working through them. Returns bin_status()."""
+    uids = [uid for uid in uids if isinstance(uid, str) and _UID.fullmatch(uid)]
+    with _BIN_LOCK:
+        if not _BIN["running"]:
+            _BIN.update(binned=[], skipped=[], problem="", waiting_until=0.0)
+        for uid in uids:
+            if uid not in _BIN["queue"] and len(_BIN["queue"]) < BIN_MAX:
+                _BIN["queue"].append(uid)
+        start = bool(_BIN["queue"]) and not _BIN["running"]
+        if start:
+            _BIN["running"] = True
+    if start:
+        _start(run_bins, connection)
+    return bin_status()
+
+
+def _wait(seconds):
+    with _BIN_LOCK:
+        _BIN["waiting_until"] = monotonic() + seconds
+    _sleep(seconds)
+    with _BIN_LOCK:
+        _BIN["waiting_until"] = 0.0
+
+
+def run_bins(connection):
+    """Bin every queued recipe, one at a time, waiting out Paprika's limit."""
+    gone, refusals = 0, 0
+    try:
+        while True:
+            with _BIN_LOCK:
+                if not _BIN["queue"]:
+                    break
+                uid = _BIN["queue"][0]
+            try:
+                trash(connection, uid)
+            except TrashUnsupported as error:
+                gone += 1
+                with _BIN_LOCK:
+                    _BIN["queue"].pop(0)
+                    _BIN["skipped"].append(uid)
+                    if gone >= _GONE_IN_A_ROW:
+                        _BIN["skipped"] += _BIN["queue"]
+                        _BIN["queue"].clear()
+                        _BIN["problem"] = str(error)
+                continue
+            except (RecipesUnavailable, OSError, ValueError, TypeError, TimeoutError) as error:
+                if refusals >= len(BIN_WAITS):
+                    LOGGER.warning("Paprika still refusing to bin recipes (%s); giving up", error)
+                    with _BIN_LOCK:
+                        _BIN["skipped"] += _BIN["queue"]
+                        _BIN["queue"].clear()
+                        _BIN["problem"] = "Paprika kept refusing. Try the rest again later."
+                    break
+                LOGGER.info("Paprika refused a bin (%s); waiting %ss", error, BIN_WAITS[refusals])
+                _wait(BIN_WAITS[refusals])
+                refusals += 1
+                continue
+            gone, refusals = 0, 0
+            with _BIN_LOCK:
+                _BIN["queue"].pop(0)
+                _BIN["binned"].append(uid)
+                more = bool(_BIN["queue"])
+            if more:
+                _wait(BIN_PAUSE)
+    finally:
+        with _BIN_LOCK:
+            _BIN["running"] = False
+            _BIN["waiting_until"] = 0.0
+        forget_duplicate_count()
+
+
+# --- the duplicate count in Settings -> Paprika ------------------------------------
+# Worked out again whenever Paprika has synced since the last count, in the background
+# so the Settings page doesn't wait for every recipe to be read.
+
+_COUNT_LOCK = threading.Lock()
+_COUNT: dict = {"key": None, "copies": None, "maybe": None, "running": False}
+
+
+def count_duplicates(rows):
+    """(spare same-name copies, recipes in same-ingredient maybes beyond the first of each)."""
+    groups = find_duplicates(rows)
+    copies = sum(len(group["recipes"]) - 1 for group in groups if group["match"] == "name")
+    maybe = sum(len(group["recipes"]) - 1 for group in groups if group["match"] == "ingredients")
+    return copies, maybe
+
+
+def _count(connection, key):
+    try:
+        copies, maybe = count_duplicates(browse(connection, fresh=True)["recipes"])
+    except (RecipesUnavailable, OSError, ValueError, TypeError, TimeoutError) as error:
+        LOGGER.info("Couldn't count duplicate recipes (%s)", type(error).__name__)
+        copies = maybe = None
+        key = None
+    with _COUNT_LOCK:
+        _COUNT.update(key=key, copies=copies, maybe=maybe, running=False)
+
+
+def forget_duplicate_count():
+    with _COUNT_LOCK:
+        _COUNT["key"] = None
+
+
+def with_duplicates(connection, info):
+    """The status with "duplicates" and "maybe_duplicates" (None until counted) and "counting".
+
+    Counted again after each sync (last synced or the recipe count moved) or a bin.
+    """
+    if not isinstance(info, dict):
+        return info
+    key = (info.get("last_synced"), info.get("recipes"))
+    with _COUNT_LOCK:
+        fresh = _COUNT["key"] == key and _COUNT["copies"] is not None
+        start = not fresh and not _COUNT["running"] and info.get("ready") is not False and not info.get("syncing")
+        if start:
+            _COUNT["running"] = True
+        reply = {**info, "duplicates": _COUNT["copies"], "maybe_duplicates": _COUNT["maybe"],
+                 "counting": start or _COUNT["running"]}
+    if start:
+        _start(_count, connection, key)
+    return reply
