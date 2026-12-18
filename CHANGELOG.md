@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Offline players are hidden on the Media players page.** Each room's list now shows only Music Assistant players that are online. If a room is already set to one that's offline, it still shows, marked **· Unavailable**, so you can see what to change and saving another room doesn't lose it.
+  - **Manual step:** update the Declan 2.0 integration and refresh the page.
+
 - **"The lounge" works for music when Home Assistant calls it Living Room.** Lights already treated the two as one room; music didn't, so "play Christmas music in the lounge" had no speaker to play on. Play, volume, stop, sleep timers and "what song is this?" now accept either name. A room with its own entry keeps it.
 
 - **Homelab reports no longer ask for a yes.** "Homelab report", "server status" and "how are the servers" only read sensors, so Declan doesn't confirm them. Anything that changes something ("restart the server", "run homelab shutdown") still asks first.

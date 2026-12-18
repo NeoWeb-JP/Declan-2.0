@@ -551,7 +551,7 @@ class DeclanTwoNativePanel extends HTMLElement {
         </section>
         <section class="card panel" id="panel-players" role="region" aria-label="Declan page" hidden>
           <h2>Approved media players</h2>
-          <p class="muted">Choose which Music Assistant player Declan may use for each Home Assistant area. Save to apply changes.</p>
+          <p class="muted">Choose which Music Assistant player Declan may use for each Home Assistant area. Players that are offline are hidden. Save to apply changes.</p>
           <div class="history-actions"><button type="button" class="players-refresh">Refresh players</button><button type="button" class="players-save" disabled>Save mappings</button></div>
           <p class="players-status muted" role="status" aria-live="polite">Open this tab to load areas and players.</p>
           <div class="players-list"></div>
@@ -2490,6 +2490,9 @@ class DeclanTwoNativePanel extends HTMLElement {
         empty.textContent = 'No approved player';
         select.append(empty);
         for (const player of data.players) {
+          // Offline players can't be chosen. The saved one still shows, marked, so saving another room never drops it.
+          if (!player.entity_id.startsWith('media_player.')
+              || (player.state === 'unavailable' && player.entity_id !== data.selected[room])) continue;
           const option = document.createElement('option');
           option.value = player.entity_id;
           option.textContent = player.name + (player.area ? ' (' + player.area + ')' : '') + (player.state === 'unavailable' ? ' · Unavailable' : '');
