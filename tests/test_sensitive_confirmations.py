@@ -52,6 +52,18 @@ class SensitiveConfirmationTests(unittest.TestCase):
                 with self.subTest(phrase=phrase):
                     self.assertNotEqual(sc.sensitive_group(phrase, None, {}), "security")
 
+    def test_homelab_reports_need_no_confirmation_but_changes_do(self):
+        with patch.dict(os.environ, {}, clear=True), \
+                patch("declan.turn.routine_registry.load", return_value={}):
+            for phrase in ("homelab report", "home lab report", "run the home lab report", "server status",
+                           "what's the proxmox status", "how are the servers", "give me the homelab health score"):
+                with self.subTest(phrase=phrase):
+                    self.assertIsNone(sc.sensitive_group(phrase, None, {}))
+            for phrase in ("run homelab shutdown", "run the server update", "run home lab update and restart", "restart the server",
+                           "restart the server and give me a homelab report", "run security check"):
+                with self.subTest(phrase=phrase):
+                    self.assertEqual(sc.sensitive_group(phrase, None, {}), "security")
+
     def test_configurable_groups_and_chained_routines(self):
         with patch.dict(os.environ, {"DECLAN_SENSITIVE_ROUTINES":"night,guest,sexy,dinner,movie"}):
             self.assertEqual(sc.sensitive_group("good night and turn off the light",(("night",{}),"turn off the light"),{}),"night")

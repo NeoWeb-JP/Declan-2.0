@@ -14,6 +14,12 @@ DEFAULT_GROUPS = {"guest", "security"}
 _SECURITY = re.compile(
     r"\b(?:home ?lab|servers?|proxmox|nas|cameras?|cctv|security|alarm|arm|disarm|surveillance)\b")
 _LIGHTING = re.compile(r"\b(?:lights?|lamps?|bulbs?|spots?)\b")
+# Asking how the servers are changes nothing, so it never needs a yes. Whole
+# phrase only: "restart the server and give me a report" is still confirmed.
+_HOMELAB_REPORT = re.compile(
+    r"(?:please )?(?:(?:run|give me|read me|tell me|show me|get me|do|what is|what's) )?(?:the |a |my )?"
+    r"(?:home ?lab|servers?|proxmox)(?:'s)? (?:health |status )?(?:reports?|status|health|health score)(?: please)?"
+    r"|(?:how is|how's|how are) (?:the |my )?(?:home ?lab|servers?|proxmox)(?: doing)?")
 DEFAULT_TRUSTED: set[str] = set()
 TTL_SECONDS = 30
 
@@ -71,6 +77,8 @@ def sensitive_group(phrase, routine, guest_commands, sexy_commands=None, dinner_
         if group in {"night", "morning", "movie", "movie_bedroom"} and item:
             return None
         return group
+    if isinstance(phrase, str) and _HOMELAB_REPORT.fullmatch(phrase):
+        return None
     if isinstance(phrase, str) and _SECURITY.search(phrase) and not _LIGHTING.search(phrase):
         # "run homelab shutdown", "arm the alarm", "turn off the cameras".
         # A security *light* is just a light.

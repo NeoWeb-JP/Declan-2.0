@@ -70,6 +70,15 @@ def room_key(name):
     return " ".join(name.casefold().split()).removeprefix("master ")
 
 
+def known_room(room, destinations):
+    """"the lounge" is the living room and the other way round, as it is for lights.
+
+    Only when the room asked for has no entry of its own.
+    """
+    other = {"lounge": "living room", "living room": "lounge"}.get(room)
+    return other if room not in destinations and other in destinations else room
+
+
 def music_players(inventory, *, origin=None):
     approved = approved_media_players.resolve(inventory)
     if approved is not None:
@@ -753,7 +762,7 @@ def _control_provider(command, connection, read_inventory, *, origin=None, read_
             if len(active_rooms) != 1:
                 return ExecutionResult("Which room should I control?", Outcome.UNRESOLVED)
             room = active_rooms[0]
-        entity = destinations.get(room)
+        entity = destinations.get(known_room(room, destinations))
         if entity is None:
             return _no_speaker(room)
         location = "everywhere" if room == "everywhere" else f"in the {room}"
@@ -1093,7 +1102,7 @@ def _play_provider(command, connection, read_inventory, *, origin=None):
             label = (players[destination].get('attributes') or {}).get('friendly_name')
             location = 'on ' + (label if isinstance(label, str) and label.strip() else destination)
         else:
-            destination = destinations.get(room)
+            destination = destinations.get(known_room(room, destinations))
         if destination is not None:
             from declan.music import music_extras
             music_extras.cancel_sleep(destination)  # FUT-28: new music cancels a sleep timer
