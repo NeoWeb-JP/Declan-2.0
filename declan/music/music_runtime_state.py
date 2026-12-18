@@ -1,6 +1,11 @@
 """Ownership of the shared, process-local Music Assistant and Spotify state."""
 
+from contextlib import contextmanager
 from threading import Lock
+
+
+# Longer than the blocked-songs check can take (a few seconds when Home Assistant is slow).
+BACKGROUND_WAIT_SECONDS = 8
 
 
 class MusicRuntimeState:
@@ -13,11 +18,41 @@ class MusicRuntimeState:
 
     def __init__(self):
         self.handoff = Lock()
+        self._background_check = False
         self.spotify_token_lock = Lock()
         self.spotify_token = None
         self.recent_blacklist_skips = {}
         self._operation_lock = Lock()
         self._operation = 0
+
+    def claim_handoff(self, *, wait=BACKGROUND_WAIT_SECONDS):
+        """Take the handoff lock for something the household asked for.
+
+        Declan's own blocked-songs check holds the lock for a moment every few
+        seconds. A request that lands on it waits for it to finish. Another
+        household request already running is still refused straight away, so a
+        repeated command isn't queued up and run twice.
+        """
+        if self.handoff.acquire(blocking=False):
+            return True
+        if self._background_check:
+            return self.handoff.acquire(timeout=wait)
+        return self.handoff.acquire(blocking=False)  # the check finished in between
+
+    @contextmanager
+    def background_handoff(self):
+        """Take the lock for a background check, or yield False if it's in use."""
+        # Set before taking the lock, so a request never sees it held but unexplained.
+        self._background_check = True
+        held = self.handoff.acquire(blocking=False)
+        if not held:
+            self._background_check = False
+        try:
+            yield held
+        finally:
+            if held:
+                self._background_check = False
+                self.handoff.release()
 
     def begin_operation(self):
         """Record a state-changing music command and return its generation.

@@ -1,29 +1,49 @@
 alias: Declan - Dinner Is Served
-description: Announce dinner using Declan's supplied line, then set lighting and play the dinner playlist.
+description: >-
+  Announce dinner on Declan's satellites, then set lighting and play the dinner
+  playlist.
 icon: mdi:silverware-fork-knife
 mode: restart
 fields:
   dinner_message:
     name: Dinner announcement
-    description: The line selected by Declan.
+    description: Optional. Leave empty and Declan picks a fresh line.
     selector:
       text: {}
 sequence:
-  - alias: Set Kitchen Echo volume
-    action: alexa_devices.send_text_command
+  - alias: Get a fresh line from Declan
+    action: declan_two.line
     data:
-      device_id: 983f3c59cefea7663ce9de13def1d994
-      text_command: Set volume to 3
+      context: dinner_is_served
+    response_variable: dinner_line
     continue_on_error: true
+  - alias: Work out what to say and which satellites are free
+    variables:
+      spoken_message: >-
+        {% set line = (dinner_line | default({}, true)).get('text', '') %}
+        {{ dinner_message | default('', true)
+           or ('Dinner is served. ' ~ line) | trim }}
+      dinner_satellites: >-
+        {% set result = namespace(found=[]) %}
+        {% for satellite in states.assist_satellite %}
+          {% if satellite.state == 'idle'
+             and (satellite.attributes.get('supported_features', 0) | int(0)) % 2 == 1 %}
+            {% set result.found = result.found + [satellite.entity_id] %}
+          {% endif %}
+        {% endfor %}
+        {{ result.found }}
   - alias: Announce dinner
-    action: alexa_devices.send_text_command
-    data:
-      device_id: fa7b31d00c6a6279a81cf73010217dba
-      text_command: "{{ 'Simon says ' ~ (dinner_message | default('Dinner is served.', true)) }}"
-    continue_on_error: true
-  - alias: Allow announcement to finish
-    delay:
-      seconds: 18
+    if:
+      - condition: template
+        value_template: '{{ dinner_satellites | count > 0 }}'
+    then:
+      - action: assist_satellite.announce
+        target:
+          entity_id: '{{ dinner_satellites }}'
+        data:
+          message: '{{ spoken_message }}'
+          preannounce: true
+        continue_on_error: true
   - alias: Turn on dinner lights
     action: switch.turn_on
     target:
@@ -46,26 +66,28 @@ sequence:
   - alias: Find active Music Assistant outputs
     variables:
       active_music_players: >-
-        {{ states.media_player | selectattr('state', 'in', ['playing', 'paused', 'buffering'])
+        {{ states.media_player | selectattr('state', 'in', ['playing', 'paused',
+        'buffering'])
            | selectattr('entity_id', 'in', integration_entities('music_assistant'))
            | map(attribute='entity_id') | list }}
   - alias: Stop current playback before starting dinner music
-    if: "{{ active_music_players | count > 0 }}"
+    if:
+      - condition: template
+        value_template: '{{ active_music_players | count > 0 }}'
     then:
       - action: media_player.media_stop
         target:
-          entity_id: "{{ active_music_players }}"
+          entity_id: '{{ active_music_players }}'
         continue_on_error: true
       - wait_template: >-
-          {% set result = namespace(stopped=true) %}
-          {% for entity in active_music_players %}
+          {% set result = namespace(stopped=true) %} {% for entity in
+          active_music_players %}
             {% if states(entity) not in ['idle', 'off', 'standby', 'on'] %}
               {% set result.stopped = false %}
             {% endif %}
-          {% endfor %}
-          {{ result.stopped }}
-        timeout: "00:00:05"
-        continue_on_timeout: false
+          {% endfor %} {{ result.stopped }}
+        timeout: '00:00:05'
+        continue_on_timeout: true
   - alias: Ask Declan to pick romantic dinner music
     action: conversation.process
     data:

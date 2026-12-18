@@ -155,7 +155,7 @@ def playback_sources(destinations, players):
 
 def _feedback_provider(command, connection, read_inventory):
     phrase, room = command
-    if connection is None or not RUNTIME.handoff.acquire(blocking=False):
+    if connection is None or not RUNTIME.claim_handoff():
         return ExecutionResult("I couldn't check the current music. Try again in a moment.", Outcome.UNAVAILABLE)
     try:
         inventory_result = ha_inventory.InventoryResult.coerce(read_inventory(connection))
@@ -194,8 +194,14 @@ def _feedback_provider(command, connection, read_inventory):
 
 
 def skip_blocked_tracks(connection, read_inventory):
-    if connection is None or not PREFERENCES.exists() or not RUNTIME.handoff.acquire(blocking=False):
+    if connection is None or not PREFERENCES.exists():
         return
+    with RUNTIME.background_handoff() as held:
+        if held:
+            _skip_blocked_tracks(connection, read_inventory)
+
+
+def _skip_blocked_tracks(connection, read_inventory):
     try:
         from declan.music import music_extras
         with preference_db() as db:
@@ -222,8 +228,6 @@ def skip_blocked_tracks(connection, read_inventory):
         error.close()
     except (OSError, ValueError, sqlite3.Error):
         pass
-    finally:
-        RUNTIME.handoff.release()
 
 
 class SpotifyNotConfigured(Exception):
@@ -678,7 +682,7 @@ def _control_provider(command, connection, read_inventory, *, origin=None, read_
     action, room = command
     if connection is None:
         return ExecutionResult("The Home Assistant connection isn't configured.", Outcome.NOT_CONFIGURED)
-    if not RUNTIME.handoff.acquire(blocking=False):
+    if not RUNTIME.claim_handoff():
         return ExecutionResult("A music request is already in progress.", Outcome.BUSY)
     location = "on the music player"
     try:
@@ -1060,7 +1064,7 @@ def _play_provider(command, connection, read_inventory, *, origin=None):
     room, title, provider = command
     if connection is None:
         return ExecutionResult("The Home Assistant connection isn't configured.", Outcome.NOT_CONFIGURED)
-    if not RUNTIME.handoff.acquire(blocking=False):
+    if not RUNTIME.claim_handoff():
         return ExecutionResult("A music request is already in progress.", Outcome.BUSY)
     stopped = False
     try:

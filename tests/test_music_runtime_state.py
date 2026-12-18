@@ -26,6 +26,40 @@ class MusicRuntimeStateTests(unittest.TestCase):
         self.assertTrue(state.handoff.acquire(blocking=False))
         state.handoff.release()
 
+    def test_a_request_waits_for_the_background_check(self):
+        state = MusicRuntimeState()
+        claimed = []
+        with state.background_handoff() as held:
+            self.assertTrue(held)
+            request = threading.Thread(target=lambda: claimed.append(state.claim_handoff(wait=5)))
+            request.start()
+            request.join(0.05)
+            self.assertTrue(request.is_alive())  # waiting, not refused
+        request.join(5)
+        self.assertEqual(claimed, [True])
+        state.handoff.release()
+
+    def test_a_request_gives_up_on_a_stuck_background_check(self):
+        state = MusicRuntimeState()
+        with state.background_handoff():
+            self.assertFalse(state.claim_handoff(wait=0.01))
+        self.assertTrue(state.claim_handoff(wait=0))
+
+    def test_another_request_is_still_refused_at_once_and_the_check_steps_aside(self):
+        state = MusicRuntimeState()
+        self.assertTrue(state.claim_handoff())
+        with state.background_handoff() as held:
+            self.assertFalse(held)
+            self.assertFalse(state.claim_handoff(wait=60))
+        self.assertFalse(state.claim_handoff(wait=60))  # the skipped check didn't free the lock
+        state.handoff.release()
+
+    def test_a_failing_background_check_frees_the_lock(self):
+        state = MusicRuntimeState()
+        with self.assertRaises(RuntimeError), state.background_handoff():
+            raise RuntimeError("check failed")
+        self.assertTrue(state.claim_handoff(wait=0))
+
     def test_token_lock_is_independent_of_music_handoff(self):
         state = MusicRuntimeState()
         self.assertTrue(state.handoff.acquire(blocking=False))
