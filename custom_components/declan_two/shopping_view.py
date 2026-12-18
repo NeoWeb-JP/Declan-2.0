@@ -17,6 +17,7 @@ _ID = re.compile(r"[0-9a-f]{16}")
 ACTIONS = {
     "add": {"names"}, "done": {"id", "done"}, "remove": {"id"},
     "rename": {"id", "name"}, "move": {"id", "aisle"}, "clear_done": set(),
+    "edit": {"id", "name", "quantity"}, "add_aisle": {"aisle", "after"}, "remove_aisle": {"aisle"},
 }
 
 
@@ -24,12 +25,19 @@ def valid_change(body):
     """One list change from the page, in the shape the backend accepts (added_by is added here)."""
     if not isinstance(body, dict) or body.get("action") not in ACTIONS:
         return False
-    if set(body) != {"action"} | ACTIONS[body["action"]]:
+    # An edit names the category only when it changes.
+    optional = {"aisle"} if body["action"] == "edit" else set()
+    if set(body) - optional != {"action"} | ACTIONS[body["action"]]:
+        return False
+    if "quantity" in body and not (isinstance(body["quantity"], str) and len(body["quantity"]) <= 20):
         return False
     if "id" in body and not (isinstance(body["id"], str) and _ID.fullmatch(body["id"])):
         return False
     if "names" in body and not (isinstance(body["names"], list) and 0 < len(body["names"]) <= 20
                                 and all(isinstance(name, str) and 0 < len(name) <= 80 for name in body["names"])):
+        return False
+    # "after" is the category a new one follows; empty means first.
+    if "after" in body and not (isinstance(body["after"], str) and len(body["after"]) <= 80):
         return False
     if "done" in body and type(body["done"]) is not bool:
         return False
@@ -47,7 +55,7 @@ def valid_listing(payload):
 def tidy_listing(payload):
     return {"aisles": [aisle for aisle in payload["aisles"] if isinstance(aisle, str)][:30],
             "revision": payload["revision"],
-            "items": [{key: item.get(key) for key in ("id", "name", "aisle", "done", "added_by")}
+            "items": [{key: item.get(key) for key in ("id", "name", "aisle", "done", "added_by", "quantity")}
                       for item in payload["items"][:300]]}
 
 

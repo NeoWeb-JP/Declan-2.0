@@ -63,14 +63,44 @@ test('adds several items at once and moves one to another aisle', async (t) => {
   await flush();
   assert.deepEqual(calls.at(-1)[2], {action: 'add', names: ['eggs', 'rice']});
   root.querySelector('[data-edit="1123456789abcdef"]').click();
-  const select = root.querySelector('[data-move="1123456789abcdef"]');
-  assert.ok(select, 'the aisle menu opens');
-  select.value = 'Other';
-  state.fail = true;
-  select.dispatchEvent(new select.ownerDocument.defaultView.Event('change'));
+  const {Event} = form.ownerDocument.defaultView;
+  const type = (name, value) => {
+    const field = root.querySelector(`[name="${name}"]`);
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+  };
+  assert.equal(root.querySelector('[name="edit-name"]').value, '<b>Milk</b>');
+  type('edit-name', ' Oat  milk ');
+  type('edit-aisle', 'Other');
+  root.querySelector('[data-step="up"]').click();
+  root.querySelector('[data-step="up"]').click();
+  // Ticking something else meanwhile keeps what was typed.
+  root.querySelector('[data-toggle="0123456789abcdef"]').click();
   await flush();
-  assert.deepEqual(calls.at(-1)[2], {action: 'move', id: '1123456789abcdef', aisle: 'Other'});
+  assert.equal(root.querySelector('[name="edit-name"]').value, ' Oat  milk ');
+  state.fail = true;
+  root.querySelector('form.edit').dispatchEvent(new Event('submit', {cancelable: true}));
+  await flush();
+  assert.deepEqual(calls.at(-1)[2], {action: 'edit', id: '1123456789abcdef', name: 'Oat milk', quantity: '3', aisle: 'Other'});
+  assert.ok(root.querySelector('form.edit'), 'a failed save stays open');
   assert.equal(root.querySelector('.error').textContent, 'Unknown aisle.');
+  state.fail = false;
+  type('edit-aisle', 'Dairy & Eggs');
+  type('edit-quantity', '500g');
+  root.querySelector('[data-step="down"]').click();
+  root.querySelector('form.edit').dispatchEvent(new Event('submit', {cancelable: true}));
+  await flush();
+  assert.deepEqual(calls.at(-1)[2], {action: 'edit', id: '1123456789abcdef', name: 'Oat milk', quantity: '400g'});
+  assert.equal(root.querySelector('form.edit'), null);
+});
+
+test('quantities show beside the item', async (t) => {
+  const listing = structuredClone(LISTING);
+  listing.items[0].quantity = '2';
+  listing.items[1].quantity = '500g';
+  const {root} = page(t, listing);
+  await flush();
+  assert.deepEqual([...root.querySelectorAll('.quantity')].map((q) => q.textContent), ['2 ×', '500g']);
 });
 
 test('a long pasted list goes in batches of 20 even when form lookups fail', async (t) => {
@@ -90,4 +120,37 @@ test('a long pasted list goes in batches of 20 even when form lookups fail', asy
   assert.deepEqual(adds.flat(), names, 'every item once, in order');
   assert.equal(state.listing.items.filter((item) => !item.done).length, 2 + 46);
   assert.equal(root.querySelector('input[name="item"]').value, '');
+});
+
+test('categories can be added after a chosen one and removed, keeping what was typed', async (t) => {
+  const {window, root, calls, state} = page(t, LISTING);
+  await flush();
+  assert.equal(root.querySelector('.categories'), null);
+  root.querySelector('[data-manage]').click();
+  assert.deepEqual([...root.querySelectorAll('[data-remove-aisle]')].map((b) => b.dataset.removeAisle), ['Fruit & Veg', 'Dairy & Eggs'], 'Other stays');
+  const submit = async () => {
+    root.querySelector('.new-category').dispatchEvent(new window.Event('submit', {cancelable: true}));
+    await flush();
+  };
+  root.querySelector('input[name="category"]').value = ' Pasta  & Sauces ';
+  root.querySelector('select[name="after"]').value = 'Fruit & Veg';
+  state.fail = true;
+  await submit();
+  assert.deepEqual(calls.at(-1)[2], {action: 'add_aisle', aisle: 'Pasta & Sauces', after: 'Fruit & Veg'});
+  assert.ok(root.querySelector('.error'));
+  assert.equal(root.querySelector('input[name="category"]').value, ' Pasta  & Sauces ');
+  assert.equal(root.querySelector('select[name="after"]').value, 'Fruit & Veg');
+  state.fail = false;
+  await submit();
+  assert.equal(root.querySelector('input[name="category"]').value, '');
+  let asked = '';
+  window.confirm = (text) => { asked = text; return false; };
+  const before = calls.length;
+  root.querySelector('[data-remove-aisle="Fruit & Veg"]').click();
+  assert.match(asked, /Its 1 item stays on the list/);
+  assert.equal(calls.length, before, 'nothing happens without a yes');
+  window.confirm = () => true;
+  root.querySelector('[data-remove-aisle="Fruit & Veg"]').click();
+  await flush();
+  assert.deepEqual(calls.at(-1)[2], {action: 'remove_aisle', aisle: 'Fruit & Veg'});
 });

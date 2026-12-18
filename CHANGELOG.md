@@ -4,6 +4,15 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Quantities on the shopping list, and editing items.** Type or say how much: "2 milk", "500g mince", "two tins of beans", "eggs x 12". The quantity shows beside the item, and adding more adds up (2 milk, then 1 milk, is 3). Names with a number in them, such as 7 Up, stay as they are. Items already on the list aren't changed.
+  - **Edit:** the pencil beside an item opens its name, quantity (with − and +) and category; **Save** keeps all three. A renamed item moves to the category it belongs in, unless you'd chosen its category by hand.
+  - In Home Assistant's to-do list the quantity is part of the line ("2 x Milk"), and editing the line changes it. Recipes still add ingredients without quantities.
+
+- **Add and remove shopping list categories.** **Categories**, at the top of the Shopping page, lists them in shop order. Type a name ("Pasta & Sauces"), pick which category it comes after, and press **Add**; **Remove** takes one away. Anyone who can use the Shopping page can change them.
+  - **A new category fills itself.** Items its name covers move in straight away (pasta, pasta sauce, soy sauce). Declan then asks the AI once, within the AI budget, which other items he knows belong there (spaghetti, passata), and uses that for anything added later too. If the AI can't be asked, only the name matches move. Items you've moved by hand stay where you put them.
+  - **Removing one never removes items.** They're sorted again, and what Declan remembered for that category is forgotten. Other can't be removed, and adding a built-in category back brings back its items.
+  - **Manual steps:** update the Declan 2.0 integration, restart Home Assistant and refresh the Shopping page.
+
 - **Hide the categories on the Recipe page.** **Hide categories**, beside the search box, tucks the category panel away so the recipes use the full width; **Categories** brings it back. If a category is picked while it's hidden, the button names it ("Category: Baking") and the list stays filtered. Each screen remembers its own choice.
   - **Manual step:** update the Declan 2.0 integration and refresh the Recipe page.
 

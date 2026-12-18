@@ -127,14 +127,21 @@ class ViewTests(unittest.TestCase):
     def test_changes_are_checked(self):
         good = [{"action": "add", "names": ["Milk"]}, {"action": "done", "id": ITEM, "done": False},
                 {"action": "remove", "id": ITEM}, {"action": "rename", "id": ITEM, "name": "Oat milk"},
-                {"action": "move", "id": ITEM, "aisle": "Chilled"}, {"action": "clear_done"}]
+                {"action": "move", "id": ITEM, "aisle": "Chilled"}, {"action": "clear_done"},
+                {"action": "add_aisle", "aisle": "Pasta & Sauces", "after": ""},
+                {"action": "remove_aisle", "aisle": "Baby"},
+                {"action": "edit", "id": ITEM, "name": "Oat milk", "quantity": ""},
+                {"action": "edit", "id": ITEM, "name": "Oat milk", "quantity": "2", "aisle": "Chilled"}]
         for body in good:
             with self.subTest(body=body):
                 self.assertTrue(self.view.valid_change(body))
         bad = [None, {}, {"action": "add", "names": ["Milk"], "added_by": "Spoofed"}, {"action": "add", "names": []},
                {"action": "done", "id": "../../x", "done": True}, {"action": "done", "id": ITEM, "done": "yes"},
                {"action": "clear_done", "id": ITEM}, {"action": "move", "id": ITEM, "aisle": ""},
-               {"action": "add", "names": ["x" * 81]}, {"action": "add", "names": ["a"] * 21}]
+               {"action": "add", "names": ["x" * 81]}, {"action": "add", "names": ["a"] * 21},
+               {"action": "add_aisle", "aisle": "", "after": ""}, {"action": "add_aisle", "aisle": "X", "after": 1},
+               {"action": "remove_aisle"}, {"action": "edit", "id": ITEM, "name": "Oat milk"},
+               {"action": "edit", "id": ITEM, "name": "Oat milk", "quantity": "x" * 21}]
         for body in bad:
             with self.subTest(body=body):
                 self.assertFalse(self.view.valid_change(body))
@@ -143,7 +150,7 @@ class ViewTests(unittest.TestCase):
         status, listing = asyncio.run(self.view.call_backend(None, ENTRY, {"action": "clear_done"}))
         self.assertEqual(status, 200)
         self.assertEqual(listing["items"][0], {"id": ITEM, "name": "Bananas", "aisle": "Fruit & Veg",
-                                               "done": False, "added_by": "Edd"})
+                                               "done": False, "added_by": "Edd", "quantity": None})
         method, url, body, headers = self.box["session"].calls[-1]
         self.assertEqual((method, url, body), ("POST", "http://declan:8765/api/settings/shopping", {"action": "clear_done"}))
         self.assertEqual(headers, {"Authorization": "Bearer " + "t" * 40})
@@ -210,6 +217,17 @@ class TodoEntityTests(unittest.TestCase):
         self.box["session"] = Session(400, {"error": "The shopping list is full."})
         with self.assertRaises(self.kinds.HomeAssistantError):
             asyncio.run(self.entity.async_create_todo_item(Item(summary="More")))
+
+    def test_the_quantity_is_part_of_the_line(self):
+        item = {"id": ITEM, "name": "Milk", "aisle": "Chilled", "done": False}
+        self.assertEqual([self.todo.summary({**item, "quantity": quantity}) for quantity in ("2", "500g", "", None)],
+                         ["2 x Milk", "500g Milk", "Milk", "Milk"])
+        session = self.box["session"] = Session(payload={**LISTING, "items": [{**item, "quantity": "2"}]})
+        asyncio.run(self.entity.async_update())
+        # Ticking it sends the same line back, which isn't a rename.
+        asyncio.run(self.entity.async_update_todo_item(
+            SimpleNamespace(uid=ITEM, summary="2 x Milk", status=self.kinds.Status.COMPLETED)))
+        self.assertEqual([call[2]["action"] for call in session.calls if call[2]], ["done"])
 
     def test_unreachable_declan_marks_the_list_unavailable(self):
         self.box["session"] = Session(error=self.kinds.ClientError())

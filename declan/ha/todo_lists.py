@@ -277,7 +277,7 @@ def add_to_shopping(connection, item):
     if uses_declan_list():
         from declan.turn import shopping_list
         try:
-            return "already" if shopping_list.add([item])[0][1] == "already" else "added"
+            return "already" if shopping_list.add([item], quantities=False)[0][1] == "already" else "added"
         except (ValueError, OSError, sqlite3.Error):
             return "unavailable"
     if connection is None:

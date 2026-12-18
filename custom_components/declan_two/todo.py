@@ -26,8 +26,14 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([DeclanShoppingList(hass, entry)], update_before_add=True)
 
 
+def summary(item):
+    """The item as one line, the way it can be typed back in: "2 x Milk", "500g Mince"."""
+    quantity = item.get("quantity") or ""
+    return f"{quantity}{' x' if quantity.isdigit() else ''} {item['name']}".strip()
+
+
 def to_items(listing):
-    return [TodoItem(summary=item["name"], uid=item["id"], description=item["aisle"],
+    return [TodoItem(summary=summary(item), uid=item["id"], description=item["aisle"],
                      status=TodoItemStatus.COMPLETED if item["done"] else TodoItemStatus.NEEDS_ACTION)
             for item in listing["items"]]
 
@@ -80,7 +86,7 @@ class DeclanShoppingList(TodoListEntity):
         known = self._known.get(item.uid)
         if known is None:
             raise HomeAssistantError("That item isn't on the shopping list any more.")
-        if item.summary and item.summary != known["name"]:
+        if item.summary and item.summary != summary(known):
             await self._change({"action": "rename", "id": item.uid, "name": item.summary})
         done = item.status == TodoItemStatus.COMPLETED
         if done != known["done"]:
