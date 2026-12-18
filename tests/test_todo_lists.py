@@ -104,7 +104,7 @@ class ListTests(HomeAssistantList):
 
     def test_long_lists_are_summarised_and_empty_lists_said(self):
         opener = Opener(items=[f"Item {n}" for n in range(9)])
-        self.assertTrue(self.run_phrase("what do we need", opener).reply.endswith("Item 5, and 3 more."))
+        self.assertEqual(self.run_phrase("what do we need", opener).reply, todo_lists.TOO_LONG)
         self.assertIn("is empty", self.run_phrase("what do we need", Opener()).reply)
 
     def test_missing_list_and_failures(self):

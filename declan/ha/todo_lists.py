@@ -6,13 +6,19 @@
 The shopping list is Declan's own (declan.turn.shopping_list), sorted into
 aisles, unless Settings -> Household names a Home Assistant to-do list for it.
 To-do lists live in Home Assistant's to-do entities (todo.*). "The list" means
-the shopping list. Long lists are summarised. Guests may add to and read the
+the shopping list. A long shopping list isn't read out: Declan suggests asking
+about one item instead. A long to-do list is cut short.
+
+"Is milk on the list?" when it isn't: Declan offers to add it and listens for
+the yes. The offer is only for the next thing that satellite hears. Guests may add to and read the
 shopping list too.
 """
 import json
 import logging
 import re
 import sqlite3
+import threading
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.request import Request
 
@@ -22,6 +28,7 @@ from declan.turn.intent_preprocessing import strip_polite_request
 
 LOGGER = logging.getLogger(__name__)
 READ_LIMIT = 6
+TOO_LONG = "It would be faster to ask me if something is on the shopping list."
 # Reads are quick; writes to a list synced from iCloud (the shared iPhone list) can
 # take well over 5 s, and timing out early made Declan say "couldn't" after HA had
 # already added the item (27 Nov 2026).
@@ -32,6 +39,14 @@ WRITE_TIMEOUT = 15
 _TODO_LISTS = ("{% set ns = namespace(rows=[]) %}{% for s in states.todo %}"
                "{% set ns.rows = ns.rows + [{'entity_id': s.entity_id, 'state': s.state, "
                "'attributes': {'friendly_name': s.name}}] %}{% endfor %}{{ ns.rows | to_json }}")
+OFFER_SECONDS = 60
+_OFFERS: dict[str, tuple[list[str], float]] = {}
+_OFFER_LOCK = threading.Lock()
+_YES = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|ja|please|go on|go for it|do it|please do)?(?: |^)?"
+                  r"(?:(?:please )?(?:add|put) (?:it|them|that|those|both)(?: (?:on|to)(?: (?:it|there|(?:the |my |our )?"
+                  r"(?:shopping )?list))?)?)?(?: please| thanks| thank you| ja)?")
+_NO = re.compile(r"(?:no|nope|nah|nee)(?: (?:thanks|thank you|don't|leave it|not now|it's fine))?|"
+                 r"don't(?: bother| add (?:it|them))?|leave it|not (?:now|today)|never mind")
 _LIST = r"(?:the |my |our )?(?P<list>shopping list|shopping|grocery list|groceries|to[- ]?do list|to[- ]?dos?|list)"
 _ADD = re.compile(rf"(?:(?:i|we)(?:'ve)? )?(?:add|added|put|stick|pop) (?P<items>.+?) (?:to|on|onto) {_LIST}")
 _REMOVE = re.compile(rf"(?:remove|delete|take|cross|tick) (?P<items>.+?) (?:off|from|of) {_LIST}|"
@@ -46,7 +61,7 @@ _READ = re.compile(rf"(?:what(?:'s| is) on|read(?: me)?|what do (?:i|we) need (?
 
 def _split(items):
     parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", items)
-    return [re.sub(r"^(?:some|a|an|the|more) ", "", part.strip(" .'\"")).strip()
+    return [re.sub(r"^(?:some|any|a|an|the|more) ", "", part.strip(" .'\"")).strip()
             for part in parts if part.strip(" .'\"")][:10]
 
 
@@ -77,6 +92,42 @@ def match(phrase):
     if found := _READ.fullmatch(text):
         return ("read", _kind(found.groupdict().get("list")), [])
     return None
+
+
+def _add_offer(missing, on_list, offer):
+    """" Want me to add it?" when these can be offered, else "". ``offer`` is told what they are."""
+    if offer is None or any(item.casefold() in {"it", "that", "this", "they", "them", "these", "those"} for item in missing):
+        return ""
+    offer(missing)
+    what = _names(missing) if on_list else "it" if len(missing) == 1 else "them"
+    return f" Want me to add {what}?"
+
+
+def remember_offer(key, items):
+    with _OFFER_LOCK:
+        _OFFERS[key] = (list(items), monotonic())
+
+
+def offered(key):
+    """True while Declan is waiting to hear whether to add something."""
+    with _OFFER_LOCK:
+        return key in _OFFERS and monotonic() - _OFFERS[key][1] <= OFFER_SECONDS
+
+
+def take_offer(phrase, key):
+    """("yes" | "no", items) when ``phrase`` answers the offer just made to ``key``, else None.
+
+    Whatever was said uses the offer up, so a later "yes" can't add something.
+    """
+    with _OFFER_LOCK:
+        items, made = _OFFERS.pop(key, ([], 0.0))
+    if not items or monotonic() - made > OFFER_SECONDS or not isinstance(phrase, str):
+        return None
+    text = " ".join(re.sub(r"[^a-z' ]", " ", phrase.casefold().replace("\u2019", "'")).split())
+    text = re.sub(r"^(?:howzit declan|hey declan|declan) | declan$", "", text)
+    if text and _YES.fullmatch(text):
+        return "yes", items
+    return ("no", items) if _NO.fullmatch(text) else None
 
 
 def _call(connection, path, data=None, timeout=READ_TIMEOUT):
@@ -154,7 +205,7 @@ def uses_declan_list():
     return chosen_shopping_list() in ("", "declan")
 
 
-def _declan_result(kind, items):
+def _declan_result(kind, items, offer=None):
     """The shopping list kept by Declan himself (declan.turn.shopping_list)."""
     from declan.turn import shopping_list
     label = "shopping list"
@@ -163,9 +214,10 @@ def _declan_result(kind, items):
             current = shopping_list.to_buy()
             if not current:
                 return ExecutionResult(f"The {label} is empty. Miracles happen.", Outcome.CHAT_ANSWER)
-            more = f", and {len(current) - READ_LIMIT} more" if len(current) > READ_LIMIT else ""
+            if len(current) > READ_LIMIT:
+                return ExecutionResult(TOO_LONG, Outcome.CHAT_ANSWER)
             count = f"{len(current)} things" if len(current) > 1 else "One thing"
-            return ExecutionResult(f"{count} on the {label}: {_names(current[:READ_LIMIT])}{more}.", Outcome.CHAT_ANSWER)
+            return ExecutionResult(f"{count} on the {label}: {_names(current)}.", Outcome.CHAT_ANSWER)
         if kind == "check":
             found = {item: shopping_list.on_list(item) for item in items}
             on = [row["name"] for row in found.values() if row]
@@ -176,8 +228,10 @@ def _declan_result(kind, items):
             if not off:
                 return ExecutionResult(f"Yes, {_names(on)} {verb(on, True)} on the {label}.", Outcome.CHAT_ANSWER)
             if not on:
-                return ExecutionResult(f"No, {_names(off)} {verb(off, False)} on the {label}.", Outcome.CHAT_ANSWER)
-            return ExecutionResult(f"{_names(on).capitalize()} {verb(on, True)} on the {label}, but not {_names(off)}.",
+                return ExecutionResult(f"No, {_names(off)} {verb(off, False)} on the {label}."
+                                       f"{_add_offer(off, False, offer)}", Outcome.CHAT_ANSWER)
+            return ExecutionResult(f"{_names(on).capitalize()} {verb(on, True)} on the {label}, but not {_names(off)}."
+                                   f"{_add_offer(off, True, offer)}",
                                    Outcome.CHAT_ANSWER)
         if not items:
             return ExecutionResult(f"What should I {'add to' if kind == 'add' else 'take off'} the {label}?", Outcome.UNRESOLVED)
@@ -203,11 +257,13 @@ def _declan_result(kind, items):
         return ExecutionResult(f"I couldn't open the {label}.", Outcome.UNAVAILABLE)
 
 
-def result(request, connection):
+def result(request, connection, *, offer=None):
+    """Answer a list request. ``offer`` is called with the items Declan offers to add to the shopping list."""
     kind, which, items = request
     label = "shopping list" if which == "shopping" else "to-do list"
     if which == "shopping" and uses_declan_list():
-        return _declan_result(kind, items)
+        return _declan_result(kind, items, offer)
+    offer = offer if which == "shopping" else None
     if connection is None:
         return ExecutionResult("The Home Assistant connection isn't configured.", Outcome.NOT_CONFIGURED)
     try:
@@ -219,6 +275,8 @@ def result(request, connection):
             current = _items(connection, entity)
             if not current:
                 return ExecutionResult(f"The {label} is empty. Miracles happen.", Outcome.CHAT_ANSWER)
+            if which == "shopping" and len(current) > READ_LIMIT:
+                return ExecutionResult(TOO_LONG, Outcome.CHAT_ANSWER)
             more = f", and {len(current) - READ_LIMIT} more" if len(current) > READ_LIMIT else ""
             count = f"{len(current)} things" if len(current) > 1 else "One thing"
             return ExecutionResult(f"{count} on the {label}: {_names(current[:READ_LIMIT])}{more}.", Outcome.CHAT_ANSWER)
@@ -235,8 +293,10 @@ def result(request, connection):
             if not off:
                 return ExecutionResult(f"Yes, {_names(on)} {verb(on, True)} on the {label}.", Outcome.CHAT_ANSWER)
             if not on:
-                return ExecutionResult(f"No, {_names(off)} {verb(off, False)} on the {label}.", Outcome.CHAT_ANSWER)
-            return ExecutionResult(f"{_names(on).capitalize()} {verb(on, True)} on the {label}, but not {_names(off)}.",
+                return ExecutionResult(f"No, {_names(off)} {verb(off, False)} on the {label}."
+                                       f"{_add_offer(off, False, offer)}", Outcome.CHAT_ANSWER)
+            return ExecutionResult(f"{_names(on).capitalize()} {verb(on, True)} on the {label}, but not {_names(off)}."
+                                   f"{_add_offer(off, True, offer)}",
                                    Outcome.CHAT_ANSWER)
         if not items:
             return ExecutionResult(f"What should I {'add to' if kind == 'add' else 'take off'} the {label}?", Outcome.UNRESOLVED)

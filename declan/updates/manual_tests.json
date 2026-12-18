@@ -328,6 +328,12 @@
         "expect": "Goes to In the basket, then disappears. Aisles look right"
       },
       {
+        "id": "shopping-offer",
+        "area": "Shopping",
+        "do": "Ask \"Is test jam on the shopping list?\" on a satellite and answer \"yes\" without the wake word",
+        "expect": "He says it isn't and offers to add it, then adds it. Remove it afterwards"
+      },
+      {
         "id": "shopping-quantity",
         "area": "Shopping",
         "do": "\"Add two test apples to the shopping list\". On the Shopping page press the pencil beside it, change the name and press +, then Save",
