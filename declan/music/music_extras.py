@@ -89,7 +89,7 @@ def _player(music, inventory, room, origin):
             if candidate and players.get(candidate, {}).get("state") in music.ACTIVE:
                 return candidate, players[candidate].get("attributes") or {}, "here"
     if room is not None:
-        entity = destinations.get(music.room_key(room))
+        entity = destinations.get(music.known_room(music.room_key(room), destinations))
         if not entity:
             return ExecutionResult(f"I don't have a music player for the {room}.", Outcome.UNRESOLVED)
         return entity, players.get(entity, {}).get("attributes") or {}, "everywhere" if room == "everywhere" else f"in the {room}"

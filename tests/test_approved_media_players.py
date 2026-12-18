@@ -36,6 +36,20 @@ class ApprovedMediaPlayerTests(unittest.TestCase):
             "everywhere": "media_player.everywhere_2"})
         self.assertNotIn("media_player.kitchen_sonos", players)
 
+    def test_lounge_and_living_room_are_the_same_room(self):
+        living = {"living room": "media_player.lounge", "kitchen": "media_player.kitchen"}
+        self.assertEqual(music.known_room("lounge", living), "living room")
+        self.assertEqual(music.known_room("living room", {"lounge": "media_player.lounge"}), "lounge")
+        self.assertEqual(music.known_room("lounge", {**living, "lounge": "media_player.other"}), "lounge")
+        self.assertEqual(music.known_room("garage", living), "garage")
+
+    def test_volume_in_the_lounge_reaches_the_living_room_player(self):
+        approved.save({"Living Room": "media_player.lounge"})
+        inventory = [{"entity_id": "media_player.lounge", "state": "idle", "declan_music_assistant": True,
+                      "attributes": {"volume_level": 0.25}}]
+        result = music.control_result(("volume_set_25", "lounge"), ("url", {}, None), lambda _: (inventory, None))
+        self.assertIn("already 25% in the lounge", result.reply)
+
     def test_missing_or_non_music_assistant_player_fails_closed(self):
         approved.save({"kitchen": "media_player.kitchen_sonos",
                        "study": "media_player.missing"})

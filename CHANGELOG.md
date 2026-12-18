@@ -4,6 +4,10 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **"The lounge" works for music when Home Assistant calls it Living Room.** Lights already treated the two as one room; music didn't, so "play Christmas music in the lounge" had no speaker to play on. Play, volume, stop, sleep timers and "what song is this?" now accept either name. A room with its own entry keeps it.
+
+- **Homelab reports no longer ask for a yes.** "Homelab report", "server status" and "how are the servers" only read sensors, so Declan doesn't confirm them. Anything that changes something ("restart the server", "run homelab shutdown") still asks first.
+
 - **Manual tests on the Updates page.** Under the installer, Updates now lists the tests to run in the house after a release: **Every release** (16 quick ones), **Full test** (47) and **Out, evening and morning** (15, such as arriving home and bin night). Each says what to say or do and what should happen. Press **Pass**, **Fail** or **Skip**; press it again to undo.
   - A failed test has a box for what went wrong, and for calendar reminders, welcomes and Sexy Time it says where to look. **Copy failures** copies them all, ready to paste into an issue or a chat.
   - Results are kept per release in Declan's data folder (so they survive updates, and are the same on your phone and computer). A new release starts with a clean list, and a test that failed last time says so.
