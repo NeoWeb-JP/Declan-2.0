@@ -4,6 +4,10 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Declan no longer reads out a long shopping list.** With more than 6 things still to buy, "what's on the shopping list?" gets "It would be faster to ask me if something is on the shopping list." Six or fewer are read out as before, and to-do lists haven't changed.
+
+- **Declan offers to add what isn't on the shopping list.** "Is bread on the shopping list?" now gets "No, bread isn't on the shopping list. Want me to add it?" and he keeps listening: "yes" adds it, "no" leaves it. Ask about several and he offers only the missing ones. The offer lasts a minute, and only until you say something else to the same satellite.
+
 - **Quantities on the shopping list, and editing items.** Type or say how much: "2 milk", "500g mince", "two tins of beans", "eggs x 12". The quantity shows beside the item, and adding more adds up (2 milk, then 1 milk, is 3). Names with a number in them, such as 7 Up, stay as they are. Items already on the list aren't changed.
   - **Edit:** the pencil beside an item opens its name, quantity (with − and +) and category; **Save** keeps all three. A renamed item moves to the category it belongs in, unless you'd chosen its category by hand.
   - In Home Assistant's to-do list the quantity is part of the line ("2 x Milk"), and editing the line changes it. Recipes still add ingredients without quantities.

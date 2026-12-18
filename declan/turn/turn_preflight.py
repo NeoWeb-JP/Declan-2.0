@@ -62,7 +62,8 @@ def resolve(handler, body, *, message, session_id, scope, source,
         handler.send_json(200, confirmation_reply)
         return None
     if _ignored_by_command_style(handler, body, message=message, session_id=session_id,
-                                 source=source, pending_retry=pending_retry or _agent_asked(session_id, scope),
+                                 source=source, pending_retry=(pending_retry or _agent_asked(session_id, scope)
+                                                or _list_asked(satellite or origin_device or scope)),
                                  preprocess=preprocess, record=record):
         return None
     return PreparedTurn(
@@ -106,6 +107,12 @@ def _ignored_by_command_style(handler, body, *, message, session_id, source,
                             "ignored_reason": reason, "continue_conversation": False,
                             "follow_up_timeout": 0})
     return True
+
+
+def _list_asked(key):
+    """Nor is the answer to "Want me to add it?" about the shopping list."""
+    from declan.ha import todo_lists
+    return todo_lists.offered(str(key))
 
 
 def _agent_asked(session_id, scope):

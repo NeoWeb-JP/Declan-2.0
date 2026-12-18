@@ -18,7 +18,7 @@ from declan.core.execution_results import ExecutionResult, Outcome
 from declan.ha.light_command_parsing import parse_light_command
 from declan.music import music
 from declan.timers import timers
-from declan.turn import conversation_entry, conversation_turn
+from declan.turn import conversation_entry, conversation_turn, turn_preflight
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICES = [
@@ -226,6 +226,29 @@ class FullTurnTests(unittest.TestCase):
         self.assertFalse(second["continue_conversation"])
         context = self.decide.call_args.args[1]
         self.assertIn("devices", context)
+
+    def test_shopping_list_offer_is_taken_up_with_a_yes(self):
+        from declan.ha import todo_lists
+        from declan.turn import shopping_list
+        self.enterContext(patch.object(shopping_list, "PATH", Path(self.enterContext(tempfile.TemporaryDirectory())) / "s.db"))
+        self.enterContext(patch.object(todo_lists, "chosen_shopping_list", return_value=""))
+        self.enterContext(patch.object(turn_preflight.command_style, "style", return_value="name"))
+        self.enterContext(patch.object(turn_preflight.command_style, "GATED_SOURCES", ("assist", "web", "typed")))
+        gate = self.enterContext(patch.object(turn_preflight.command_style, "rejection",
+                                              side_effect=lambda text, *, mode, source, awaiting_reply:
+                                              "style" if text.startswith("yes") and not awaiting_reply else None))
+        first = self.ask("is bread on the shopping list")
+        self.assertIn("Want me to add it?", first["reply"])
+        self.assertTrue(first["continue_conversation"])
+        second = self.ask("yes please", first["session_id"])
+        self.assertIn("Added bread to the shopping list.", second["reply"])
+        self.assertFalse(second["continue_conversation"])
+        self.assertEqual(shopping_list.to_buy(), ["Bread"])
+        gate.assert_called()
+        first = self.ask("is jam on the shopping list")
+        self.assertIn("stays off the list", self.ask("no", first["session_id"])["reply"])
+        self.assertEqual(shopping_list.to_buy(), ["Bread"])
+        self.decide.assert_not_called()
 
     def test_help_is_answered_locally_for_free(self):
         result = self.ask("what can you do")

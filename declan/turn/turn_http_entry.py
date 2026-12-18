@@ -42,9 +42,14 @@ def handle_post(handler, *, services):
     from declan.ai import general_chat
     from declan.music import music
     agent_on = _conversation_enabled(general_chat)
-    morning_answer = _morning_answer_match(effective_message, satellite or origin_device)
+    from declan.ha import intercom, todo_lists
+    # "Want me to add it?" was the last thing said here, so it gets the yes before an older offer does.
+    list_key = str(satellite or origin_device or scope)
+    list_answer = todo_lists.take_offer(effective_message, list_key)
+    morning_answer = (_morning_answer_match(effective_message, satellite or origin_device)
+                      if list_answer is None else None)
     recipe_request = (_recipe_match(effective_message, satellite or origin_device)
-                      if morning_answer is None else None)
+                      if morning_answer is None and list_answer is None else None)
     recipe_listen = False
     help_request = local_help.match(effective_message) if morning_answer is None else None
     from declan.turn import christmas, whereabouts
@@ -60,7 +65,6 @@ def handle_post(handler, *, services):
     braai_request = braai.match(effective_message) if help_request is None and usual_request is None else None
     if braai_request is None and (rewritten := braai.how_long(effective_message)):
         phrase = rewritten  # FUT-43: "how long on the chops?" asks the chops timer
-    from declan.ha import intercom, todo_lists
     list_request = (todo_lists.match(effective_message)
                     if help_request is None and christmas_request is None and where_request is None else None)
     if list_request is not None:
@@ -80,7 +84,9 @@ def handle_post(handler, *, services):
     trivia_request = (_trivia_match(effective_message)
                       if help_request is None and christmas_request is None and report_request is None
                       and list_request is None else None)
-    if morning_answer is not None:
+    if list_answer is not None:
+        dispatch_result = _list_answer(list_answer, services)
+    elif morning_answer is not None:
         # FUT-80: "yes" (or "no") to the morning greeting's offer of music everywhere.
         dispatch_result = _morning_answer(morning_answer, dispatch)
     elif recipe_request is not None and (recipe_answer := _recipe(
@@ -109,7 +115,7 @@ def handle_post(handler, *, services):
         dispatch_result = _christmas(christmas_request)
     elif list_request is not None:
         # FUT-27: shopping and to-do lists live in Home Assistant's own to-do lists.
-        dispatch_result = _todo(list_request, services)
+        dispatch_result = _todo(list_request, services, offer_key=list_key)
     elif pantry_request is not None and (pantry_result := _pantry(pantry_request, services)) is not None:
         # FUT-76: pantry stock by voice; low or finished items go on the shopping list.
         dispatch_result = pantry_result
@@ -176,8 +182,8 @@ def handle_post(handler, *, services):
         dispatch_result=dispatch_result, services=services,
     )
     wire = response.to_wire()
-    if recipe_listen:
-        # "Which one?", "Want a 40-minute timer?", "Want the recipe up?": listen for the answer.
+    if recipe_listen or todo_lists.offered(list_key):
+        # "Which one?", "Want a 40-minute timer?", "Want me to add it?": listen for the answer.
         wire["continue_conversation"] = True
         wire["follow_up_timeout"] = 10
     if agent_turn is not None:
@@ -316,10 +322,22 @@ def _house_question(request, services, origin):
     return conversation_entry._result_factory(household_language.render(result.reply), result.outcome)
 
 
-def _todo(request, services):
+def _list_answer(answer, services):
+    """The yes or no to "Want me to add it?"."""
+    from declan.core.execution_results import Outcome
+    from declan.turn import conversation_entry
+    accepted, items = answer
+    if accepted == "yes":
+        return _todo(("add", "shopping", items), services)
+    return conversation_entry._result_factory(
+        f"Right, {'it stays' if len(items) == 1 else 'they stay'} off the list.", Outcome.CHAT_ANSWER)
+
+
+def _todo(request, services, *, offer_key=None):
     from declan.ha import todo_lists
     from declan.turn import conversation_entry
-    result = todo_lists.result(request, services.ha_device_connection())
+    offer = None if offer_key is None else lambda items: todo_lists.remember_offer(offer_key, items)
+    result = todo_lists.result(request, services.ha_device_connection(), offer=offer)
     return conversation_entry._result_factory(result.reply, result.outcome)
 
 

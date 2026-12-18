@@ -328,6 +328,45 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(todo_lists.add_to_shopping(None, "rice"), "added")
         self.assertEqual(todo_lists.add_to_shopping(None, "rice"), "already")
 
+    def test_offers_to_add_what_is_missing(self):
+        self.say("add milk to the shopping list")
+
+        def ask(phrase):
+            return todo_lists.result(todo_lists.match(phrase), None,
+                                     offer=lambda items: todo_lists.remember_offer("kitchen", items)).reply
+        self.assertEqual(ask("is there any bread on the shopping list"),
+                         "No, bread isn't on the shopping list. Want me to add it?")
+        self.assertIsNone(todo_lists.take_offer("yes", "lounge"))
+        self.assertEqual(todo_lists.take_offer("Yes, please.", "kitchen"), ("yes", ["bread"]))
+        self.assertIsNone(todo_lists.take_offer("yes", "kitchen"), "only once")
+        self.assertEqual(ask("are milk, eggs and jam on the list"),
+                         "Milk is on the shopping list, but not eggs and jam. Want me to add eggs and jam?")
+        self.assertIsNone(todo_lists.take_offer("what time is it", "kitchen"))
+        self.assertIsNone(todo_lists.take_offer("yes", "kitchen"), "something else was said in between")
+        for phrase, answer in {"yes add them": "yes", "add it to the list please": "yes", "ja": "yes", "go on": "yes",
+                               "Yes, put it on the shopping list": "yes", "no thanks": "no", "leave it": "no",
+                               "yesterday": None, "add milk to the list": None, "": None, "no idea": None}.items():
+            with self.subTest(phrase=phrase):
+                todo_lists.remember_offer("kitchen", ["jam"])
+                found = todo_lists.take_offer(phrase, "kitchen")
+                self.assertEqual(found and found[0], answer)
+        todo_lists.remember_offer("kitchen", ["jam"])
+        with patch.object(todo_lists, "OFFER_SECONDS", -1):
+            self.assertIsNone(todo_lists.take_offer("yes", "kitchen"))
+        self.assertEqual(ask("is milk on the list"), "Yes, Milk is on the shopping list.")
+        self.assertEqual(ask("is it on the list"), "No, it isn't on the shopping list.")
+        self.assertFalse(todo_lists.offered("kitchen"))
+
+    def test_a_long_list_is_not_read_out(self):
+        shopping_list.add([f"Item number {word}" for word in "a b c d e f".split()])
+        self.assertIn("Item number f", self.say("what's on the shopping list").reply)
+        shopping_list.add(["milk"])
+        self.assertEqual(self.say("what's on the shopping list").reply,
+                         "It would be faster to ask me if something is on the shopping list.")
+        self.assertEqual(self.say("is milk on the shopping list").reply, "Yes, Milk is on the shopping list.")
+        shopping_list.tick_names(["milk"])  # what's in the basket doesn't count
+        self.assertIn("6 things", self.say("what's on the shopping list").reply)
+
     def test_a_home_assistant_list_in_settings_still_wins(self):
         with patch.object(todo_lists, "chosen_shopping_list", return_value="todo.family"):
             self.assertFalse(todo_lists.uses_declan_list())

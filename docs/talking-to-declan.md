@@ -120,7 +120,8 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 
 **Shopping and to-do lists** (Home Assistant's own lists, so they're on your phones too):
 - "Add milk and eggs to the shopping list", "put bread on the list", "add two tins of beans to the shopping list" (adding more adds up)
-- "What's on the shopping list?", "what do we need?"
+- "What's on the shopping list?", "what do we need?" (up to 6 items; with more, he tells you to ask about one: "is milk on the shopping list?")
+- "Is bread on the shopping list?": if it isn't, he offers to add it, so just say "yes" or "no"
 - "Take milk off the list", "tick off eggs"
 - "Add call the plumber to my to-do list", "read me the to-do list"
 
