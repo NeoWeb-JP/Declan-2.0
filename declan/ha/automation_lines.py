@@ -87,6 +87,12 @@ CONTEXTS = {
         "Leave the new automation ideas until breakfast, my bru.",
         "I'll handle the house. You handle the snoring.",
         "Lights off by choice, not by a load-shedding timetable. Lekker.")),
+    # The Dinner Is Served script says "Dinner is served." itself, then this line.
+    "dinner_is_served": ("", "calling the household to the table, straight after saying dinner is served", (
+        "Abandon your screens and pretend to be civilised.",
+        "{pet_dog} has already volunteered as the official taste tester.",
+        "Arrive before the food develops abandonment issues.",
+        "Criticism may result in washing-up duty.")),
     "good_night_ev_reminder": ("The car's battery is low and it isn't plugged in.",
                                "a bedtime nag that the car isn't plugged in", (
         "Electricity doesn't deliver itself, my bru.",
