@@ -237,3 +237,37 @@ test('the open recipe shows its photo', async (t) => {
   assert.equal(root.querySelector('.hero').getAttribute('src'), '/api/paprika/photo/E1/A-1?authSig=x');
   assert.ok(root.querySelector('.title').classList.contains('has-photo'));
 });
+
+test('categories can be hidden: the list stays as it was, the button names the filter, and the screen remembers', async (t) => {
+  const {panel, root} = page(t, {recipe: null, step: -1, room: '', updated: 0});
+  await flush(); await flush();
+  const button = root.querySelector('.categories-toggle');
+  const browse = root.querySelector('.browse');
+  assert.equal(button.textContent, '‹ Hide categories');
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  root.querySelector('[data-category="Baking"]').click();
+  const card = root.querySelector('.card');
+  button.click();
+  assert.ok(browse.classList.contains('no-categories'));
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  assert.equal(button.textContent, '› Category: Baking');
+  assert.equal(root.querySelector('.card'), card, 'the list is not redrawn');
+  const {document} = panel.ownerDocument.defaultView;
+  const again = document.createElement('declan-recipe-panel');
+  document.body.appendChild(again);
+  again.hass = panel._hass;
+  await flush(); await flush();
+  assert.ok(again.shadowRoot.querySelector('.browse').classList.contains('no-categories'), 'still hidden after a reload');
+  assert.equal(again.shadowRoot.querySelector('.categories-toggle').textContent, '› Categories');
+  button.click();
+  assert.ok(!browse.classList.contains('no-categories'));
+  assert.equal(button.textContent, '‹ Hide categories');
+});
+
+test('blocked browser storage does not stop the categories being hidden', async (t) => {
+  const {panel, root} = page(t, {recipe: null, step: -1, room: '', updated: 0});
+  await flush(); await flush();
+  Object.defineProperty(panel.ownerDocument.defaultView, 'localStorage', {get() { throw new Error('blocked'); }});
+  root.querySelector('.categories-toggle').click();
+  assert.ok(root.querySelector('.browse').classList.contains('no-categories'));
+});
