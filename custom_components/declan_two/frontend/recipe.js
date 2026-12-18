@@ -7,12 +7,21 @@
 const REFRESH_MS = 2000;
 const QUICK_MINUTES = 30;
 const PAGE_SIZE = 50;
+const CATEGORIES_KEY = 'declan-recipe-categories';  // remembered on each screen
 const PHOTO_LOADS = 2;       // thumbnails fetched at once (Paprika sends a new photo one a second)
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => (
   {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
 
 const isHeading = (line) => /:\s*$/.test(line) || /^[A-Z0-9 ]{3,}:?$/.test(line.trim());
+
+// Browser storage can be missing or blocked: then the choice lasts until the page reloads.
+const savedCategoriesHidden = () => {
+  try { return localStorage.getItem(CATEGORIES_KEY) === 'hidden'; } catch { return false; }
+};
+const saveCategoriesHidden = (hidden) => {
+  try { localStorage.setItem(CATEGORIES_KEY, hidden ? 'hidden' : 'shown'); } catch { /* not remembered */ }
+};
 
 class DeclanRecipePanel extends HTMLElement {
   constructor() {
@@ -26,6 +35,7 @@ class DeclanRecipePanel extends HTMLElement {
     this._listError = '';
     this._listBusy = false;
     this._filter = {text: '', category: '', favourites: false, quick: false};
+    this._categoriesHidden = savedCategoriesHidden();
     this._pageIndex = 0;
     this._photoRun = 0;
     this._preview = null;
@@ -199,6 +209,22 @@ class DeclanRecipePanel extends HTMLElement {
     this._filterChanged();
   }
 
+  // Hidden, the button names the category still filtering the list.
+  _categoriesLabel() {
+    if (!this._categoriesHidden) return '‹ Hide categories';
+    return this._filter.category ? `› Category: ${this._filter.category}` : '› Categories';
+  }
+
+  // Changed in place, so the list keeps its scroll position and photos.
+  _toggleCategories() {
+    this._categoriesHidden = !this._categoriesHidden;
+    saveCategoriesHidden(this._categoriesHidden);
+    this.shadowRoot.querySelector('.browse').classList.toggle('no-categories', this._categoriesHidden);
+    const button = this.shadowRoot.querySelector('.categories-toggle');
+    button.textContent = this._categoriesLabel();
+    button.setAttribute('aria-expanded', String(!this._categoriesHidden));
+  }
+
   _renderResults() {
     const holder = this.shadowRoot && this.shadowRoot.querySelector('.results');
     if (!holder || !this._list) return;
@@ -265,13 +291,14 @@ class DeclanRecipePanel extends HTMLElement {
     const category = (name, label, total) => `<li><button data-category="${escapeHtml(name)}" class="${name === f.category ? 'active' : ''}"
         aria-pressed="${name === f.category}"><span>${escapeHtml(label)}</span><span class="n">${total}</span></button></li>`;
     return `${intro}
-      <div class="browse">
-        <aside class="categories" aria-label="Categories"><h3>Categories</h3><ul>
+      <div class="browse${this._categoriesHidden ? ' no-categories' : ''}">
+        <aside id="categories" class="categories" aria-label="Categories"><h3>Categories</h3><ul>
           ${category('', 'All recipes', this._list.recipes.length)}
           ${categories.map((name) => category(name, name, counts.get(name))).join('')}
         </ul></aside>
         <div class="listing">
           <div class="toolbar">
+            <button class="categories-toggle" aria-controls="categories" aria-expanded="${!this._categoriesHidden}">${escapeHtml(this._categoriesLabel())}</button>
             <input class="search" type="search" placeholder="Search name, category or ingredient" aria-label="Search recipes" value="${escapeHtml(f.text)}">
             <label class="toggle"><input type="checkbox" class="favourites"${f.favourites ? ' checked' : ''}> Favourites</label>
             <label class="toggle"><input type="checkbox" class="quick"${f.quick ? ' checked' : ''}> ${QUICK_MINUTES} min or less</label>
@@ -446,6 +473,8 @@ class DeclanRecipePanel extends HTMLElement {
         .hint .big { font-size: 22px; margin: 0 0 4px; }
         .hint p { margin: 0; }
         .browse { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px 1fr; gap: 14px; }
+        .browse.no-categories { grid-template-columns: minmax(0, 1fr); }
+        .browse.no-categories .categories { display: none; }
         .categories { min-height: 0; overflow-y: auto; background: var(--card-background-color); border: 1px solid var(--divider-color);
           border-radius: 14px; padding: 4px 8px 10px; }
         .categories h3 { margin: 10px 8px 6px; }
@@ -497,6 +526,7 @@ class DeclanRecipePanel extends HTMLElement {
           nav.top button { flex: none; }
           nav.cooking button { flex: 1 1 100%; min-height: 56px; }
           .browse { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+          .browse.no-categories { grid-template-rows: 1fr; }
           .categories { padding: 6px; overflow-x: auto; overflow-y: hidden; }
           .categories h3 { display: none; }
           .categories ul { display: flex; gap: 6px; }
@@ -534,6 +564,7 @@ class DeclanRecipePanel extends HTMLElement {
     on('header .recipes', 'click', () => this._browse());
     on('.to-list', 'click', () => this._browse());
     on('.retry', 'click', () => this._loadList(true));
+    on('.categories-toggle', 'click', () => this._toggleCategories());
     on('.refresh', 'click', () => this._loadList(true));
     on('.search', 'input', (event) => { this._filter.text = event.target.value; this._filterChanged(); });
     on('.favourites', 'change', (event) => { this._filter.favourites = event.target.checked; this._filterChanged(); });

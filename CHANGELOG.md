@@ -4,6 +4,9 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Hide the categories on the Recipe page.** **Hide categories**, beside the search box, tucks the category panel away so the recipes use the full width; **Categories** brings it back. If a category is picked while it's hidden, the button names it ("Category: Baking") and the list stays filtered. Each screen remembers its own choice.
+  - **Manual step:** update the Declan 2.0 integration and refresh the Recipe page.
+
 - **Offline players are hidden on the Media players page.** Each room's list now shows only Music Assistant players that are online. If a room is already set to one that's offline, it still shows, marked **· Unavailable**, so you can see what to change and saving another room doesn't lose it.
   - **Manual step:** update the Declan 2.0 integration and refresh the page.
 
