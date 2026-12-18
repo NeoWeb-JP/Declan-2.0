@@ -28,6 +28,7 @@ from .ha_audit_view import DeclanHAAuditView, DeclanAuditReviewView, DeclanAudit
 from .script_result_view import DeclanScriptResultView
 from .routine_jobs import DeclanRoutineJobsView
 from .script_sync_view import DeclanScriptSyncView
+from .manual_tests_view import DeclanManualTestsView
 from .shopping_view import DeclanShoppingView
 from .recipe_view import DeclanRecipeView
 from .icloud_view import DeclanICloudView
@@ -50,6 +51,7 @@ async def async_setup(hass, config):
     hass.http.register_view(DeclanHouseholdView())
     hass.http.register_view(DeclanAILocationsView())
     hass.http.register_view(DeclanUpdatesView())
+    hass.http.register_view(DeclanManualTestsView())
     hass.http.register_view(DeclanMicrophoneView())
     hass.http.register_view(DeclanSettingsStatusView())
     hass.http.register_view(DeclanManagementView())

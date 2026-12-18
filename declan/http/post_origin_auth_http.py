@@ -4,7 +4,7 @@ import secrets
 
 BEARER_ALLOWED_PATHS = frozenset({
     "/api/settings/ai", "/api/settings/media-players",
-    "/api/settings/music-playlists", "/api/settings/music", "/api/settings/command-style", "/api/settings/chat", "/api/settings/household", "/api/settings/shopping", "/api/settings/recipe", "/api/settings/icloud", "/api/chat", "/api/stt",
+    "/api/settings/music-playlists", "/api/settings/music", "/api/settings/command-style", "/api/settings/chat", "/api/settings/household", "/api/settings/shopping", "/api/settings/recipe", "/api/settings/icloud", "/api/settings/manual-tests", "/api/chat", "/api/stt",
     "/api/native/spotify-credentials", "/api/native/settings-import",
     "/api/native/intents", "/api/native/routines",
     "/api/native/routine-responses", "/api/updates",

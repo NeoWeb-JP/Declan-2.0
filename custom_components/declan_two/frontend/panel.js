@@ -75,6 +75,28 @@ class DeclanTwoNativePanel extends HTMLElement {
         @media(max-width:520px) {
           .update-controls > button, .update-controls > select { flex:1 1 100%; width:100%; }
         }
+        /* Manual tests on the Updates page. */
+        .manual-tests { margin-top:22px; padding-top:18px; border-top:1px solid #28495b; min-width:0; }
+        .manual-tests h3 { margin:0 0 8px; font-size:1rem; }
+        .manual-tests-progress { margin:0; font-weight:600; }
+        .manual-tests-group { margin:10px 0; padding:0 14px; border:1px solid #315568; border-radius:12px; background:#0e2230; min-width:0; }
+        .manual-tests-group > summary { cursor:pointer; padding:14px 0; font-weight:650; }
+        .manual-tests-group > summary span { color:#a1ccdf; font-weight:400; }
+        .manual-tests-group > p { margin:0 0 10px; }
+        .manual-tests-list { list-style:none; margin:0; padding:0; }
+        .manual-test { padding:14px 0; border-top:1px solid #28495b; overflow-wrap:anywhere; }
+        .manual-test p { margin:4px 0; line-height:1.45; }
+        .manual-test-area { color:#9ddcf3; font-size:.82rem; font-weight:650; }
+        .manual-test .manual-test-do { font-weight:600; }
+        .manual-test .manual-test-earlier { color:#ffd27a; }
+        .manual-test-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+        .manual-test-actions button { min-height:44px; min-width:76px; }
+        .manual-test-actions button[aria-pressed="true"] { font-weight:700; border-color:#76dbff; background:#184860; }
+        .manual-test-actions button[data-result="pass"][aria-pressed="true"] { border-color:#8fe3a8; background:#1d4a35; }
+        .manual-test-actions button[data-result="fail"][aria-pressed="true"] { border-color:#f0a078; background:#5a2f22; }
+        .manual-test-failed label { display:grid; gap:6px; margin-top:10px; }
+        .manual-test-failed textarea { width:100%; box-sizing:border-box; min-height:64px; padding:10px; border:1px solid #315568; border-radius:9px; background:#102635; color:#e7f7ff; font:inherit; }
+        .manual-test[hidden], .manual-test-failed[hidden], .manual-tests-content[hidden] { display:none; }
         /* Compact mobile-first navigation. Keep styles outside the update-controls media query. */
         header { display:flex; align-items:center; flex-wrap:nowrap; gap:9px; padding:5px 0 7px; border-bottom:0; }
         header .menu { display:grid; place-items:center; flex:0 0 34px; width:34px; height:34px; padding:0; font-size:17px; border-radius:9px; }
@@ -948,6 +970,20 @@ class DeclanTwoNativePanel extends HTMLElement {
           <p class="updates-status muted" role="status" aria-live="polite">Open Updates to check backend status.</p>
           <p class="updates-recovery muted" hidden></p>
           <button class="updates-refresh" type="button">Refresh installation status</button>
+          <div class="manual-tests">
+            <h3>Manual tests</h3>
+            <p class="muted">Run these in the house after an update. Results are kept for each release, so a new release starts with a clean list.</p>
+            <p class="manual-tests-progress" role="status" aria-live="polite">Open Updates to load the tests.</p>
+            <div class="manual-tests-content" hidden>
+              <div class="update-controls">
+                <label>Show <select class="manual-tests-filter updates-select"><option value="all">All tests</option><option value="todo">Still to do</option><option value="fail">Failed</option></select></label>
+                <button class="manual-tests-copy" type="button">Copy failures</button>
+                <button class="manual-tests-clear" type="button">Start again</button>
+              </div>
+              <p class="manual-tests-status muted" role="status" aria-live="polite"></p>
+              <div class="manual-tests-groups"></div>
+            </div>
+          </div>
         </section>
       </div>`;
     try {
@@ -1090,6 +1126,9 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.bindPanelEvent('.overview-update-open', 'click', () => this.selectTab('updates'));
       this.bindPanelEvent('.updates-install', 'click', () => this.installUpdate());
       this.bindPanelEvent('.updates-refresh', 'click', () => this.loadUpdateStatus());
+      this.bindPanelEvent('.manual-tests-filter', 'change', () => this.showManualTestProgress());
+      this.bindPanelEvent('.manual-tests-copy', 'click', () => this.copyManualTestFailures());
+      this.bindPanelEvent('.manual-tests-clear', 'click', () => this.clearManualTests());
       this.bindPanelEvent('.update-prereleases', 'change', () => {
         this.shadowRoot.querySelector('#panel-updates .updates-select').replaceChildren(new Option('Check for releases first', ''));
         this.shadowRoot.querySelector('.updates-install').disabled = true;
@@ -1803,6 +1842,7 @@ class DeclanTwoNativePanel extends HTMLElement {
   }
 
   async openUpdatesPage() {
+    void this.loadManualTests();
     // Read installation state first; do not check releases during an installation.
     await this.loadUpdateStatus();
     if (!this.isConnected || !this.shadowRoot.querySelector('#panel-updates') ||
@@ -1841,6 +1881,9 @@ class DeclanTwoNativePanel extends HTMLElement {
       const data = await this._hass.callApi('GET', 'declan_two/updates');
       this.shadowRoot.querySelector('.update-version').textContent = 'Backend version: ' + (data.current || 'unknown');
       if (data.integration_version) this.shadowRoot.querySelector('.integration-version').textContent = 'Integration version: ' + data.integration_version;
+      // A release that has just finished installing has its own list of tests.
+      if (this._manualTests && data.current && data.current !== this._updateVersion && this._updateVersion) void this.loadManualTests();
+      if (data.current) this._updateVersion = data.current;
       const state = data.state || 'idle';
       const labels = {
         idle: 'Ready to check for releases.',
@@ -1873,6 +1916,155 @@ class DeclanTwoNativePanel extends HTMLElement {
       status.textContent = 'Cannot read backend update status. Check the connection and administrator permissions.';
       recovery.hidden = false;
       recovery.textContent = 'The backend may be restarting. Refresh the status after reconnecting; do not assume installation succeeded.';
+    }
+  }
+
+  async loadManualTests() {
+    const progress = this.shadowRoot.querySelector('.manual-tests-progress');
+    const content = this.shadowRoot.querySelector('.manual-tests-content');
+    try {
+      const data = await this._hass.callApi('GET', 'declan_two/manual-tests');
+      if (!Array.isArray(data?.groups) || typeof data.version !== 'string' || !data.results || !data.earlier) throw new Error('Invalid manual tests');
+      this._manualTests = data;
+      this.renderManualTests();
+      content.hidden = false;
+    } catch (error) {
+      this._manualTests = null;
+      content.hidden = true;
+      progress.textContent = [403, 404].includes(error?.status_code)
+        ? 'Update the Declan backend and integration to use the manual tests.'
+        : 'Could not load the manual tests. Open Updates again to retry.';
+    }
+  }
+
+  renderManualTests() {
+    const holder = this.shadowRoot.querySelector('.manual-tests-groups');
+    const wasOpen = new Set([...holder.querySelectorAll('details[open]')].map(group => group.dataset.group));
+    const first = !holder.children.length;
+    const add = (parent, tag, className, text) => {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (text) element.textContent = text;
+      parent.append(element);
+      return element;
+    };
+    holder.replaceChildren();
+    for (const [index, group] of this._manualTests.groups.entries()) {
+      const details = add(holder, 'details', 'manual-tests-group');
+      details.dataset.group = group.id;
+      details.open = first ? index === 0 : wasOpen.has(group.id);
+      const summary = add(details, 'summary', '', group.title + ' ');
+      add(summary, 'span', 'manual-tests-count');
+      add(details, 'p', 'muted', group.when);
+      const list = add(details, 'ul', 'manual-tests-list');
+      for (const test of group.tests) {
+        const row = add(list, 'li', 'manual-test');
+        row.dataset.test = test.id;
+        add(row, 'span', 'manual-test-area', test.area);
+        add(row, 'p', 'manual-test-do', test.do);
+        add(row, 'p', '', 'Should happen: ' + test.expect);
+        if (test.note) add(row, 'p', 'muted', test.note);
+        const earlier = this._manualTests.earlier[test.id];
+        if (earlier?.result === 'fail') {
+          add(row, 'p', 'manual-test-earlier', `Failed on ${earlier.version}` + (earlier.note ? `: ${earlier.note}` : ''));
+        }
+        const actions = add(row, 'div', 'manual-test-actions');
+        actions.setAttribute('role', 'group');
+        actions.setAttribute('aria-label', 'Result for: ' + test.do);
+        for (const [result, label] of [['pass', 'Pass'], ['fail', 'Fail'], ['skipped', 'Skip']]) {
+          const button = add(actions, 'button', '', label);
+          button.type = 'button'; button.dataset.result = result;
+          button.addEventListener('click', () => {
+            // Pressing the chosen result again puts the test back to not done.
+            const chosen = this._manualTests.results[test.id]?.result === result ? null : result;
+            void this.saveManualTest(row, chosen);
+          });
+        }
+        const failed = add(row, 'div', 'manual-test-failed');
+        if (test.if_it_fails) add(failed, 'p', 'muted', 'Where to look: ' + test.if_it_fails);
+        const label = add(failed, 'label', '', 'What went wrong?');
+        const note = add(label, 'textarea', 'manual-test-note');
+        note.maxLength = 500; note.rows = 2;
+        note.value = this._manualTests.results[test.id]?.note || '';
+        note.addEventListener('change', () => {
+          if (this._manualTests.results[test.id]?.result === 'fail') void this.saveManualTest(row, 'fail');
+        });
+      }
+    }
+    this.showManualTestProgress();
+  }
+
+  showManualTestProgress() {
+    if (!this._manualTests) return;
+    const {groups, results, version} = this._manualTests;
+    const filter = this.shadowRoot.querySelector('.manual-tests-filter').value;
+    const totals = {pass:0, fail:0, skipped:0, todo:0};
+    for (const group of groups) {
+      const details = this.shadowRoot.querySelector(`.manual-tests-group[data-group="${group.id}"]`);
+      let done = 0, failures = 0;
+      for (const test of group.tests) {
+        const result = results[test.id]?.result || 'todo';
+        totals[result] += 1;
+        if (result !== 'todo') done += 1;
+        if (result === 'fail') failures += 1;
+        const row = details.querySelector(`.manual-test[data-test="${test.id}"]`);
+        row.hidden = filter !== 'all' && filter !== result;
+        row.querySelector('.manual-test-failed').hidden = result !== 'fail';
+        for (const button of row.querySelectorAll('.manual-test-actions button')) {
+          button.setAttribute('aria-pressed', String(button.dataset.result === result));
+        }
+      }
+      details.querySelector('.manual-tests-count').textContent = `${done} of ${group.tests.length} done` + (failures ? `, ${failures} failed` : '');
+    }
+    this.shadowRoot.querySelector('.manual-tests-progress').textContent =
+      `${version}: ${totals.pass} passed, ${totals.fail} failed, ${totals.skipped} skipped, ${totals.todo} to do`;
+    this.shadowRoot.querySelector('.manual-tests-copy').disabled = !totals.fail;
+    this.shadowRoot.querySelector('.manual-tests-clear').disabled = !(totals.pass + totals.fail + totals.skipped);
+  }
+
+  async saveManualTest(row, result) {
+    const test = row.dataset.test;
+    const status = this.shadowRoot.querySelector('.manual-tests-status');
+    const buttons = [...row.querySelectorAll('.manual-test-actions button')];
+    for (const button of buttons) button.disabled = true;
+    status.textContent = '';
+    try {
+      const data = await this._hass.callApi('POST', 'declan_two/manual-tests',
+        {test, result, note: result === 'fail' ? row.querySelector('.manual-test-note').value.trim() : ''});
+      if (data.version !== this._manualTests?.version) { await this.loadManualTests(); return; }
+      // Only this test's answer: another save may still be on its way.
+      if (data.results[test]) this._manualTests.results[test] = data.results[test];
+      else delete this._manualTests.results[test];
+      this.showManualTestProgress();
+    } catch {
+      status.textContent = 'That result was not saved. Try again.';
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
+  }
+
+  async copyManualTestFailures() {
+    const {groups, results, version} = this._manualTests;
+    const status = this.shadowRoot.querySelector('.manual-tests-status');
+    const lines = groups.flatMap(group => group.tests).filter(test => results[test.id]?.result === 'fail').map(test =>
+      `- ${test.area}: ${test.do}\n  Should happen: ${test.expect}` + (results[test.id].note ? `\n  What happened: ${results[test.id].note}` : ''));
+    try {
+      await navigator.clipboard.writeText(`Declan ${version}, failed manual tests:\n${lines.join('\n')}`);
+      status.textContent = `Copied ${lines.length} failed ${lines.length === 1 ? 'test' : 'tests'}.`;
+    } catch {
+      status.textContent = 'This browser would not copy. Choose Failed above to see them together.';
+    }
+  }
+
+  async clearManualTests() {
+    const status = this.shadowRoot.querySelector('.manual-tests-status');
+    if (!window.confirm(`Clear every manual test result for ${this._manualTests.version}? Other releases are kept.`)) return;
+    try {
+      this._manualTests = await this._hass.callApi('POST', 'declan_two/manual-tests', {clear:true});
+      this.renderManualTests();
+      status.textContent = 'Cleared.';
+    } catch {
+      status.textContent = 'The results were not cleared. Try again.';
     }
   }
 

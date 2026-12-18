@@ -12,7 +12,7 @@ ROUTES = frozenset({
     "/api/native/spotify-credentials", "/api/settings/ai",
     "/api/settings/import", "/api/native/settings-import",
     "/api/settings/command-style", "/api/settings/chat",
-    "/api/settings/household", "/api/settings/shopping", "/api/settings/recipe", "/api/settings/icloud",
+    "/api/settings/household", "/api/settings/shopping", "/api/settings/recipe", "/api/settings/icloud", "/api/settings/manual-tests",
 })
 
 
@@ -278,6 +278,9 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
     elif path == "/api/settings/icloud":
         from declan.http import icloud_routes
         icloud_routes.handle_post(handler, body)
+    elif path == "/api/settings/manual-tests":
+        from declan.http import manual_tests_routes
+        manual_tests_routes.handle_post(handler, body)
     elif path == "/api/settings/shopping":
         from declan.http import shopping_routes
         shopping_routes.handle_post(handler, body)

@@ -1,0 +1,514 @@
+[
+  {
+    "id": "quick",
+    "title": "Every release",
+    "when": "About 20 minutes, after each update. Add the calendar event first, so its reminder comes while you test the rest.",
+    "tests": [
+      {
+        "id": "version",
+        "area": "Update",
+        "do": "Declan panel → Updates: check the version",
+        "expect": "The new release number. Home Assistant has the matching Declan integration and has been restarted if asked"
+      },
+      {
+        "id": "scripts-in-sync",
+        "area": "Update",
+        "do": "HA Audit page → Declan scripts",
+        "expect": "Every script you use says In sync. If not, apply or review it before testing"
+      },
+      {
+        "id": "running-sensor",
+        "area": "Update",
+        "do": "In Home Assistant, look at Declan 2.0 Running",
+        "expect": "On"
+      },
+      {
+        "id": "announcements-on",
+        "area": "Update",
+        "do": "Check Guest mode is off, then ask: \"Are announcements muted?\"",
+        "expect": "\"Calendar announcements are on\"",
+        "note": "Guest mode or a mute makes calendar tests fail for the wrong reason"
+      },
+      {
+        "id": "calendar-reminder",
+        "area": "Calendar",
+        "do": "Add a shared-calendar event 25 minutes from now with no location. Stay home",
+        "expect": "About 15 minutes before, Declan announces its name and start time, once",
+        "note": "Do this one first and carry on testing while you wait",
+        "if_it_fails": "Ask \"what's on my calendar today?\". If the event is missing, check the iCloud sign-in, the ticked calendars, and that Settings → Household → Morning briefing → Calendars has no old calendar.* names. If he reads it out, check that Announce calendar events is ticked and Home Assistant shows someone home. Skipped reminders are dropped, not said later."
+      },
+      {
+        "id": "wake-word",
+        "area": "Wake word",
+        "do": "Say \"Howzit Declan, what time is it?\" at all four satellites: Kitchen, Lounge, Master Bedroom, Utility Room",
+        "expect": "Each one wakes, answers aloud with the right time, and stops listening"
+      },
+      {
+        "id": "lights-on-off",
+        "area": "Lights",
+        "do": "\"Lights on\", then \"lights off\"",
+        "expect": "Only the room you're in changes. Snarky reply, no chip name"
+      },
+      {
+        "id": "music-basics",
+        "area": "Music",
+        "do": "\"Play jazz in the kitchen\", then \"pause\", \"resume\", \"stop the music\"",
+        "expect": "Plays in the kitchen only, and each command works"
+      },
+      {
+        "id": "welcome-action",
+        "area": "Welcome home",
+        "do": "Home Assistant → Developer tools → Actions: run declan_two.welcome with your name and a satellite",
+        "expect": "Declan says a welcome with your name on that satellite",
+        "note": "Tests Declan's half without leaving the house. Silent 23:00 to 07:00",
+        "if_it_fails": "Check the satellite name and the time, then Declan logs. If this works but nothing is said when you really get home, open the trace of your arrival automation in Home Assistant."
+      },
+      {
+        "id": "sexy-time-start",
+        "area": "Sexy Time",
+        "do": "In the master bedroom: \"sexy time\"",
+        "expect": "Fairy lights and queen lamp on, bedroom lamp off, mood spotlights pink, and music starts in that room at about 20%",
+        "note": "Wait 30 seconds. A cheeky reply alone is not a pass",
+        "if_it_fails": "Say \"play sexy time music in the master bedroom\". If that plays, open the Sexy Time script's trace in Home Assistant and read music_reply for the reason. If music_reply is empty, check Settings → Voice & learning → command style: anything stricter than \"any\" ignores the script's request."
+      },
+      {
+        "id": "sexy-time-end",
+        "area": "Sexy Time",
+        "do": "\"End sexy time\"",
+        "expect": "Music stops, bedroom lamp comes back on, mood spotlights go back to how they were"
+      },
+      {
+        "id": "timer",
+        "area": "Timers",
+        "do": "\"Set a test timer for 1 minute\", then \"stop\" when it rings",
+        "expect": "Counts down on the kiosk that heard you, rings, and stops"
+      },
+      {
+        "id": "shopping-add",
+        "area": "Shopping",
+        "do": "\"Add milk to the shopping list\", then \"what's on the shopping list?\"",
+        "expect": "Milk is read back and shows on the Shopping page"
+      },
+      {
+        "id": "conversation-dark",
+        "area": "Conversation",
+        "do": "\"It's dark in here\"",
+        "expect": "Lights come on in your room"
+      },
+      {
+        "id": "car-confirm",
+        "area": "Safety",
+        "do": "\"Start charging the car\", then say \"no\"",
+        "expect": "Asks first. Charging does not change"
+      },
+      {
+        "id": "good-night",
+        "area": "Good night",
+        "do": "\"Good night\" (do this last)",
+        "expect": "No confirmation asked. All lights go off"
+      }
+    ]
+  },
+  {
+    "id": "full",
+    "title": "Full test",
+    "when": "For bigger releases, or when something in that area changed.",
+    "tests": [
+      {
+        "id": "light-brightness",
+        "area": "Lights",
+        "do": "\"Set the kitchen lights to 40 percent\", then \"make them brighter\"",
+        "expect": "Goes to 40%, then up. \"Them\" is understood"
+      },
+      {
+        "id": "light-colours",
+        "area": "Lights",
+        "do": "\"Make the utility room spotlights red\", then \"warm white\"",
+        "expect": "Right lights, right colours"
+      },
+      {
+        "id": "light-zones",
+        "area": "Lights",
+        "do": "In the bedroom, turn each spotlight zone on and off by name: cupboards, bed, main light, mood lights",
+        "expect": "Only that zone changes"
+      },
+      {
+        "id": "light-unavailable",
+        "area": "Lights",
+        "do": "Ask for a light that's unplugged or unavailable",
+        "expect": "Short failure with the light's name only. Never claims it worked"
+      },
+      {
+        "id": "music-any",
+        "area": "Music",
+        "do": "\"Play some music\", with no artist or room",
+        "expect": "Something plays in the room you're in"
+      },
+      {
+        "id": "music-everywhere",
+        "area": "Music",
+        "do": "\"Play the Beatles everywhere\"",
+        "expect": "All speakers play together"
+      },
+      {
+        "id": "music-move",
+        "area": "Music",
+        "do": "\"Move the music to the bedroom\"",
+        "expect": "Moves, and the old room goes quiet"
+      },
+      {
+        "id": "music-controls",
+        "area": "Music",
+        "do": "\"Louder\", \"next song\", \"what song is this?\"",
+        "expect": "Each works and the song is right"
+      },
+      {
+        "id": "music-sleep",
+        "area": "Music",
+        "do": "\"Stop the music in 2 minutes\"",
+        "expect": "Fades out after 2 minutes"
+      },
+      {
+        "id": "music-ducking",
+        "area": "Music",
+        "do": "With music playing, ask for the weather",
+        "expect": "Music dips while he speaks, then returns to the same volume"
+      },
+      {
+        "id": "sexy-time-other-room",
+        "area": "Sexy Time",
+        "do": "Run \"sexy time\" and \"end sexy time\" from the lounge",
+        "expect": "Only lounge lights and lounge music change, and the lights go back afterwards"
+      },
+      {
+        "id": "sexy-time-playlist",
+        "area": "Sexy Time",
+        "do": "Settings → Spotify playlists → Sexy Time, then compare with what played",
+        "expect": "It was one you added or starred",
+        "note": "With none approved, the built-in playlist plays"
+      },
+      {
+        "id": "movie-start",
+        "area": "Routines",
+        "do": "\"Movie time\"",
+        "expect": "Screen comes down, projector on, music stops everywhere, lounge, kitchen and utility lights off, lightsaber pink"
+      },
+      {
+        "id": "movie-end",
+        "area": "Routines",
+        "do": "\"End movie time\"",
+        "expect": "Screen goes up and projector turns off. Lounge lights come to 20% only after dark"
+      },
+      {
+        "id": "good-morning",
+        "area": "Routines",
+        "do": "\"Good morning\"",
+        "expect": "Lounge wall lights on, dining room and utility spotlights at 10%, then the briefing if it hasn't been given today"
+      },
+      {
+        "id": "dinner",
+        "area": "Routines",
+        "do": "\"Dinner is served\"",
+        "expect": "Announcement is heard, dining room 30%, kitchen spots off, dinner music in the kitchen",
+        "note": "Takes about 20 seconds"
+      },
+      {
+        "id": "braai",
+        "area": "Routines",
+        "do": "\"Braai time\", then \"braai's over\"",
+        "expect": "Braai music, garden lights, rain check. Closing line at the end, and music keeps playing"
+      },
+      {
+        "id": "usual",
+        "area": "Routines",
+        "do": "Set a usual for the lounge, then say \"the usual\" there",
+        "expect": "The lounge's usual runs"
+      },
+      {
+        "id": "named-timers",
+        "area": "Timers",
+        "do": "\"Boerewors 2 minutes, chops 1 minute\", then \"how long on the chops?\"",
+        "expect": "Two named timers and the right time left"
+      },
+      {
+        "id": "reminder",
+        "area": "Timers",
+        "do": "\"Remind me in 2 minutes to check the oven\"",
+        "expect": "Speaks the reminder in the room you asked, until you say stop"
+      },
+      {
+        "id": "sunrise",
+        "area": "Timers",
+        "do": "From the bedroom, set a sunrise for 20 minutes' time",
+        "expect": "Lights brighten gradually, then good morning and quiet music. \"Stop\" ends it"
+      },
+      {
+        "id": "calendar-today",
+        "area": "Calendar",
+        "do": "\"What's on my calendar today?\"",
+        "expect": "Matches the shared iCloud calendar"
+      },
+      {
+        "id": "briefing",
+        "area": "Calendar",
+        "do": "\"What's my day look like?\"",
+        "expect": "Weather, bins if due, calendar, dinner and car, about 15 seconds"
+      },
+      {
+        "id": "intercom-room",
+        "area": "Intercom",
+        "do": "\"Tell the kitchen dinner's ready\"",
+        "expect": "Kitchen only: \"Message from…\" and the message",
+        "note": "Not between 23:00 and 07:00"
+      },
+      {
+        "id": "intercom-everyone",
+        "area": "Intercom",
+        "do": "\"Announce to everyone: testing\"",
+        "expect": "Every other satellite says it"
+      },
+      {
+        "id": "weather",
+        "area": "Questions",
+        "do": "\"What's the weather tomorrow?\" and \"is it a good day to hang the washing?\"",
+        "expect": "A real forecast and a yes, risky or no"
+      },
+      {
+        "id": "whos-home",
+        "area": "Questions",
+        "do": "\"Who's home?\"",
+        "expect": "Correct, and only says home or out"
+      },
+      {
+        "id": "car-status",
+        "area": "Questions",
+        "do": "\"Is the car charged?\" and \"is the car plugged in?\"",
+        "expect": "Matches the car and Pod Point"
+      },
+      {
+        "id": "camera",
+        "area": "Questions",
+        "do": "\"Was someone at the front door today?\"",
+        "expect": "Matches Frigate. If the camera is offline he says so"
+      },
+      {
+        "id": "find-phone",
+        "area": "Questions",
+        "do": "\"Ring Edd's phone\"",
+        "expect": "Edd's phone rings"
+      },
+      {
+        "id": "jokes",
+        "area": "Questions",
+        "do": "\"Tell me a joke\", \"another one\", \"what happened on this day?\"",
+        "expect": "Two different jokes, then an event with its year"
+      },
+      {
+        "id": "self-report",
+        "area": "Questions",
+        "do": "\"How are you, Declan?\"",
+        "expect": "Uptime, missed requests and AI spend"
+      },
+      {
+        "id": "where-is-it",
+        "area": "Memory",
+        "do": "\"I put the test parcel in the safe\", then \"where is the test parcel?\"",
+        "expect": "\"The safe\". Afterwards say \"forget the test parcel\""
+      },
+      {
+        "id": "pantry",
+        "area": "Pantry",
+        "do": "\"We've got 2 tins of test beans\", then \"used a tin of test beans\" and \"how many tins of test beans have we got?\"",
+        "expect": "One left. Afterwards say \"stop counting test beans\""
+      },
+      {
+        "id": "shopping-page",
+        "area": "Shopping",
+        "do": "Tick milk off on the Shopping page on a phone, then clear the basket",
+        "expect": "Goes to In the basket, then disappears. Aisles look right"
+      },
+      {
+        "id": "recipe-steps",
+        "area": "Recipes",
+        "do": "\"Show me the banana bread recipe\", \"next step\", \"how much flour?\", \"close the recipe\"",
+        "expect": "Shows on the kiosk that heard you and follows along",
+        "note": "Use any recipe you have"
+      },
+      {
+        "id": "dinner-plan",
+        "area": "Recipes",
+        "do": "\"What's for dinner tonight?\"",
+        "expect": "Matches the Paprika meal plan"
+      },
+      {
+        "id": "ask-which-lamp",
+        "area": "Conversation",
+        "do": "\"Switch the lamp on\" where there are two lamps, then answer his question",
+        "expect": "Asks which one and hears your answer without the wake word"
+      },
+      {
+        "id": "open-question",
+        "area": "Conversation",
+        "do": "\"Where is Peru?\"",
+        "expect": "One short sentence"
+      },
+      {
+        "id": "my-usual",
+        "area": "Who's talking",
+        "do": "You and Edd each say \"my usual\"",
+        "expect": "Each gets their own",
+        "note": "Set one up for each of you first"
+      },
+      {
+        "id": "guest-mode",
+        "area": "Guests",
+        "do": "Turn Guest mode on. Ask \"who's home?\", then \"lights on\"",
+        "expect": "First is refused with cheek, second works"
+      },
+      {
+        "id": "guest-wifi",
+        "area": "Guests",
+        "do": "\"What's the Wi-Fi password?\" Then turn Guest mode off",
+        "expect": "Reads out the guest Wi-Fi"
+      },
+      {
+        "id": "homelab-confirm",
+        "area": "Safety",
+        "do": "Ask for a Homelab routine, then say \"no\"",
+        "expect": "Asks first and nothing runs"
+      },
+      {
+        "id": "heating",
+        "area": "Heating",
+        "do": "Settings → Household → Heating: hold, then back to schedule",
+        "expect": "The Hive follows within a minute or so each time"
+      },
+      {
+        "id": "renewals",
+        "area": "Renewals",
+        "do": "\"What is due for renewal?\"",
+        "expect": "A list that agrees with 20i, and QuickBooks still connected"
+      },
+      {
+        "id": "christmas",
+        "area": "Christmas",
+        "do": "\"How many sleeps till Christmas?\"",
+        "expect": "Right number",
+        "note": "Christmas mode runs 1 December to 2 January"
+      },
+      {
+        "id": "panel-settings",
+        "area": "Panel",
+        "do": "Open every Settings section and History on your phone",
+        "expect": "All load, your settings are still there, and today's requests are listed"
+      }
+    ]
+  },
+  {
+    "id": "timed",
+    "title": "Out, evening and morning",
+    "when": "Needs someone to leave the house, or a certain time of day.",
+    "tests": [
+      {
+        "id": "arrive-welcome",
+        "area": "Arriving home",
+        "do": "One of you goes out for more than 10 minutes, then comes home between 07:00 and 23:00",
+        "expect": "Welcome by name on the entrance satellite",
+        "note": "Tests your arrival automation, the half the Actions test can't",
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+      },
+      {
+        "id": "arrive-theme",
+        "area": "Arriving home",
+        "do": "Same trip, with Guest mode off and no music in the entrance room",
+        "expect": "Your theme plays once, about 20 seconds after your phone shows home",
+        "note": "Won't repeat within 30 minutes",
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+      },
+      {
+        "id": "arrive-overlap",
+        "area": "Arriving home",
+        "do": "Listen to the two together",
+        "expect": "Welcome and theme don't cut each other off",
+        "note": "Both use the satellite's announcement",
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+      },
+      {
+        "id": "arrive-together",
+        "area": "Arriving home",
+        "do": "Next trip: both of you come home together",
+        "expect": "One welcome with both names",
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+      },
+      {
+        "id": "event-with-drive",
+        "area": "Calendar",
+        "do": "Add an event with a real address 2 hours ahead",
+        "expect": "Reminder comes at drive time plus 15 minutes, then \"time to go\" at leaving time",
+        "note": "Needs Waze Travel Time in Home Assistant"
+      },
+      {
+        "id": "all-day-event",
+        "area": "Calendar",
+        "do": "Add an all-day event for tomorrow",
+        "expect": "Announced at 19:00 tonight and 07:00 tomorrow"
+      },
+      {
+        "id": "bin-night",
+        "area": "Calendar",
+        "do": "On the evening before a collection",
+        "expect": "At 19:00 he says which bins go out"
+      },
+      {
+        "id": "nobody-home",
+        "area": "Calendar",
+        "do": "Both be out when an event is due",
+        "expect": "Nothing is announced, and it isn't said late when you return"
+      },
+      {
+        "id": "morning-face",
+        "area": "Morning",
+        "do": "Walk past a kiosk between 07:00 and 12:00",
+        "expect": "Greets you by name with calendar and weather, and offers music. Once per person per day"
+      },
+      {
+        "id": "morning-music",
+        "area": "Morning",
+        "do": "Answer \"yes\" to the music offer",
+        "expect": "Music plays everywhere"
+      },
+      {
+        "id": "quiet-volume",
+        "area": "Quiet hours",
+        "do": "After 23:00, ask something at a satellite",
+        "expect": "Quieter than in the daytime, if a quiet-hours volume is set"
+      },
+      {
+        "id": "quiet-intercom",
+        "area": "Quiet hours",
+        "do": "After 23:00: \"Tell the kitchen testing\"",
+        "expect": "Refuses"
+      },
+      {
+        "id": "quiet-ends",
+        "area": "Quiet hours",
+        "do": "After 07:00, ask something again",
+        "expect": "Volume is back to normal"
+      },
+      {
+        "id": "restart",
+        "area": "Restart",
+        "do": "Restart Declan's container, then repeat the wake word and a light",
+        "expect": "Works again, and settings and lists are intact",
+        "note": "Check monthly, not every release"
+      },
+      {
+        "id": "down-alert",
+        "area": "Restart",
+        "do": "Stop Declan for 4 minutes, then start him",
+        "expect": "Phone alert after about 3 minutes, then one saying he's back",
+        "note": "Check monthly"
+      }
+    ]
+  }
+]

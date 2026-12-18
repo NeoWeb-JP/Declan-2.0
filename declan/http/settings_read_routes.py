@@ -12,6 +12,7 @@ ROUTES = frozenset({
     "/api/settings/shopping",
     "/api/settings/recipe",
     "/api/settings/icloud",
+    "/api/settings/manual-tests",
 })
 
 
@@ -57,6 +58,9 @@ def dispatch(handler, *, diagnostics, history,
     elif path == "/api/settings/icloud":
         from declan.http import icloud_routes
         icloud_routes.handle_get(handler)
+    elif path == "/api/settings/manual-tests":
+        from declan.http import manual_tests_routes
+        manual_tests_routes.handle_get(handler)
     elif path == "/api/settings/shopping":
         from declan.http import shopping_routes
         shopping_routes.handle_get(handler)

@@ -24,7 +24,7 @@ def enforce_access(handler, *, ingress, token):
                              "/api/settings/music",
                              "/api/settings/command-style", "/api/settings/chat",
                              "/api/settings/household", "/api/settings/shopping", "/api/settings/recipe",
-                             "/api/settings/icloud"}
+                             "/api/settings/icloud", "/api/settings/manual-tests"}
             and len(token) >= 32
             and secrets.compare_digest(supplied.encode(), f"Bearer {token}".encode())
         )
