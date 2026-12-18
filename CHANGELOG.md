@@ -4,6 +4,12 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Manual tests on the Updates page.** Under the installer, Updates now lists the tests to run in the house after a release: **Every release** (16 quick ones), **Full test** (47) and **Out, evening and morning** (15, such as arriving home and bin night). Each says what to say or do and what should happen. Press **Pass**, **Fail** or **Skip**; press it again to undo.
+  - A failed test has a box for what went wrong, and for calendar reminders, welcomes and Sexy Time it says where to look. **Copy failures** copies them all, ready to paste into an issue or a chat.
+  - Results are kept per release in Declan's data folder (so they survive updates, and are the same on your phone and computer). A new release starts with a clean list, and a test that failed last time says so.
+  - The list ships with each release in `declan/updates/manual_tests.json`: a new feature adds its test there. Nothing on this page runs a test or controls the house.
+  - **Manual steps:** update the Declan 2.0 integration and restart Home Assistant.
+
 - **Entrance themes wait until you're out of the car.** A phone joins the home Wi-Fi before you've even parked, so the theme now plays 20 seconds after Home Assistant says someone is home. Change it in Settings → Household → Entrance themes → **Wait before playing** (0 to 300 seconds). If they leave again before then, or music starts in the entrance room, Guest mode comes on or quiet hours begin during the wait, it's dropped, not played later.
   - **Manual steps:** update the Declan 2.0 integration.
 
