@@ -119,7 +119,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "What reminders do I have?", "cancel the bins reminder", "cancel my reminders"
 
 **Shopping and to-do lists** (Home Assistant's own lists, so they're on your phones too):
-- "Add milk and eggs to the shopping list", "put bread on the list"
+- "Add milk and eggs to the shopping list", "put bread on the list", "add two tins of beans to the shopping list" (adding more adds up)
 - "What's on the shopping list?", "what do we need?"
 - "Take milk off the list", "tick off eggs"
 - "Add call the plumber to my to-do list", "read me the to-do list"

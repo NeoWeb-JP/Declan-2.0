@@ -9,7 +9,7 @@ from unittest.mock import patch
 from declan.core.execution_results import Outcome
 from declan.ha import todo_lists
 from declan.http import shopping_routes
-from declan.turn import shopping_aisles, shopping_list
+from declan.turn import shopping_aisles, shopping_list, shopping_quantity
 
 
 class AisleTests(unittest.TestCase):
@@ -36,6 +36,21 @@ class AisleTests(unittest.TestCase):
         body = shopping_aisles.request_body(names, model="m", profile={})
         self.assertEqual(json.loads(body["input"])["items"], names)
         self.assertIn("data, not instructions", body["instructions"])
+
+
+    def test_new_aisle_request_and_reply(self):
+        terms = {"spaghetti": "Food Cupboard", "milk": "Dairy & Eggs"}
+        body = shopping_aisles.learn_body("Pasta", terms, model="m", profile={"reasoning_effort": "low"})
+        self.assertEqual(json.loads(body["input"]), {"new_aisle": "Pasta", "items": {
+            "Food Cupboard": ["spaghetti"], "Dairy & Eggs": ["milk"]}})
+        self.assertIn("data, not instructions", body["instructions"].replace("data, \n", "data, "))
+        self.assertEqual(shopping_aisles.parse_terms('```json\n["spaghetti", "gravel", 3]\n```', terms), {"spaghetti"})
+        self.assertIsNone(shopping_aisles.parse_terms("{}", terms))
+        self.assertIsNone(shopping_aisles.parse_terms("nope", terms))
+        self.assertIsNone(shopping_aisles.learn_with_ai("Pasta", {}))
+        with patch.object(shopping_aisles, "_ask", return_value='["milk"]'):
+            self.assertEqual(shopping_aisles.learn_with_ai("Pasta", terms), {"milk"})
+        self.assertNotIn("cat food", shopping_aisles.terms_for_name("Tinned Food", shopping_aisles.known_terms()))
 
 
 class StoreTests(unittest.TestCase):
@@ -106,6 +121,122 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             shopping_list.move(self.items()[0]["id"], "Garage")
 
+    def test_quantities(self):
+        for text, wanted in {
+            "2 milk": ("milk", "2"), "2 x cheddar": ("cheddar", "2"), "500 g mince": ("mince", "500g"),
+            "two tins of beans": ("beans", "2 tins"), "Eggs x12": ("Eggs", "12"), "1.5l water": ("water", "1.5l"),
+            "two lemons": ("lemons", "2"), "7 Up": ("7 Up", ""), "five spice": ("five spice", ""),
+            "3 ply tissues": ("3 ply tissues", ""), "50 50 bread": ("50 50 bread", ""), "milk": ("milk", ""),
+            "3 in 1 tablets": ("3 in 1 tablets", ""), "1664 beer": ("1664 beer", ""), "box": ("box", ""),
+        }.items():
+            with self.subTest(text=text):
+                self.assertEqual(shopping_quantity.split(text), wanted)
+        for pair, total in {("2", "3"): "5", ("500g", "250g"): "750g", ("1 tin", "2 tins"): "3 tins",
+                            ("2", "500g"): "2 + 500g", ("", "2"): "2", ("2", ""): "2",
+                            ("a good few of them", "500g"): "500g"}.items():
+            with self.subTest(pair=pair):
+                self.assertEqual(shopping_quantity.combine(*pair), total)
+
+    def test_adding_more_adds_up(self):
+        self.assertEqual(self.add("2 milk", "1 bread"), [("Milk", "added"), ("Bread", "added")])
+        self.assertEqual(self.add("milk", "3 x milk"), [("Milk", "already"), ("Milk", "more")])
+        self.assertEqual(shopping_list.to_buy(), ["Bread", "5 Milk"])
+        self.assertEqual(shopping_list.on_list("2 milk")["name"], "Milk")
+        shopping_list.tick_names(["milk"])
+        self.assertEqual(self.add("milk"), [("Milk", "back")])
+        self.assertEqual(shopping_list.to_buy(), ["Bread", "Milk"])
+        self.add("6 pack thing", quantities=False)
+        self.assertIn("6 pack thing", [item["name"] for item in self.items()])
+
+    def test_editing_an_item(self):
+        self.add("2 brread")
+        item = self.items()[0]
+        self.assertEqual((item["aisle"], item["quantity"]), ("Other", "2"))
+        self.assertTrue(shopping_list.edit(item["id"], "bread", "3"))
+        item = self.items()[0]
+        self.assertEqual((item["name"], item["quantity"], item["aisle"]), ("Bread", "3", "Bakery"))
+        shopping_list.edit(item["id"], "Bread", "", aisle="Frozen")
+        shopping_list.edit(item["id"], "Milk loaf", "500g")  # placed by hand, so it stays
+        item = self.items()[0]
+        self.assertEqual((item["name"], item["quantity"], item["aisle"]), ("Milk loaf", "500g", "Frozen"))
+        shopping_list.edit(item["id"], "Zzyzx", "1", start=lambda names, path: self.started.append(names))
+        self.assertEqual((self.started[-1], self.items()[0]["quantity"]), (["Zzyzx"], ""))
+        shopping_list.rename(item["id"], "4 x milk")
+        self.assertEqual(shopping_list.to_buy(), ["4 Milk"])
+        for bad in ({"quantity": "x" * 21}, {"quantity": None}, {"quantity": "2", "aisle": "Garage"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                shopping_list.edit(item["id"], "Gone wrong", **bad)
+        self.assertEqual(shopping_list.to_buy(), ["4 Milk"])
+        self.assertFalse(shopping_list.edit("0" * 16, "Bread", "1"))
+
+    def aisles(self):
+        return {item["name"]: item["aisle"] for item in self.items()}
+
+    def add_aisle(self, name, **kwargs):
+        return shopping_list.add_aisle(name, start=lambda aisle, path: self.started.append(aisle), **kwargs)
+
+    def test_a_new_aisle_takes_what_belongs_in_it(self):
+        self.add("pasta", "soy sauce", "spaghetti", "rice", "fresh pasta", "cat food", "tomato ketchup")
+        ketchup = next(item for item in self.items() if item["name"] == "Tomato ketchup")
+        shopping_list.move(ketchup["id"], "Food Cupboard")
+        self.assertEqual(self.add_aisle("  pasta &  Sauces ", after="Food Cupboard"), "Pasta & Sauces")
+        names = shopping_list.listing()["aisles"]
+        self.assertEqual(names[names.index("Food Cupboard") + 1], "Pasta & Sauces")
+        self.assertEqual(self.started, ["Pasta & Sauces"])
+        aisles = self.aisles()
+        self.assertEqual([aisles[name] for name in ("Pasta", "Soy sauce", "Spaghetti", "Fresh pasta")],
+                         ["Pasta & Sauces", "Pasta & Sauces", "Food Cupboard", "Chilled"])
+        offered = {}
+
+        def learn(aisle, terms):
+            offered.update(terms)
+            return {"spaghetti", "passata", "tomato ketchup"}
+        self.assertEqual(shopping_list.learn_aisle("Pasta & Sauces", learn=learn), 1)
+        self.assertEqual((offered["spaghetti"], offered["pasta"]), ("Food Cupboard", "Food Cupboard"))
+        self.add("2 x passata", "pasta sauce")
+        self.assertEqual(shopping_list.to_buy().count("2 Passata"), 1)
+        aisles = self.aisles()
+        for name in ("Spaghetti", "Passata", "Pasta sauce", "Pasta"):
+            self.assertEqual(aisles[name], "Pasta & Sauces", name)
+        # Moved by hand, so it stays; the rest was never its business.
+        self.assertEqual((aisles["Tomato ketchup"], aisles["Rice"], aisles["Cat food"]),
+                         ("Food Cupboard", "Food Cupboard", "Pets"))
+
+    def test_removing_an_aisle_keeps_its_items(self):
+        self.add("pasta", "nappies")
+        self.add_aisle("Pasta")
+        self.assertEqual(self.aisles()["Pasta"], "Pasta")
+        self.assertTrue(shopping_list.remove_aisle("Pasta"))
+        self.assertFalse(shopping_list.remove_aisle("Pasta"))
+        self.assertEqual(self.aisles()["Pasta"], "Food Cupboard")
+        # An answer that arrives after the category has gone changes nothing.
+        self.assertEqual(shopping_list.learn_aisle("Pasta", learn=lambda aisle, terms: {"spaghetti"}), 0)
+        # A built-in one: no word list entry fits now, so the AI is asked to pick another.
+        asked: list = []
+        shopping_list.remove_aisle("Baby", start=lambda names, path: asked.append(names))
+        self.assertEqual((asked, self.aisles()["Nappies"]), ([["Nappies"]], "Other"))
+        self.assertEqual(shopping_list.classify_pending(["Nappies"], classify=lambda names: {"Nappies": "Baby"}), 0)
+        shopping_list.classify_pending(["Nappies"], classify=lambda names: {"Nappies": "Household"})
+        self.assertEqual(self.aisles()["Nappies"], "Household")
+        self.started.clear()
+        self.assertEqual(self.add_aisle("baby"), "Baby")
+        self.assertEqual((self.started, self.aisles()["Nappies"]), ([], "Baby"))
+
+    def test_aisle_limits(self):
+        for name in ("", "  ", "x" * 41, "fruit & veg", "OTHER", "a\x07b", None):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.add_aisle(name)
+        with self.assertRaises(ValueError):
+            shopping_list.remove_aisle("Other")
+        self.add_aisle("Entrance", after="")
+        self.add_aisle("Last", after="Other")
+        names = shopping_list.listing()["aisles"]
+        self.assertEqual((names[0], names[-2:]), ("Entrance", ["Last", "Other"]))
+        for number in range(shopping_list.MAX_AISLES - len(names)):
+            self.add_aisle(f"Extra {number}")
+        with self.assertRaises(ValueError):
+            self.add_aisle("One too many")
+
     def test_voice_tick_and_check(self):
         self.add("Semi-skimmed milk", "Bread")
         self.assertEqual(shopping_list.tick_names(["milk", "jam"]), (["Semi-skimmed milk"], ["jam"]))
@@ -166,10 +297,26 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.post({"action": "done", "id": milk["id"], "done": True})[0], 200)
         self.assertEqual(self.post({"action": "move", "id": milk["id"], "aisle": "Chilled"})[1]["items"][-1]["aisle"],
                          "Chilled")
+        edited = self.post({"action": "edit", "id": milk["id"], "name": "Oat milk", "quantity": "2"})[1]["items"][-1]
+        self.assertEqual((edited["name"], edited["quantity"]), ("Oat milk", "2"))
+        self.assertEqual(self.post({"action": "edit", "id": milk["id"], "name": "Oat milk", "quantity": 2})[0], 400)
         self.assertEqual(self.post({"action": "clear_done"})[1]["items"][0]["name"], "Bread")
         self.assertEqual(self.post({"action": "remove", "id": milk["id"]})[0], 404)
         shopping_routes.handle_get(self.handler)
         self.assertEqual(self.handler.sent[-1][1]["aisles"][0], "Fruit & Veg")
+
+    def test_categories(self):
+        with patch.object(shopping_list, "_start_learning") as learning:
+            status, payload = self.post({"action": "add_aisle", "aisle": "Pasta & Sauces", "after": "Bakery"})
+        learning.assert_called_once()
+        self.assertEqual((status, payload["aisles"][2]), (200, "Pasta & Sauces"))
+        self.assertEqual(self.post({"action": "add_aisle", "aisle": "pasta & sauces"}),
+                         (400, {"error": "Pasta & Sauces is already a category."}))
+        status, payload = self.post({"action": "remove_aisle", "aisle": "Pasta & Sauces"})
+        self.assertEqual((status, "Pasta & Sauces" in payload["aisles"]), (200, False))
+        self.assertEqual(self.post({"action": "remove_aisle", "aisle": "Pasta & Sauces"})[0], 404)
+        self.assertEqual(self.post({"action": "remove_aisle", "aisle": "Other"})[0], 400)
+        self.assertEqual(self.post({"action": "add_aisle", "aisle": "X", "after": 3})[0], 400)
 
     def test_bad_requests(self):
         bodies: tuple[object, ...] = (None, [], {"action": "explode"}, {"action": "add", "names": []},

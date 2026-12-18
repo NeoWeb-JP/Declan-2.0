@@ -3,7 +3,9 @@
 GET returns the list. POST takes one change and returns the list after it:
 {"action": "add", "names": [...], "added_by": "Edd"}, {"action": "done", "id": ..., "done": true},
 {"action": "remove", "id": ...}, {"action": "rename", "id": ..., "name": ...},
-{"action": "move", "id": ..., "aisle": ...} or {"action": "clear_done"}.
+{"action": "edit", "id": ..., "name": ..., "quantity": "2", "aisle": ... (only to change it)},
+{"action": "move", "id": ..., "aisle": ...}, {"action": "clear_done"},
+{"action": "add_aisle", "aisle": ..., "after": ...} or {"action": "remove_aisle", "aisle": ...}.
 """
 import re
 import sqlite3
@@ -15,8 +17,11 @@ _SHAPES = {
     "done": ({"action", "id", "done"}, set()),
     "remove": ({"action", "id"}, set()),
     "rename": ({"action", "id", "name"}, set()),
+    "edit": ({"action", "id", "name", "quantity"}, {"aisle"}),
     "move": ({"action", "id", "aisle"}, set()),
     "clear_done": ({"action"}, set()),
+    "add_aisle": ({"action", "aisle"}, {"after"}),
+    "remove_aisle": ({"action", "aisle"}, set()),
 }
 
 
@@ -41,7 +46,7 @@ def _valid(body):
         return False
     if "done" in body and type(body["done"]) is not bool:
         return False
-    return all(key not in body or isinstance(body[key], str) for key in ("name", "aisle", "added_by"))
+    return all(key not in body or isinstance(body[key], str) for key in ("name", "aisle", "added_by", "after", "quantity"))
 
 
 def handle_post(handler, body):
@@ -60,8 +65,18 @@ def handle_post(handler, body):
             found = shopping_list.remove(body["id"])
         elif action == "rename":
             found = shopping_list.rename(body["id"], body["name"])
+        elif action == "edit":
+            found = shopping_list.edit(body["id"], body["name"], body["quantity"], aisle=body.get("aisle"))
         elif action == "move":
             found = shopping_list.move(body["id"], body["aisle"])
+        elif action == "add_aisle":
+            shopping_list.add_aisle(body["aisle"], after=body.get("after"))
+            found = True
+        elif action == "remove_aisle":
+            if not shopping_list.remove_aisle(body["aisle"]):
+                handler.send_json(404, {"error": "That category has already gone.", **shopping_list.listing()})
+                return
+            found = True
         else:
             shopping_list.clear_done()
             found = True

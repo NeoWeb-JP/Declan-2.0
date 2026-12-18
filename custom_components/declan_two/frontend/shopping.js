@@ -14,6 +14,8 @@ class DeclanShoppingPanel extends HTMLElement {
     this._error = '';
     this._busy = false;
     this._editing = null;
+    this._draft = null;
+    this._managing = false;
     this._timer = null;
     this._wake = null;
     this._onVisible = () => this._visibilityChanged();
@@ -36,7 +38,7 @@ class DeclanShoppingPanel extends HTMLElement {
 
   connectedCallback() {
     document.addEventListener('visibilitychange', this._onVisible);
-    this._timer = setInterval(() => { if (!document.hidden && !this._busy && !this._editing) this._load(); }, REFRESH_MS);
+    this._timer = setInterval(() => { if (!document.hidden && !this._busy && !this._editing && !this._managing) this._load(); }, REFRESH_MS);
     this._keepAwake();
   }
 
@@ -49,7 +51,7 @@ class DeclanShoppingPanel extends HTMLElement {
 
   _visibilityChanged() {
     if (document.hidden) return;
-    this._load();
+    if (!this._editing) this._load();
     this._keepAwake();
   }
 
@@ -125,24 +127,111 @@ class DeclanShoppingPanel extends HTMLElement {
     this._send({action: 'clear_done'}, (list) => { list.items = list.items.filter((item) => !item.done); });
   }
 
+  _open(id) {
+    const item = this._list.items.find((row) => row.id === id);
+    const close = this._editing === id || !item;
+    this._editing = close ? null : id;
+    this._draft = close ? null : {name: item.name, quantity: item.quantity || '', aisle: item.aisle};
+    this._error = '';
+    this._render();
+  }
+
+  // − and + on the number at the start: 2 → 3, 500g → 600g, 2 tins → 3 tins. Nothing typed counts as one.
+  _step(quantity, up) {
+    const found = /^(\d+(?:\.\d+)?)(\s*)(.*)$/.exec(quantity.trim());
+    if (!found) return quantity.trim() ? quantity : (up ? '2' : '');
+    const [, number, space, unit] = found;
+    const size = /^(g|ml)$/i.test(unit) ? 100 : 1;
+    const next = Math.round((Number(number) + (up ? size : -size)) * 100) / 100;
+    return next > 0 ? `${next}${space}${unit}` : quantity;
+  }
+
+  async _save() {
+    const id = this._editing;
+    const item = this._list.items.find((row) => row.id === id);
+    const name = this._draft.name.trim().replace(/\s+/g, ' ');
+    if (!item || !name) return;
+    const change = {action: 'edit', id, name, quantity: this._draft.quantity.trim().replace(/\s+/g, ' ')};
+    if (this._draft.aisle !== item.aisle) change.aisle = this._draft.aisle;
+    await this._send(change);
+    if (this._error || this._editing !== id) return;
+    this._editing = null;
+    this._draft = null;
+    this._render();
+  }
+
+  _editor(item) {
+    const draft = this._draft;
+    const aisles = this._list.aisles.map((aisle) => `<option${aisle === draft.aisle ? ' selected' : ''}>${escapeHtml(aisle)}</option>`).join('');
+    return `
+        <form class="edit" autocomplete="off">
+          <label><span class="label">Item</span><input name="edit-name" data-draft="name" type="text" maxlength="80" required value="${escapeHtml(draft.name)}"></label>
+          <div class="field"><label class="label" for="edit-quantity">Quantity</label>
+            <span class="stepper"><button type="button" data-step="down" aria-label="Less">−</button>
+            <input id="edit-quantity" name="edit-quantity" data-draft="quantity" type="text" maxlength="20" placeholder="1" value="${escapeHtml(draft.quantity)}">
+            <button type="button" data-step="up" aria-label="More">+</button></span></div>
+          <label><span class="label">Category</span><select name="edit-aisle" data-draft="aisle">${aisles}</select></label>
+          <p class="hint">A quantity can be a number or an amount, like 500g. Declan remembers the category you pick for next time.</p>
+          <div class="actions"><button type="submit">Save</button>
+            <button type="button" class="delete" data-remove="${escapeHtml(item.id)}">Remove</button></div>
+        </form>`;
+  }
+
+  _quantity(item) {
+    if (!item.quantity) return '';
+    return `<span class="quantity">${escapeHtml(item.quantity)}${/^\d+$/.test(item.quantity) ? ' ×' : ''}</span>`;
+  }
+
   _row(item) {
     const editing = this._editing === item.id;
-    const aisles = (this._list.aisles || []).map((aisle) => `<option${aisle === item.aisle ? ' selected' : ''}>${escapeHtml(aisle)}</option>`).join('');
     return `
       <li class="item${item.done ? ' done' : ''}">
         <button class="tick" data-toggle="${escapeHtml(item.id)}" aria-pressed="${item.done}" aria-label="${item.done ? 'Take out of basket' : 'In the basket'}: ${escapeHtml(item.name)}">
           <span class="box" aria-hidden="true">${item.done ? '✓' : ''}</span>
-          <span class="name">${escapeHtml(item.name)}</span>
+          ${this._quantity(item)}<span class="name">${escapeHtml(item.name)}</span>
           ${item.added_by && !item.done ? `<span class="who">${escapeHtml(item.added_by)}</span>` : ''}
         </button>
-        <button class="more" data-edit="${escapeHtml(item.id)}" aria-expanded="${editing}" aria-label="Change ${escapeHtml(item.name)}">⋯</button>
-        ${editing ? `
-        <div class="edit">
-          <label>Aisle <select data-move="${escapeHtml(item.id)}">${aisles}</select></label>
-          <button class="delete" data-remove="${escapeHtml(item.id)}">Remove</button>
-        </div>
-        <p class="hint">Declan remembers the aisle you pick for next time.</p>` : ''}
+        <button class="more" data-edit="${escapeHtml(item.id)}" aria-expanded="${editing}" aria-label="Change ${escapeHtml(item.name)}">✎</button>
+        ${editing ? this._editor(item) : ''}
       </li>`;
+  }
+
+  async _addAisle() {
+    const input = this.shadowRoot.querySelector('input[name="category"]');
+    const after = this.shadowRoot.querySelector('select[name="after"]');
+    const aisle = input.value.trim().replace(/\s+/g, ' ');
+    if (!aisle) return;
+    await this._send({action: 'add_aisle', aisle, after: after.value});
+    if (this._error) return;
+    this.shadowRoot.querySelector('input[name="category"]').value = '';
+    // Declan may move more items in once he has worked out what belongs there.
+    setTimeout(() => { if (this.isConnected && !this._busy && !this._editing) this._load(); }, 8000);
+  }
+
+  _removeAisle(aisle) {
+    const count = this._list.items.filter((item) => item.aisle === aisle).length;
+    const items = count ? ` Its ${count} item${count === 1 ? ' stays' : 's stay'} on the list and Declan sorts ${count === 1 ? 'it' : 'them'} again.` : '';
+    if (!confirm(`Remove the ${aisle} category?${items}`)) return;
+    this._send({action: 'remove_aisle', aisle});
+  }
+
+  _categories() {
+    if (!this._managing || !this._list) return '';
+    const aisles = this._list.aisles.filter((aisle) => aisle !== 'Other');
+    const places = aisles.map((aisle, index) => `<option value="${escapeHtml(aisle)}"${index === aisles.length - 1 ? ' selected' : ''}>After ${escapeHtml(aisle)}</option>`).join('');
+    return `
+      <section class="categories">
+        <h2>Categories</h2>
+        <form class="new-category" autocomplete="off">
+          <input name="category" type="text" maxlength="40" enterkeyhint="done" placeholder="New category (Pasta &amp; Sauces)" aria-label="New category">
+          <select name="after" aria-label="Where it goes in the shop"><option value="">First</option>${places}</select>
+          <button type="submit">Add</button>
+        </form>
+        <p class="note">They're in the order you walk the shop. Declan moves the right items into a new one, which can take a few seconds.</p>
+        <ul>${aisles.map((aisle) => `
+          <li class="category"><span class="name">${escapeHtml(aisle)}</span><button class="delete" data-remove-aisle="${escapeHtml(aisle)}" aria-label="Remove ${escapeHtml(aisle)}">Remove</button></li>`).join('')}
+        </ul>
+      </section>`;
   }
 
   _body() {
@@ -178,6 +267,9 @@ class DeclanShoppingPanel extends HTMLElement {
     const focused = this.shadowRoot.activeElement && this.shadowRoot.activeElement.name === 'item';
     const draft = this.shadowRoot.querySelector('input[name="item"]');
     const typed = draft ? draft.value : '';
+    const category = this.shadowRoot.querySelector('input[name="category"]');
+    const place = this.shadowRoot.querySelector('select[name="after"]');
+    const kept = category && {name: category.value, after: place.value, focused: this.shadowRoot.activeElement === category};
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
@@ -209,21 +301,42 @@ class DeclanShoppingPanel extends HTMLElement {
         .name { flex: 1; }
         .who { font-size: 12px; color: var(--secondary-text-color); }
         .more { width: 48px; min-height: 56px; border: 0; background: none; color: var(--secondary-text-color); font-size: 22px; }
-        .edit { flex-basis: 100%; display: flex; gap: 10px; align-items: center; padding: 0 14px 4px 54px; box-sizing: border-box; }
-        .edit select { font-size: 16px; padding: 8px; border-radius: 8px; margin-left: 6px; }
-        .delete { margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--error-color, #db4437);
+        .quantity { flex: none; font-weight: 600; color: var(--primary-color); }
+        .done .quantity { color: var(--secondary-text-color); }
+        form.edit { flex: 1 1 100%; width: 100%; min-width: 0; flex-direction: column; gap: 10px; margin: 0; padding: 4px 14px 14px; box-sizing: border-box; }
+        .edit label, .edit .field { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+        .edit .label { flex: none; width: 68px; }
+        .edit input, .edit select { flex: 1; min-width: 0; box-sizing: border-box; font-size: 16px; min-height: 44px; padding: 8px 10px;
+          border-radius: 8px; border: 1px solid var(--divider-color); background: var(--primary-background-color); color: inherit; }
+        .edit .stepper button { flex: none; }
+        .stepper { flex: 1; display: flex; gap: 6px; min-width: 0; }
+        .stepper input { text-align: center; }
+        .edit .stepper button { width: 48px; min-height: 44px; padding: 0; font-size: 22px; border: 1px solid var(--divider-color);
+          background: var(--secondary-background-color); color: var(--primary-text-color); }
+        .actions { display: flex; gap: 10px; }
+        button.delete, .edit button.delete { margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--error-color, #db4437);
           background: none; color: var(--error-color, #db4437); font-size: 15px; }
-        .hint { flex-basis: 100%; margin: 0; padding: 0 14px 10px 54px; font-size: 12px; color: var(--secondary-text-color); }
+        .hint { margin: 0; font-size: 12px; color: var(--secondary-text-color); }
+        header .manage { font: inherit; font-size: 14px; min-height: 40px; padding: 0 12px; border-radius: 8px;
+          border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; }
+        .new-category { flex-wrap: wrap; padding: 4px 14px 0; margin-bottom: 8px; }
+        .new-category input { flex: 1 1 100%; box-sizing: border-box; }
+        .new-category select { flex: 1; min-width: 0; font-size: 16px; padding: 8px; border-radius: 10px;
+          border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; }
+        .note { margin: 0; padding: 0 14px 10px; font-size: 13px; color: var(--secondary-text-color); }
+        .category { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 14px;
+          border-top: 1px solid var(--divider-color); font-size: 17px; }
         .basket { opacity: .9; }
         .clear { display: block; width: calc(100% - 28px); margin: 10px 14px 14px; background: var(--secondary-background-color);
           color: var(--primary-text-color); border: 1px solid var(--divider-color); }
         .empty { text-align: center; color: var(--secondary-text-color); padding: 32px 12px; font-size: 16px; }
       </style>
-      <header><span class="menu"></span><h1>Shopping</h1>${left === null ? '' : `<span class="count">${left} to get</span>`}</header>
+      <header><span class="menu"></span><h1>Shopping</h1>${left === null ? '' : `<span class="count">${left} to get</span>`}${this._list ? `<button class="manage" data-manage aria-expanded="${this._managing}">${this._managing ? 'Done' : 'Categories'}</button>` : ''}</header>
       <main>
         <form autocomplete="off"><input name="item" type="text" maxlength="4000" enterkeyhint="done"
-          placeholder="Add items (milk, eggs, bread)" aria-label="Add items"><button type="submit">Add</button></form>
+          placeholder="Add items (2 milk, bread)" aria-label="Add items"><button type="submit">Add</button></form>
         ${this._error ? `<p class="error" role="alert">${escapeHtml(this._error)}</p>` : ''}
+        ${this._categories()}
         ${this._body()}
       </main>`;
     this._menu = document.createElement('ha-menu-button');
@@ -234,16 +347,35 @@ class DeclanShoppingPanel extends HTMLElement {
     input.value = typed;
     if (focused) input.focus();
     this.shadowRoot.querySelector('form').addEventListener('submit', (event) => { event.preventDefault(); this._add(); });
+    const manage = this.shadowRoot.querySelector('[data-manage]');
+    if (manage) manage.addEventListener('click', () => { this._managing = !this._managing; this._error = ''; this._render(); });
+    const added = this.shadowRoot.querySelector('.new-category');
+    if (added) {
+      added.addEventListener('submit', (event) => { event.preventDefault(); this._addAisle(); });
+      if (kept) {
+        const box = added.querySelector('input');
+        const after = added.querySelector('select');
+        box.value = kept.name;
+        if ([...after.options].some((option) => option.value === kept.after)) after.value = kept.after;
+        if (kept.focused) box.focus();
+      }
+    }
+    this.shadowRoot.querySelectorAll('[data-remove-aisle]').forEach((button) => button.addEventListener('click', () => this._removeAisle(button.dataset.removeAisle)));
     this.shadowRoot.querySelectorAll('[data-toggle]').forEach((button) => button.addEventListener('click', () => this._toggle(button.dataset.toggle)));
     this.shadowRoot.querySelectorAll('[data-edit]').forEach((button) => button.addEventListener('click', () => {
-      this._editing = this._editing === button.dataset.edit ? null : button.dataset.edit;
-      this._render();
+      this._open(button.dataset.edit);
     }));
-    this.shadowRoot.querySelectorAll('[data-move]').forEach((select) => select.addEventListener('change', () => {
-      const id = select.dataset.move;
-      this._editing = null;
-      this._send({action: 'move', id, aisle: select.value});
-    }));
+    const editor = this.shadowRoot.querySelector('form.edit');
+    if (editor) {
+      editor.addEventListener('submit', (event) => { event.preventDefault(); this._save(); });
+      editor.querySelectorAll('[data-draft]').forEach((field) => field.addEventListener('input', () => {
+        this._draft[field.dataset.draft] = field.value;
+      }));
+      editor.querySelectorAll('[data-step]').forEach((button) => button.addEventListener('click', () => {
+        this._draft.quantity = this._step(this._draft.quantity, button.dataset.step === 'up');
+        editor.querySelector('[data-draft="quantity"]').value = this._draft.quantity;
+      }));
+    }
     this.shadowRoot.querySelectorAll('[data-remove]').forEach((button) => button.addEventListener('click', () => {
       const id = button.dataset.remove;
       this._editing = null;

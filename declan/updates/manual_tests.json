@@ -328,6 +328,19 @@
         "expect": "Goes to In the basket, then disappears. Aisles look right"
       },
       {
+        "id": "shopping-quantity",
+        "area": "Shopping",
+        "do": "\"Add two test apples to the shopping list\". On the Shopping page press the pencil beside it, change the name and press +, then Save",
+        "expect": "It shows 2 × Test apples, then 3 × and the new name. Remove it afterwards"
+      },
+      {
+        "id": "shopping-categories",
+        "area": "Shopping",
+        "do": "Add spaghetti. On the Shopping page open Categories, add \"Test Pasta\", wait 10 seconds, then remove it",
+        "expect": "Spaghetti moves into Test Pasta, then back to where it was when you remove the category",
+        "note": "If you already have a pasta category, spaghetti may stay there"
+      },
+      {
         "id": "recipe-steps",
         "area": "Recipes",
         "do": "\"Show me the banana bread recipe\", \"next step\", \"how much flour?\", \"close the recipe\"",
