@@ -222,6 +222,61 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.add_aisle("baby"), "Baby")
         self.assertEqual((self.started, self.aisles()["Nappies"]), ([], "Baby"))
 
+    def edit_aisle(self, aisle, name, **kwargs):
+        return shopping_list.edit_aisle(aisle, name, start=lambda aisle, path: self.started.append(aisle), **kwargs)
+
+    def test_renaming_an_aisle_keeps_everything_in_it(self):
+        self.add("frozen peas", "ice cream", "za'atar", "bread")
+        self.started.clear()
+        bread = next(item for item in self.items() if item["name"] == "Bread")
+        shopping_list.move(bread["id"], "Frozen")
+        shopping_list.classify_pending(["Za'atar"], classify=lambda names: {"Za'atar": "Frozen"})
+        before = shopping_list.listing()["aisles"]
+        self.assertTrue(self.edit_aisle("Frozen", " freezer "))
+        self.assertEqual(shopping_list.listing()["aisles"], ["Freezer" if a == "Frozen" else a for a in before])
+        self.assertEqual(set(self.aisles().values()), {"Freezer"})
+        for item in self.items():
+            shopping_list.remove(item["id"])
+        self.add("frozen peas", "ice cream", "za'atar", "bread", "sorbet")
+        self.assertEqual((set(self.aisles().values()), self.started), ({"Freezer"}, []))
+        # The old name is free again, and starts like any new category.
+        self.assertEqual(self.add_aisle("frozen"), "Frozen")
+        self.assertEqual((self.started, set(self.aisles().values())), (["Frozen"], {"Freezer"}))
+        shopping_list.remove_aisle("Frozen")
+        self.assertTrue(self.edit_aisle("Freezer", "Frozen"))
+        self.assertEqual(set(self.aisles().values()), {"Frozen"})
+
+    def test_renaming_an_added_aisle_fills_it_again(self):
+        self.add("pasta", "spaghetti", "soy sauce")
+        self.add_aisle("Pasta")
+        shopping_list.learn_aisle("Pasta", learn=lambda aisle, terms: {"spaghetti"})
+        self.started.clear()
+        self.edit_aisle("Pasta", "PASTA")
+        self.assertEqual(self.started, [])
+        self.edit_aisle("PASTA", "Pasta & Sauces", after="")
+        self.assertEqual((self.started, shopping_list.listing()["aisles"][0]), (["Pasta & Sauces"], "Pasta & Sauces"))
+        self.assertEqual(set(self.aisles().values()), {"Pasta & Sauces"})
+        # A new answer only adds to it.
+        shopping_list.learn_aisle("Pasta & Sauces", learn=lambda aisle, terms: {"passata"})
+        self.add("passata", "penne", "more spaghetti")
+        aisles = self.aisles()
+        self.assertEqual((aisles["Passata"], aisles["More spaghetti"], aisles["Penne"]),
+                         ("Pasta & Sauces", "Pasta & Sauces", "Food Cupboard"))
+
+    def test_moving_an_aisle_and_bad_edits(self):
+        names = shopping_list.listing()["aisles"]
+        self.edit_aisle("Pets", "Pets", after="Bakery")
+        self.assertEqual(shopping_list.listing()["aisles"][:4], ["Fruit & Veg", "Bakery", "Pets", "Meat & Fish"])
+        self.edit_aisle("Pets", "Pets", after="Baby")
+        self.assertEqual(shopping_list.listing()["aisles"], names)
+        self.edit_aisle("Pets", "Pets", after="Other")
+        self.assertEqual(shopping_list.listing()["aisles"], names)
+        for aisle, name in (("Pets", "BABY"), ("Pets", ""), ("Pets", "other"), ("Other", "Misc"), ("Pets", "x" * 41)):
+            with self.subTest(aisle=aisle, name=name), self.assertRaises(ValueError):
+                self.edit_aisle(aisle, name)
+        self.assertFalse(self.edit_aisle("Garage", "Shed"))
+        self.assertEqual((shopping_list.listing()["aisles"], self.started), (names, []))
+
     def test_aisle_limits(self):
         for name in ("", "  ", "x" * 41, "fruit & veg", "OTHER", "a\x07b", None):
             with self.subTest(name=name), self.assertRaises(ValueError):
@@ -312,6 +367,10 @@ class RouteTests(unittest.TestCase):
         self.assertEqual((status, payload["aisles"][2]), (200, "Pasta & Sauces"))
         self.assertEqual(self.post({"action": "add_aisle", "aisle": "pasta & sauces"}),
                          (400, {"error": "Pasta & Sauces is already a category."}))
+        edit = {"action": "edit_aisle", "aisle": "Bakery", "name": "Bread", "after": "Pasta & Sauces"}
+        self.assertEqual(self.post(edit)[1]["aisles"][:3], ["Fruit & Veg", "Pasta & Sauces", "Bread"])
+        self.assertEqual(self.post(edit)[0], 404)
+        self.assertEqual(self.post({"action": "edit_aisle", "aisle": "Bread"})[0], 400)
         status, payload = self.post({"action": "remove_aisle", "aisle": "Pasta & Sauces"})
         self.assertEqual((status, "Pasta & Sauces" in payload["aisles"]), (200, False))
         self.assertEqual(self.post({"action": "remove_aisle", "aisle": "Pasta & Sauces"})[0], 404)

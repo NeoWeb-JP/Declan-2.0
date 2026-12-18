@@ -162,7 +162,7 @@ def key(name):
 def guess(name, moved=None):
     """The aisle from the built-in word list, or None when it doesn't know.
 
-    ``moved`` is {term: aisle} for the terms that now belong in an aisle the household added.
+    ``moved`` is {term: aisle} for the terms that now belong in an aisle the household added or renamed.
     """
     moved = moved or {}
     text = _normalise(name)
@@ -170,7 +170,7 @@ def guess(name, moved=None):
         return None
     padded = f" {_light(name)} "
     if padded.startswith(" frozen "):
-        return "Frozen"
+        return moved.get("frozen", "Frozen")
     for phrase, aisle in _PHRASE_LIST:
         if f" {phrase} " in padded:
             return moved.get(_singular(phrase), aisle)

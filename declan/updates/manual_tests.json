@@ -336,8 +336,8 @@
       {
         "id": "shopping-categories",
         "area": "Shopping",
-        "do": "Add spaghetti. On the Shopping page open Categories, add \"Test Pasta\", wait 10 seconds, then remove it",
-        "expect": "Spaghetti moves into Test Pasta, then back to where it was when you remove the category",
+        "do": "Add spaghetti. On the Shopping page open Categories, add \"Test Pasta\" and wait 10 seconds. Use its pencil to rename it and put it First, then to remove it",
+        "expect": "Spaghetti moves into Test Pasta, stays in it when renamed and moved to the top, then goes back to where it was when you remove it",
         "note": "If you already have a pasta category, spaghetti may stay there"
       },
       {

@@ -8,8 +8,9 @@ This file records significant repository changes. Historical releases are availa
   - **Edit:** the pencil beside an item opens its name, quantity (with − and +) and category; **Save** keeps all three. A renamed item moves to the category it belongs in, unless you'd chosen its category by hand.
   - In Home Assistant's to-do list the quantity is part of the line ("2 x Milk"), and editing the line changes it. Recipes still add ingredients without quantities.
 
-- **Add and remove shopping list categories.** **Categories**, at the top of the Shopping page, lists them in shop order. Type a name ("Pasta & Sauces"), pick which category it comes after, and press **Add**; **Remove** takes one away. Anyone who can use the Shopping page can change them.
+- **Add, edit and remove shopping list categories.** **Categories**, at the top of the Shopping page, lists them in shop order. Type a name ("Pasta & Sauces"), pick which category it comes after, and press **Add**. The pencil beside one changes its name or its place in the shop, and has **Remove**. Anyone who can use the Shopping page can change them.
   - **A new category fills itself.** Items its name covers move in straight away (pasta, pasta sauce, soy sauce). Declan then asks the AI once, within the AI budget, which other items he knows belong there (spaghetti, passata), and uses that for anything added later too. If the AI can't be asked, only the name matches move. Items you've moved by hand stay where you put them.
+  - **Renaming keeps everything.** The items in it, and what Declan has learned for it, go with it. One you added yourself also picks up items its new name covers.
   - **Removing one never removes items.** They're sorted again, and what Declan remembered for that category is forgotten. Other can't be removed, and adding a built-in category back brings back its items.
   - **Manual steps:** update the Declan 2.0 integration, restart Home Assistant and refresh the Shopping page.
 

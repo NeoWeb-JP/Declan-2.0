@@ -5,7 +5,8 @@ GET returns the list. POST takes one change and returns the list after it:
 {"action": "remove", "id": ...}, {"action": "rename", "id": ..., "name": ...},
 {"action": "edit", "id": ..., "name": ..., "quantity": "2", "aisle": ... (only to change it)},
 {"action": "move", "id": ..., "aisle": ...}, {"action": "clear_done"},
-{"action": "add_aisle", "aisle": ..., "after": ...} or {"action": "remove_aisle", "aisle": ...}.
+{"action": "add_aisle", "aisle": ..., "after": ...},
+{"action": "edit_aisle", "aisle": ..., "name": ..., "after": ...} or {"action": "remove_aisle", "aisle": ...}.
 """
 import re
 import sqlite3
@@ -21,6 +22,7 @@ _SHAPES = {
     "move": ({"action", "id", "aisle"}, set()),
     "clear_done": ({"action"}, set()),
     "add_aisle": ({"action", "aisle"}, {"after"}),
+    "edit_aisle": ({"action", "aisle", "name"}, {"after"}),
     "remove_aisle": ({"action", "aisle"}, set()),
 }
 
@@ -72,8 +74,9 @@ def handle_post(handler, body):
         elif action == "add_aisle":
             shopping_list.add_aisle(body["aisle"], after=body.get("after"))
             found = True
-        elif action == "remove_aisle":
-            if not shopping_list.remove_aisle(body["aisle"]):
+        elif action in ("edit_aisle", "remove_aisle"):
+            if not (shopping_list.remove_aisle(body["aisle"]) if action == "remove_aisle" else
+                    shopping_list.edit_aisle(body["aisle"], body["name"], after=body.get("after"))):
                 handler.send_json(404, {"error": "That category has already gone.", **shopping_list.listing()})
                 return
             found = True

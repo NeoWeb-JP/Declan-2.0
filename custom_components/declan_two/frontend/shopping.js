@@ -16,6 +16,7 @@ class DeclanShoppingPanel extends HTMLElement {
     this._editing = null;
     this._draft = null;
     this._managing = false;
+    this._aisleDraft = null;
     this._timer = null;
     this._wake = null;
     this._onVisible = () => this._visibilityChanged();
@@ -164,7 +165,7 @@ class DeclanShoppingPanel extends HTMLElement {
     const draft = this._draft;
     const aisles = this._list.aisles.map((aisle) => `<option${aisle === draft.aisle ? ' selected' : ''}>${escapeHtml(aisle)}</option>`).join('');
     return `
-        <form class="edit" autocomplete="off">
+        <form class="edit edit-item" autocomplete="off">
           <label><span class="label">Item</span><input name="edit-name" data-draft="name" type="text" maxlength="80" required value="${escapeHtml(draft.name)}"></label>
           <div class="field"><label class="label" for="edit-quantity">Quantity</label>
             <span class="stepper"><button type="button" data-step="down" aria-label="Less">−</button>
@@ -204,32 +205,74 @@ class DeclanShoppingPanel extends HTMLElement {
     await this._send({action: 'add_aisle', aisle, after: after.value});
     if (this._error) return;
     this.shadowRoot.querySelector('input[name="category"]').value = '';
-    // Declan may move more items in once he has worked out what belongs there.
+    this._loadSoon();
+  }
+
+  // Declan may move more items in once he has worked out what belongs in a category.
+  _loadSoon() {
     setTimeout(() => { if (this.isConnected && !this._busy && !this._editing) this._load(); }, 8000);
+  }
+
+  _openAisle(aisle) {
+    const aisles = this._list.aisles;
+    const close = this._aisleDraft && this._aisleDraft.aisle === aisle;
+    this._aisleDraft = close ? null : {aisle, name: aisle, after: aisles[aisles.indexOf(aisle) - 1] || ''};
+    this._error = '';
+    this._render();
+  }
+
+  async _saveAisle() {
+    const draft = this._aisleDraft;
+    const name = draft.name.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    await this._send({action: 'edit_aisle', aisle: draft.aisle, name, after: draft.after});
+    if (this._error || this._aisleDraft !== draft) return;
+    this._aisleDraft = null;
+    this._render();
+    this._loadSoon();
+  }
+
+  _places(aisles, chosen) {
+    return `<option value=""${chosen === '' ? ' selected' : ''}>First</option>` + aisles.map((aisle) =>
+      `<option value="${escapeHtml(aisle)}"${aisle === chosen ? ' selected' : ''}>After ${escapeHtml(aisle)}</option>`).join('');
+  }
+
+  _aisleEditor(aisles) {
+    const draft = this._aisleDraft;
+    return `
+            <form class="edit edit-category" autocomplete="off">
+              <label><span class="label">Name</span><input name="aisle-name" data-aisle-draft="name" type="text" maxlength="40" required value="${escapeHtml(draft.name)}"></label>
+              <label><span class="label">Place</span><select name="aisle-after" data-aisle-draft="after">${this._places(aisles.filter((aisle) => aisle !== draft.aisle), draft.after)}</select></label>
+              <div class="actions"><button type="submit">Save</button>
+                <button type="button" class="delete" data-remove-aisle="${escapeHtml(draft.aisle)}">Remove</button></div>
+            </form>`;
   }
 
   _removeAisle(aisle) {
     const count = this._list.items.filter((item) => item.aisle === aisle).length;
     const items = count ? ` Its ${count} item${count === 1 ? ' stays' : 's stay'} on the list and Declan sorts ${count === 1 ? 'it' : 'them'} again.` : '';
     if (!confirm(`Remove the ${aisle} category?${items}`)) return;
+    this._aisleDraft = null;
     this._send({action: 'remove_aisle', aisle});
   }
 
   _categories() {
     if (!this._managing || !this._list) return '';
     const aisles = this._list.aisles.filter((aisle) => aisle !== 'Other');
-    const places = aisles.map((aisle, index) => `<option value="${escapeHtml(aisle)}"${index === aisles.length - 1 ? ' selected' : ''}>After ${escapeHtml(aisle)}</option>`).join('');
+    const places = this._places(aisles, aisles[aisles.length - 1] || '');
     return `
       <section class="categories">
         <h2>Categories</h2>
         <form class="new-category" autocomplete="off">
           <input name="category" type="text" maxlength="40" enterkeyhint="done" placeholder="New category (Pasta &amp; Sauces)" aria-label="New category">
-          <select name="after" aria-label="Where it goes in the shop"><option value="">First</option>${places}</select>
+          <select name="after" aria-label="Where it goes in the shop">${places}</select>
           <button type="submit">Add</button>
         </form>
         <p class="note">They're in the order you walk the shop. Declan moves the right items into a new one, which can take a few seconds.</p>
         <ul>${aisles.map((aisle) => `
-          <li class="category"><span class="name">${escapeHtml(aisle)}</span><button class="delete" data-remove-aisle="${escapeHtml(aisle)}" aria-label="Remove ${escapeHtml(aisle)}">Remove</button></li>`).join('')}
+          <li class="category"><span class="name">${escapeHtml(aisle)}</span>
+            <button class="more" data-edit-aisle="${escapeHtml(aisle)}" aria-expanded="${Boolean(this._aisleDraft && this._aisleDraft.aisle === aisle)}" aria-label="Change ${escapeHtml(aisle)}">✎</button>
+            ${this._aisleDraft && this._aisleDraft.aisle === aisle ? this._aisleEditor(aisles) : ''}</li>`).join('')}
         </ul>
       </section>`;
   }
@@ -313,6 +356,7 @@ class DeclanShoppingPanel extends HTMLElement {
         .stepper input { text-align: center; }
         .edit .stepper button { width: 48px; min-height: 44px; padding: 0; font-size: 22px; border: 1px solid var(--divider-color);
           background: var(--secondary-background-color); color: var(--primary-text-color); }
+        form.edit-category { padding-left: 0; }
         .actions { display: flex; gap: 10px; }
         button.delete, .edit button.delete { margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--error-color, #db4437);
           background: none; color: var(--error-color, #db4437); font-size: 15px; }
@@ -324,7 +368,7 @@ class DeclanShoppingPanel extends HTMLElement {
         .new-category select { flex: 1; min-width: 0; font-size: 16px; padding: 8px; border-radius: 10px;
           border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; }
         .note { margin: 0; padding: 0 14px 10px; font-size: 13px; color: var(--secondary-text-color); }
-        .category { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 14px;
+        .category { display: flex; flex-wrap: wrap; align-items: center; min-height: 56px; padding: 0 0 0 14px;
           border-top: 1px solid var(--divider-color); font-size: 17px; }
         .basket { opacity: .9; }
         .clear { display: block; width: calc(100% - 28px); margin: 10px 14px 14px; background: var(--secondary-background-color);
@@ -348,7 +392,7 @@ class DeclanShoppingPanel extends HTMLElement {
     if (focused) input.focus();
     this.shadowRoot.querySelector('form').addEventListener('submit', (event) => { event.preventDefault(); this._add(); });
     const manage = this.shadowRoot.querySelector('[data-manage]');
-    if (manage) manage.addEventListener('click', () => { this._managing = !this._managing; this._error = ''; this._render(); });
+    if (manage) manage.addEventListener('click', () => { this._managing = !this._managing; this._aisleDraft = null; this._error = ''; this._render(); });
     const added = this.shadowRoot.querySelector('.new-category');
     if (added) {
       added.addEventListener('submit', (event) => { event.preventDefault(); this._addAisle(); });
@@ -365,7 +409,15 @@ class DeclanShoppingPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll('[data-edit]').forEach((button) => button.addEventListener('click', () => {
       this._open(button.dataset.edit);
     }));
-    const editor = this.shadowRoot.querySelector('form.edit');
+    this.shadowRoot.querySelectorAll('[data-edit-aisle]').forEach((button) => button.addEventListener('click', () => this._openAisle(button.dataset.editAisle)));
+    const renaming = this.shadowRoot.querySelector('form.edit-category');
+    if (renaming) {
+      renaming.addEventListener('submit', (event) => { event.preventDefault(); this._saveAisle(); });
+      renaming.querySelectorAll('[data-aisle-draft]').forEach((field) => field.addEventListener('input', () => {
+        this._aisleDraft[field.dataset.aisleDraft] = field.value;
+      }));
+    }
+    const editor = this.shadowRoot.querySelector('form.edit-item');
     if (editor) {
       editor.addEventListener('submit', (event) => { event.preventDefault(); this._save(); });
       editor.querySelectorAll('[data-draft]').forEach((field) => field.addEventListener('input', () => {
