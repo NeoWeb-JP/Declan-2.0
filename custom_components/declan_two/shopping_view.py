@@ -18,6 +18,7 @@ ACTIONS = {
     "add": {"names"}, "done": {"id", "done"}, "remove": {"id"},
     "rename": {"id", "name"}, "move": {"id", "aisle"}, "clear_done": set(),
     "edit": {"id", "name", "quantity"}, "add_aisle": {"aisle", "after"}, "remove_aisle": {"aisle"},
+    "edit_aisle": {"aisle", "name", "after"},
 }
 
 

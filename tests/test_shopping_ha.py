@@ -130,6 +130,7 @@ class ViewTests(unittest.TestCase):
                 {"action": "move", "id": ITEM, "aisle": "Chilled"}, {"action": "clear_done"},
                 {"action": "add_aisle", "aisle": "Pasta & Sauces", "after": ""},
                 {"action": "remove_aisle", "aisle": "Baby"},
+                {"action": "edit_aisle", "aisle": "Baby", "name": "Kids", "after": ""},
                 {"action": "edit", "id": ITEM, "name": "Oat milk", "quantity": ""},
                 {"action": "edit", "id": ITEM, "name": "Oat milk", "quantity": "2", "aisle": "Chilled"}]
         for body in good:
@@ -140,7 +141,8 @@ class ViewTests(unittest.TestCase):
                {"action": "clear_done", "id": ITEM}, {"action": "move", "id": ITEM, "aisle": ""},
                {"action": "add", "names": ["x" * 81]}, {"action": "add", "names": ["a"] * 21},
                {"action": "add_aisle", "aisle": "", "after": ""}, {"action": "add_aisle", "aisle": "X", "after": 1},
-               {"action": "remove_aisle"}, {"action": "edit", "id": ITEM, "name": "Oat milk"},
+               {"action": "remove_aisle"}, {"action": "edit_aisle", "aisle": "Baby", "name": "", "after": ""},
+               {"action": "edit", "id": ITEM, "name": "Oat milk"},
                {"action": "edit", "id": ITEM, "name": "Oat milk", "quantity": "x" * 21}]
         for body in bad:
             with self.subTest(body=body):

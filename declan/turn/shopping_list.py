@@ -13,7 +13,7 @@ undo. Adding something that is already in the basket puts it back on the list.
 something adds up. Quantities have their own table, so the previous release
 still opens this file after a rollback.
 
-The household can add and remove aisles. A new one takes the items that belong
+The household can add, rename, reorder and remove aisles. A new one takes the items that belong
 in it: those its name covers straight away, then the AI's pick of the known
 items, once, in the background. Items someone has moved by hand stay put.
 """
@@ -255,13 +255,31 @@ def move(item_id, aisle, *, path=None):
     return True
 
 
-def add_aisle(name, *, after=None, path=None, start=None):
-    """Add an aisle after the named one ("" for first; just before Other when not given) and fill it."""
+def _aisle_name(name):
+    """(tidied name, whether it's spelt like a built-in one)."""
     name = " ".join(name.split()).strip(" .,'\"") if isinstance(name, str) else ""
     if not name or len(name) > MAX_AISLE_NAME or any(ord(ch) < 32 for ch in name):
         raise ValueError(f"A category name must be 1 to {MAX_AISLE_NAME} characters.")
     built_in = next((aisle for aisle in shopping_aisles.AISLES if aisle.casefold() == name.casefold()), None)
-    name = built_in or name[:1].upper() + name[1:]
+    return built_in or name[:1].upper() + name[1:], built_in is not None
+
+
+def _place(aisles, name, after):
+    """``aisles`` with ``name`` after the named one: "" for first, just before Other when it isn't there."""
+    position = 0 if after == "" else aisles.index(after) + 1 if after in aisles else len(aisles)
+    position = min(position, aisles.index(shopping_aisles.OTHER))  # Other stays last
+    return [*aisles[:position], name, *aisles[position:]]
+
+
+def _built_in_terms(db, aisle):
+    """The word list's items for a built-in aisle that no other aisle has taken over."""
+    taken = {row[0] for row in db.execute("SELECT term FROM aisle_terms")}
+    return {term for term, current in shopping_aisles.known_terms().items() if current == aisle and term not in taken}
+
+
+def add_aisle(name, *, after=None, path=None, start=None):
+    """Add an aisle after the named one ("" for first; just before Other when not given) and fill it."""
+    name, built_in = _aisle_name(name)
     with _LOCK, closing(_connect(path)) as db, db:
         aisles = _aisles(db)
         taken = next((aisle for aisle in aisles if aisle.casefold() == name.casefold()), None)
@@ -269,14 +287,9 @@ def add_aisle(name, *, after=None, path=None, start=None):
             raise ValueError(f"{taken} is already a category.")
         if len(aisles) >= MAX_AISLES:
             raise ValueError(f"You can have up to {MAX_AISLES} categories. Remove one first.")
-        if after == "":
-            position = 0
-        elif after in aisles:
-            position = aisles.index(after) + 1
-        else:
-            position = len(aisles)
-        position = min(position, aisles.index(shopping_aisles.OTHER))  # Other stays last
-        _save_aisles(db, [*aisles[:position], name, *aisles[position:]])
+        _save_aisles(db, _place(aisles, name, after))
+        # Its items may have gone with it when it was renamed; then it's filled like any new one.
+        built_in = built_in and bool(_built_in_terms(db, name))
         if built_in:
             # Back again: its own word list applies, over anything the AI chose while it was gone.
             for (key,) in db.execute("SELECT key FROM learned WHERE source = 'ai'").fetchall():
@@ -289,6 +302,45 @@ def add_aisle(name, *, after=None, path=None, start=None):
     if not built_in:
         (start or _start_learning)(name, path)
     return name
+
+
+def edit_aisle(aisle, name, *, after=None, path=None, start=None):
+    """Rename an aisle and, with ``after``, move it in the shop order. False if it isn't there.
+
+    Everything in it, and everything remembered for it, goes with it. One the household added also
+    takes the items its new name covers, as when it was added.
+    """
+    if aisle == shopping_aisles.OTHER:
+        raise ValueError("Other can't be changed: it holds items Declan can't place.")
+    name, _ = _aisle_name(name)
+    renamed = name != aisle
+    refill = name.casefold() != aisle.casefold() and aisle not in shopping_aisles.AISLES
+    with _LOCK, closing(_connect(path)) as db, db:
+        aisles = _aisles(db)
+        if aisle not in aisles:
+            return False
+        others = [value for value in aisles if value != aisle]
+        taken = next((value for value in others if value.casefold() == name.casefold()), None)
+        if taken:
+            raise ValueError(f"{taken} is already a category.")
+        if after is None or after in (aisle, name):  # stays where it is
+            aisles[aisles.index(aisle)] = name
+        else:
+            aisles = _place(others, name, after)
+        _save_aisles(db, aisles)
+        if renamed:
+            terms = _built_in_terms(db, aisle)
+            db.execute("UPDATE aisle_terms SET aisle = ? WHERE aisle = ?", (name, aisle))
+            db.executemany("INSERT INTO aisle_terms VALUES (?, ?)", [(term, name) for term in terms])
+            db.execute("UPDATE learned SET aisle = ? WHERE aisle = ?", (name, aisle))
+            db.execute("UPDATE items SET aisle = ? WHERE aisle = ?", (name, aisle))
+        if refill:
+            _give_terms(db, name, shopping_aisles.terms_for_name(name, _terms(db)))
+            _fill(db, name)
+        _bump(db)
+    if refill:
+        (start or _start_learning)(name, path)
+    return True
 
 
 def remove_aisle(name, *, path=None, start=None):
@@ -323,8 +375,7 @@ def _terms(db):
 
 
 def _give_terms(db, aisle, terms):
-    """Make ``terms`` the known items that belong in ``aisle``."""
-    db.execute("DELETE FROM aisle_terms WHERE aisle = ?", (aisle,))
+    """Add ``terms`` to the known items that belong in ``aisle``."""
     for term in terms:
         db.execute("INSERT OR REPLACE INTO aisle_terms VALUES (?, ?)", (term, aisle))
         db.execute("UPDATE learned SET aisle = ? WHERE key = ? AND source = 'ai'", (aisle, term))

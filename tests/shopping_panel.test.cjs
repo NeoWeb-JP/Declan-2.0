@@ -122,12 +122,12 @@ test('a long pasted list goes in batches of 20 even when form lookups fail', asy
   assert.equal(root.querySelector('input[name="item"]').value, '');
 });
 
-test('categories can be added after a chosen one and removed, keeping what was typed', async (t) => {
+test('categories can be added, edited and removed, keeping what was typed', async (t) => {
   const {window, root, calls, state} = page(t, LISTING);
   await flush();
   assert.equal(root.querySelector('.categories'), null);
   root.querySelector('[data-manage]').click();
-  assert.deepEqual([...root.querySelectorAll('[data-remove-aisle]')].map((b) => b.dataset.removeAisle), ['Fruit & Veg', 'Dairy & Eggs'], 'Other stays');
+  assert.deepEqual([...root.querySelectorAll('[data-edit-aisle]')].map((b) => b.dataset.editAisle), ['Fruit & Veg', 'Dairy & Eggs'], 'Other stays');
   const submit = async () => {
     root.querySelector('.new-category').dispatchEvent(new window.Event('submit', {cancelable: true}));
     await flush();
@@ -143,6 +143,26 @@ test('categories can be added after a chosen one and removed, keeping what was t
   state.fail = false;
   await submit();
   assert.equal(root.querySelector('input[name="category"]').value, '');
+  root.querySelector('[data-edit-aisle="Dairy & Eggs"]').click();
+  assert.equal(root.querySelector('[name="aisle-after"]').value, 'Fruit & Veg', 'starts where it is now');
+  assert.deepEqual([...root.querySelectorAll('[name="aisle-after"] option')].map((o) => o.value), ['', 'Fruit & Veg']);
+  for (const [name, value] of [['aisle-name', ' Fridge '], ['aisle-after', '']]) {
+    const field = root.querySelector(`[name="${name}"]`);
+    field.value = value;
+    field.dispatchEvent(new window.Event('input'));
+  }
+  const save = async () => {
+    root.querySelector('form.edit-category').dispatchEvent(new window.Event('submit', {cancelable: true}));
+    await flush();
+  };
+  state.fail = true;
+  await save();
+  assert.deepEqual(calls.at(-1)[2], {action: 'edit_aisle', aisle: 'Dairy & Eggs', name: 'Fridge', after: ''});
+  assert.equal(root.querySelector('[name="aisle-name"]').value, ' Fridge ', 'a failed save stays open');
+  state.fail = false;
+  await save();
+  assert.equal(root.querySelector('form.edit-category'), null);
+  root.querySelector('[data-edit-aisle="Fruit & Veg"]').click();
   let asked = '';
   window.confirm = (text) => { asked = text; return false; };
   const before = calls.length;
