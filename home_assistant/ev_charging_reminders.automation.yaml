@@ -1,0 +1,134 @@
+id: '1792001589304'
+alias: Declan - EV Charging Intelligence
+description: Read-only charging reminders. Cable reminders require ten minutes of consistent, fresh Pod
+  Point readings outside pending commands and Declan boosts. Phone and Home Assistant notifications to
+  Jaco; Kitchen speech outside 23:00–07:00.
+triggers:
+- trigger: time
+  at: '19:30:00'
+  id: evening_check
+- trigger: time
+  at: 07:40:00
+  id: morning_check
+- trigger: template
+  value_template: "{% set cable = states.binary_sensor.CHARGER_ID_cable_status %}\n{% set stamp = as_timestamp(states('sensor.CHARGER_ID_last_message_received'),\
+    \ 0) %}\n{% set age = as_timestamp(now()) - stamp %}\n{{ is_state('device_tracker.CAR_ID_vehicle',\
+    \ 'home')\n   and cable is not none and cable.state == 'off'\n   and is_state('binary_sensor.CHARGER_ID_cloud_connection',\
+    \ 'on')\n   and 0 <= age <= 900\n   and stamp >= as_timestamp(cable.last_changed, 0)\n   and states('sensor.CHARGER_ID_status')\
+    \ not in\n     ['pending', 'unknown', 'unavailable', 'charging', 'charge-override']\n   and states('sensor.CHARGER_ID_charge_mode')\
+    \ | lower == 'smart'\n   and is_state('input_boolean.car_charge_boost_active', 'off')\n   and is_state('input_boolean.declan_ev_cancel_pending',\
+    \ 'off')\n   and states('sensor.CHARGER_ID_charge_override_end_time') != 'unavailable'\n   and as_timestamp(states('sensor.CHARGER_ID_charge_override_end_time'),\
+    \ 0)\n       <= as_timestamp(now()) }}"
+  for: 600
+  id: unplugged
+conditions:
+- condition: state
+  entity_id: device_tracker.CAR_ID_vehicle
+  state:
+  - home
+- condition: template
+  value_template: '{% set battery = states(''sensor.CAR_ID_battery'') %}{{ is_number(battery) and 0 <=
+    battery | float(-1) <= 100 }}'
+actions:
+- variables:
+    battery: '{{ states(''sensor.CAR_ID_battery'') | float(-1) }}'
+    cable_state: '{{ states(''binary_sensor.CHARGER_ID_cable_status'') }}'
+    charger_status: '{{ states(''sensor.CHARGER_ID_status'') }}'
+    quiet_hours: '{{ now().hour >= 23 or now().hour < 7 }}'
+    notification_title: ''
+    notification_message: ''
+    notification_tag: ''
+    response_context: general
+- variables:
+    cable_reminder_valid: "{% set cable = states.binary_sensor.CHARGER_ID_cable_status %}\n{% set stamp\
+      \ = as_timestamp(states('sensor.CHARGER_ID_last_message_received'), 0) %}\n{% set age = as_timestamp(now())\
+      \ - stamp %}\n{{ cable is not none and cable.state == 'off'\n   and is_state('binary_sensor.CHARGER_ID_cloud_connection',\
+      \ 'on')\n   and 0 <= age <= 900\n   and stamp >= as_timestamp(cable.last_changed, 0)\n   and states('sensor.CHARGER_ID_status')\
+      \ not in\n     ['pending', 'unknown', 'unavailable', 'charging', 'charge-override']\n   and states('sensor.CHARGER_ID_charge_mode')\
+      \ | lower == 'smart'\n   and is_state('input_boolean.car_charge_boost_active', 'off')\n   and is_state('input_boolean.declan_ev_cancel_pending',\
+      \ 'off')\n   and states('sensor.CHARGER_ID_charge_override_end_time') != 'unavailable'\n   and as_timestamp(states('sensor.CHARGER_ID_charge_override_end_time'),\
+      \ 0)\n       <= as_timestamp(now()) }}"
+- choose:
+  - alias: Evening cable reminder
+    conditions:
+    - condition: trigger
+      id: evening_check
+    - condition: template
+      value_template: '{{ battery | float(-1) < 50 and cable_reminder_valid | bool }}'
+    sequence:
+    - variables:
+        notification_title: Declan - Peugeot Charging
+        notification_tag: declan-ev-reminder
+        response_context: general
+        notification_message: The Peugeot reports {{ battery | round(0) | int }}%. Pod Point reports the
+          cable disconnected. Please check the connection before bed if you need charging tonight.
+  - alias: Stable cable reading below target
+    conditions:
+    - condition: trigger
+      id: unplugged
+    - condition: template
+      value_template: '{{ battery | float(-1) < 50 and cable_reminder_valid | bool }}'
+    sequence:
+    - variables:
+        notification_title: Declan - Check Charging Connection
+        notification_tag: declan-ev-unplugged
+        response_context: general
+        notification_message: The Peugeot reports {{ battery | round(0) | int }}%. Pod Point has consistently
+          reported the cable disconnected for ten minutes, with no Declan boost or pending command. If
+          the car is still plugged in, check the Pod Point app; this reading does not prove it was physically
+          unplugged.
+  - alias: Morning battery reminder
+    conditions:
+    - condition: trigger
+      id: morning_check
+    - condition: template
+      value_template: '{{ battery | float(-1) < 50 }}'
+    sequence:
+    - variables:
+        notification_title: Declan - Morning EV Reminder
+        notification_tag: declan-ev-morning
+        response_context: general
+        notification_message: 'The Peugeot reports {{ battery | round(0) | int }}%, below your fifty percent
+          target after the overnight window. Pod Point status: {{ charger_status | replace(''-'', '' '')
+          }}. {% if cable_state == ''on'' %}The cable is reported connected.{% elif cable_state == ''off''
+          %}The cable is reported disconnected.{% else %}Cable status cannot be verified.{% endif %} Please
+          check the car and Pod Point if you need more charge.'
+- condition: template
+  value_template: '{{ notification_message | trim | length > 0 }}'
+- action: persistent_notification.create
+  data:
+    title: '{{ notification_title }}'
+    notification_id: '{{ notification_tag }}'
+    message: '**{{ now().strftime(''%d/%m/%Y at %H:%M'') }}**
+
+
+      {{ notification_message }}
+
+
+      **Reported battery:** {{ battery | round(1) }}%
+
+      **Cable sensor:** {{ cable_state }}
+
+      **Charger status:** {{ charger_status }}'
+  continue_on_error: true
+- action: notify.mobile_app_jacos_iphone
+  data:
+    title: '{{ notification_title }}'
+    message: '{{ notification_message }}'
+    data:
+      tag: '{{ notification_tag }}'
+      group: declan-household
+  continue_on_error: true
+- if:
+  - condition: template
+    value_template: '{{ not (quiet_hours | bool) }}'
+  then:
+  - action: script.declan_announce_2
+    data:
+      response_context: '{{ response_context }}'
+      room: kitchen
+      extra_message: '{{ notification_message }}'
+    continue_on_error: true
+mode: queued
+max: 3
+max_exceeded: silent

@@ -1,0 +1,244 @@
+alias: Car charge control
+description: Requested-only boost until local midnight or cancellation at reported 50 percent, whichever
+  comes first. Preserves the overnight schedule, pending-state handling and tracked cancellation retries.
+icon: mdi:ev-station
+mode: queued
+max: 10
+fields:
+  operation:
+    name: Operation
+    default: check
+    selector:
+      select:
+        options:
+        - start
+        - cancel
+        - check
+sequence:
+- variables:
+    requested_operation: '{{ operation | default(''check'', true) | lower | trim }}'
+    battery_raw: '{{ states(''sensor.CAR_ID_battery'') }}'
+    active: '{{ is_state(''input_boolean.car_charge_boost_active'',''on'') }}'
+    cancelling: '{{ is_state(''input_boolean.declan_ev_cancel_pending'',''on'') }}'
+    deadline_ts: '{{ state_attr(''input_datetime.declan_ev_boost_deadline'',''timestamp'') | float(0)
+      }}'
+    cancel_requested_ts: '{{ state_attr(''input_datetime.declan_ev_cancel_requested'',''timestamp'') |
+      float(0) }}'
+    now_ts: '{{ as_timestamp(now()) }}'
+- if:
+  - condition: template
+    value_template: '{{ requested_operation not in [''start'',''cancel'',''check''] }}'
+  then:
+  - variables:
+      result:
+        status: not_started
+        reply: I didn't recognise that charging operation.
+  - stop: Return car boost result
+    response_variable: result
+- if:
+  - condition: template
+    value_template: '{{ requested_operation == ''start'' }}'
+  then:
+  - if:
+    - condition: template
+      value_template: '{{ active | bool or cancelling | bool }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: A requested boost is already being monitored. I won't extend it. If cancellation is pending,
+            it must finish first.
+    - stop: Return car boost result
+      response_variable: result
+  - if:
+    - condition: template
+      value_template: '{{ now().hour < 7 }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: The overnight schedule is in control. I haven't requested a boost.
+    - stop: Return car boost result
+      response_variable: result
+  - if:
+    - condition: template
+      value_template: '{{ not is_state(''binary_sensor.CHARGER_ID_cable_status'',''on'') }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: Pod Point is not confirming the cable connection. If the car is plugged in, please check
+            the Pod Point app. I haven't requested a boost.
+    - stop: Return car boost result
+      response_variable: result
+  - if:
+    - condition: template
+      value_template: '{{ not is_number(battery_raw) or not (0 <= battery_raw | float(-1) < 50) }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: A boost needs a valid battery reading below fifty percent. I haven't started one.
+    - stop: Return car boost result
+      response_variable: result
+  - if:
+    - condition: template
+      value_template: '{{ not is_state(''binary_sensor.CHARGER_ID_cloud_connection'',''on'') }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: Pod Point isn't reporting a cloud connection. I haven't requested a boost.
+    - stop: Return car boost result
+      response_variable: result
+  - if:
+    - condition: template
+      value_template: '{{ not is_state(''switch.CHARGER_ID_smart_charge_mode'',''on'') or states(''sensor.CHARGER_ID_charge_mode'')
+        | lower != ''smart'' }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: Please return Pod Point to Smart mode first. I won't replace an existing manual charge.
+    - stop: Return car boost result
+      response_variable: result
+  - if:
+    - condition: template
+      value_template: '{{ as_timestamp(states(''sensor.CHARGER_ID_charge_override_end_time''),0) > as_timestamp(now())
+        or states(''sensor.CHARGER_ID_status'') in [''pending'',''charge-override''] }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: Pod Point already has an override or a pending command. I haven't requested another.
+    - stop: Return car boost result
+      response_variable: result
+  - variables:
+      boost_seconds: '{{ (as_timestamp(today_at(''00:00'') + timedelta(days=1)) - as_timestamp(now()))
+        | int }}'
+  - if:
+    - condition: template
+      value_template: '{{ boost_seconds | int(0) < 60 }}'
+    then:
+    - variables:
+        result:
+          status: not_started
+          reply: It's almost midnight. I'll leave charging to the overnight schedule.
+    - stop: Return car boost result
+      response_variable: result
+  - action: input_datetime.set_datetime
+    target:
+      entity_id: input_datetime.declan_ev_boost_deadline
+    data:
+      timestamp: '{{ as_timestamp(now()) + (boost_seconds | int) }}'
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.declan_ev_cancel_pending
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.car_charge_boost_active
+  - action: pod_point.charge_now
+    data:
+      config_entry_id: CHARGER_ENTRY_ID
+      hours: '{{ boost_seconds | int // 3600 }}'
+      minutes: '{{ (boost_seconds | int % 3600) // 60 }}'
+      seconds: '{{ boost_seconds | int % 60 }}'
+  - variables:
+      result:
+        status: requested
+        reply: I've requested a boost until midnight. I'll request cancellation sooner when the reported
+          battery reaches fifty percent. Charging hasn't been confirmed yet.
+  - stop: Return car boost result
+    response_variable: result
+- if:
+  - condition: template
+    value_template: '{{ not (active | bool) and not (cancelling | bool) }}'
+  then:
+  - variables:
+      result:
+        status: idle
+        reply: No boost requested through Declan is being monitored. I haven't changed the charger.
+  - stop: Return car boost result
+    response_variable: result
+- variables:
+    battery_valid: '{{ is_number(battery_raw) and 0 <= battery_raw | float(-1) <= 100 }}'
+    stop_reason: "{% set cable = states.binary_sensor.CHARGER_ID_cable_status %}\n{% set pending = is_state('sensor.CHARGER_ID_status',\
+      \ 'pending') %}\n{% set cable_unconfirmed = cable is not none\n     and cable.state != 'on'\n  \
+      \   and as_timestamp(now()) - as_timestamp(cable.last_changed, 0) >= 300 %}\n{% if requested_operation\
+      \ == 'cancel' %}cancelled\n{% elif now().hour < 7 %}overnight schedule\n{% elif not is_number(battery_raw)\
+      \ or not (0 <= battery_raw | float(-1) <= 100) %}battery reading unavailable\n{% elif battery_raw\
+      \ | float(-1) >= 50 %}fifty percent reached\n{% elif deadline_ts | float(0) <= 0 or now_ts | float(0)\
+      \ >= deadline_ts | float(0) %}time limit reached\n{% elif not pending and cable_unconfirmed %}cable\
+      \ connection unconfirmed for five minutes\n{% else %}continue{% endif %}"
+- if:
+  - condition: template
+    value_template: '{{ not (cancelling | bool) and stop_reason | trim == ''continue'' }}'
+  then:
+  - variables:
+      result:
+        status: monitoring
+        reply: The requested boost is being monitored. Its timer has not been extended.
+  - stop: Return car boost result
+    response_variable: result
+- variables:
+    schedule_confirmed: '{% set s = states.sensor.CHARGER_ID_charge_mode %} {{ cancelling | bool and cancel_requested_ts
+      | float(0) > 0 and (now_ts | float(0)) - (cancel_requested_ts | float(0)) >= 60 and s is not none
+      and s.state | lower == ''smart'' and as_timestamp(s.last_reported,0) > cancel_requested_ts | float(0)
+      and is_state(''switch.CHARGER_ID_smart_charge_mode'',''on'') and is_state(''binary_sensor.CHARGER_ID_cloud_connection'',''on'')
+      and states(''sensor.CHARGER_ID_status'') not in [''unknown'',''unavailable'',''pending'',''charge-override'']
+      and states(''sensor.CHARGER_ID_charge_override_end_time'') != ''unavailable'' and as_timestamp(states(''sensor.CHARGER_ID_charge_override_end_time''),0)
+      <= now_ts | float(0) }}'
+- if:
+  - condition: template
+    value_template: '{{ schedule_confirmed | bool }}'
+  then:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.car_charge_boost_active
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.declan_ev_cancel_pending
+  - variables:
+      result:
+        status: schedule_restored
+        reply: Pod Point now reports Smart mode with no active timed override. Scheduled charging is back
+          in control.
+  - stop: Return car boost result
+    response_variable: result
+- if:
+  - condition: template
+    value_template: '{{ cancelling | bool and cancel_requested_ts | float(0) > 0 and (now_ts | float(0))
+      - (cancel_requested_ts | float(0)) < 900 }}'
+  then:
+  - variables:
+      result:
+        status: cancelling
+        reply: Boost cancellation is pending. I'll keep checking for Smart mode; charging may take a few
+          minutes to respond.
+  - stop: Return car boost result
+    response_variable: result
+- action: input_boolean.turn_on
+  target:
+    entity_id: input_boolean.declan_ev_cancel_pending
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.declan_ev_cancel_requested
+  data:
+    timestamp: '{{ as_timestamp(now()) }}'
+- action: pod_point.stop_charge_now
+  data:
+    config_entry_id: CHARGER_ENTRY_ID
+- if:
+  - condition: template
+    value_template: '{{ is_state(''switch.CHARGER_ID_smart_charge_mode'',''off'') }}'
+  then:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.CHARGER_ID_smart_charge_mode
+- variables:
+    result:
+      status: cancelling
+      reply: I've requested cancellation of the boost. I'll keep checking until Pod Point reports Smart
+        mode without an override.
+- stop: Return car boost result
+  response_variable: result

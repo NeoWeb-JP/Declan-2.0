@@ -45,19 +45,15 @@ sequence:
       mood_available: >-
         {{ states('light.bedroom_mood_lights') not in ['unknown', 'unavailable'] }}
       player: >-
-        {% if tailored %}
-          media_player.master_bedroom_declan
-        {% else %}
-          {% set result = namespace(players=[]) %}
-          {% for entity in integration_entities('music_assistant') %}
-            {% if entity.startswith('media_player.')
-               and area_name(entity) | default('', true) | lower == room | lower
-               and states(entity) not in ['unknown', 'unavailable'] %}
-              {% set result.players = result.players + [entity] %}
-            {% endif %}
-          {% endfor %}
-          {{ result.players[0] if result.players | count == 1 else '' }}
-        {% endif %}
+        {% set result = namespace(players=[]) %}
+        {% for entity in integration_entities('music_assistant') %}
+          {% if entity.startswith('media_player.')
+             and area_name(entity) | default('', true) | lower == room | lower
+             and states(entity) not in ['unknown', 'unavailable'] %}
+            {% set result.players = result.players + [entity] %}
+          {% endif %}
+        {% endfor %}
+        {{ result.players[0] if result.players | count == 1 else '' }}
   - if: "{{ op not in ['start', 'end'] }}"
     then:
       - stop: Unknown Sexy Time operation.
@@ -67,14 +63,13 @@ sequence:
   - choose:
       - conditions: "{{ op == 'start' }}"
         sequence:
-          - if: "{{ player != '' }}"
-            then:
-              - action: media_player.volume_set
-                target:
-                  entity_id: "{{ player }}"
-                data:
-                  volume_level: 0.2
-                continue_on_error: true
+          - alias: Quiet start
+            action: conversation.process
+            data:
+              agent_id: conversation.declan_2_0
+              text: "Set the volume to 20 percent in the {{ room | lower }}"
+            response_variable: volume_reply
+            continue_on_error: true
           - alias: Ask Declan for Sexy Time music in this room
             action: conversation.process
             data:

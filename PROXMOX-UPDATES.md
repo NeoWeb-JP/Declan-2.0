@@ -99,4 +99,4 @@ Declan only comes back on his own if all three of these are set. Check them once
 
    It should print `enabled`.
 
-**Alert if he still doesn't come back:** the Declan 2.0 integration adds `binary_sensor.declan_2_0_running`, which checks every 30 seconds. Paste `home_assistant/declan_down_alert.automation.yaml` into a new automation (Edit in YAML) and change the two `notify.mobile_app_your_iphone` lines to your phone. You get a phone alert after 3 minutes down (or 5 minutes after Home Assistant starts if Declan isn't up), a reminder every hour, and a "Declan is back" message.
+**Alert if he still doesn't come back:** the Declan 2.0 integration adds `binary_sensor.declan_2_0_running`, which checks every 30 seconds. `home_assistant/declan_down_alert.automation.yaml` is kept in step by Declan sync on the HA Audit page. You get a phone alert after 3 minutes down (or 5 minutes after Home Assistant starts if Declan isn't up), a reminder every hour, and a "Declan is back" message.

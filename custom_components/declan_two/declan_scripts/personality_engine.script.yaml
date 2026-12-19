@@ -1,0 +1,21 @@
+alias: Declan - Personality Engine
+description: Asks Declan for a fresh line in his current personality. Does not speak.
+mode: parallel
+max: 20
+fields:
+  response_context:
+    name: Response context
+    required: false
+    selector:
+      text: {}
+sequence:
+- action: declan_two.line
+  data:
+    context: '{{ response_context | default(''general'', true) | trim | lower }}'
+  response_variable: line
+- variables:
+    declan_result:
+      context: '{{ response_context | default(''general'', true) | trim | lower }}'
+      response: '{{ line.text }}'
+- stop: Declan line ready
+  response_variable: declan_result

@@ -1,0 +1,321 @@
+id: '1792587053907'
+alias: Declan - Homelab Report
+description: Read-only homelab report and diagnostics by voice. Private while Guest Mode is on.
+triggers:
+- trigger: conversation
+  id: media
+  command:
+  - what's wrong with the media server
+  - what is wrong with the media server
+  - diagnose the media server
+  - why is the media server having problems
+  - check the media server
+- trigger: conversation
+  id: main
+  command:
+  - diagnose the main server
+  - what's wrong with proxmox
+  - what is wrong with proxmox
+  - check the main proxmox server
+- trigger: conversation
+  id: frigate
+  command:
+  - diagnose frigate
+  - what's wrong with frigate
+  - why is frigate struggling
+  - check frigate health
+  - check frigate frame rates
+  - check the camera fps
+  - why are the cameras slow
+  - check frigate detector speed
+  - give me camera recovery steps
+  - what should I check on the cameras
+  - which frigate camera needs attention
+- trigger: conversation
+  id: backup
+  command:
+  - check the server backups
+  - are the server backups working
+  - diagnose the backups
+  - are my backups up to date
+  - which backups are overdue
+  - check verified backups
+  - what is the backup health status
+- trigger: conversation
+  id: all
+  command:
+  - diagnose the (homelab|home lab)
+  - diagnose the servers
+  - what's wrong with the servers
+  - what needs fixing in the (homelab|home lab)
+  - how is the (homelab|home lab)
+  - how's the (homelab|home lab)
+  - how is proxmox
+  - how are the servers
+  - '[please] [declan] [run|give me|read me|tell me|show me|get me|do|what is|what''s] [the|a|my] (homelab|home
+    lab|server|servers|proxmox) (report|reports|status|update|check|health report|status report) [please]'
+  - '[please] [declan] check [the|my] (homelab|home lab|servers) [please]'
+- trigger: conversation
+  id: jellyfin
+  command:
+  - diagnose jellyfin
+  - is jellyfin working
+  - check jellyfin
+  - why is jellyfin not working
+  - check the jellyfin server
+- trigger: conversation
+  id: apps
+  command:
+  - check application health
+  - diagnose the home services
+  - check the (homelab|home lab) apps
+  - are the home services working
+- trigger: conversation
+  id: health_score
+  command:
+  - (homelab|home lab) health score
+  - what is the (homelab|home lab) health score
+  - how healthy is the (homelab|home lab)
+  - declan system health score
+  - what's the (homelab|home lab) health score
+  - what's my (homelab|home lab) health score
+  - what's the server health score
+  - what is my (homelab|home lab) health score
+  - tell me the (homelab|home lab) health score
+  - give me the (homelab|home lab) health score
+  - how are the servers doing
+  - how healthy are the servers
+  - what's the system health score
+  - what is the system health score
+conditions: []
+actions:
+- if:
+  - condition: template
+    value_template: '{{ not is_state(''input_boolean.guest_mode'', ''off'') }}'
+  then:
+  - set_conversation_response: Guest Mode is on, so I'm keeping the servers private.
+  - stop: Guest Mode
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ trigger.id == ''health_score'' }}'
+    sequence:
+    - set_conversation_response: "{% set e = 'sensor.declan_homelab_health_score' %}\n{% set s = states(e)\
+        \ %}\n{% set coverage = state_attr(e, 'monitoring_coverage') | int(0) %}\n{% set issues = state_attr(e,\
+        \ 'issues') | default('Unknown', true) %}\n{% set missing = state_attr(e, 'unknown_checks') |\
+        \ default('Unknown', true) %}\n{% if is_number(s) %}\n  Homelab health score is {{ s | int }}\
+        \ out of 100, with {{ coverage }} percent monitoring coverage.\n  Reported issues: {{ issues }}.\
+        \ Missing checks: {{ missing }}.\n  This is a monitored status score, not a guarantee that backups\
+        \ can be restored.\n{% else %}The homelab health score isn't ready yet. Please check the health\
+        \ score package and its sensors.{% endif %}"
+    - stop: Health score reported
+- alias: Read current diagnostic sensors
+  variables:
+    focus: '{{ trigger.id }}'
+    main_status: '{{ states(''sensor.pve_status'') }}'
+    media_status: '{{ states(''sensor.pve_media_status'') }}'
+    main_cpu: '{{ states(''sensor.1_node_pve_cpu_usage'') }}'
+    media_cpu: '{{ states(''sensor.1_node_pve_media_cpu_usage'') }}'
+    main_ram: '{{ states(''sensor.1_node_pve_memory_usage'') }}'
+    media_ram: '{{ states(''sensor.1_node_pve_media_memory_usage'') }}'
+    main_temp: '{{ states(''sensor.house_1_node_pve_cpu_temperature'') }}'
+    main_root: '{{ states(''sensor.1_node_pve_root_filesystem_usage'') }}'
+    media_root: '{{ states(''sensor.1_node_pve_media_root_filesystem_usage'') }}'
+    main_sidecar: '{{ states(''sensor.1_node_pve_sidecar_status'') }}'
+    media_sidecar: '{{ states(''sensor.1_node_pve_media_sidecar_status'') }}'
+    ha_ram: '{{ states(''sensor.homeassistant_memory_usage_percentage'') }}'
+    frigate_ram: '{{ states(''sensor.frigate_memory_usage_percentage'') }}'
+    disk1_temp: '{{ states(''sensor.proxmox_media1_temperature'') }}'
+    disk2_temp: '{{ states(''sensor.proxmox_media2_temperature'') }}'
+    disk1_pending: '{{ states(''sensor.proxmox_media1_pending'') }}'
+    disk2_pending: '{{ states(''sensor.proxmox_media2_pending'') }}'
+    disk1_reallocated: '{{ states(''sensor.proxmox_media1_reallocated'') }}'
+    disk2_reallocated: '{{ states(''sensor.proxmox_media2_reallocated'') }}'
+    disk1_uncorrectable: '{{ states(''sensor.proxmox_media1_uncorrectable'') }}'
+    disk2_uncorrectable: '{{ states(''sensor.proxmox_media2_uncorrectable'') }}'
+    main_backup: '{{ states(''sensor.1_node_pve_backup_progress'') }}'
+    media_backup: '{{ states(''sensor.1_node_pve_media_backup_progress'') }}'
+    media_last_task: '{{ states(''sensor.1_node_pve_media_last_task'') }}'
+    main_last_task: '{{ states(''sensor.1_node_pve_last_task'') }}'
+    front_camera: '{{ states(''camera.front_garden'') }}'
+    back_camera: '{{ states(''camera.back_garden'') }}'
+    media_container_ram: '{{ states(''sensor.media_memory_usage_percentage_2'') }}'
+    frigate_host_status: '{{ states(''sensor.pve_status'') }}'
+    jellyfin_health: '{{ states(''sensor.declan_jellyfin_health'') }}'
+    jellyfin_available: '{{ states(''binary_sensor.declan_jellyfin_available'') }}'
+    front_capture_fps: '{{ states(''sensor.declan_frigate_front_camera_fps'') }}'
+    front_process_fps: '{{ states(''sensor.declan_frigate_front_process_fps'') }}'
+    back_capture_fps: '{{ states(''sensor.declan_frigate_back_camera_fps'') }}'
+    back_process_fps: '{{ states(''sensor.declan_frigate_back_process_fps'') }}'
+    detector_inference_ms: '{{ states(''sensor.declan_frigate_detector_inference'') }}'
+- alias: Determine issue summary from live sensor readings
+  variables:
+    diagnostic_report: "{% set ns = namespace(lines=[], issues=0) %} {% if focus in ['main', 'all'] %}\n\
+      \  {% if main_status != 'online' %}\n    {% set ns.lines = ns.lines + ['Main Proxmox host reports\
+      \ ' ~ main_status ~ '. First check host\nnetwork access and the Proxmox web interface.'] %}\n  \
+      \  {% set ns.issues = ns.issues + 1 %}\n  {% else %}\n    {% set ns.lines = ns.lines + ['Main Proxmox\
+      \ host is reporting online.'] %}\n  {% endif %}\n  {% if is_number(main_temp) and main_temp | float\
+      \ >= 80 %}\n    {% set ns.lines = ns.lines + ['Main CPU temperature is ' ~ (main_temp | float |\
+      \ round(0) | int)\n~ ' degrees. Check cooling and host load.'] %}\n    {% set ns.issues = ns.issues\
+      \ + 1 %}\n  {% endif %}\n  {% if is_number(main_root) and main_root | float >= 85 %}\n    {% set\
+      \ ns.lines = ns.lines + ['Main root filesystem is ' ~ (main_root | float | round(0) | int)\n~ '\
+      \ percent used. Check storage before making changes.'] %}\n    {% set ns.issues = ns.issues + 1\
+      \ %}\n  {% endif %}\n  {% if main_sidecar not in ['ok'] %}\n    {% set ns.lines = ns.lines + ['Main\
+      \ sensor sidecar reports ' ~ main_sidecar ~ '. Check its service\nand logs, not the entire server\
+      \ first.'] %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% endif %}\n  {% if is_number(ha_ram)\
+      \ and ha_ram | float >= 95 %}\n    {% set ns.lines = ns.lines + ['Home Assistant VM memory is '\
+      \ ~ (ha_ram | float | round(0) |\nint) ~ ' percent. Check guest memory and swap trends before concluding\
+      \ there is a leak.'] %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% endif %}\n{% endif %} {%\
+      \ if focus in ['media', 'all'] %}\n  {% if media_status != 'online' %}\n    {% set ns.lines = ns.lines\
+      \ + ['Media Proxmox host reports ' ~ media_status ~ '. Check network\nreachability and the host\
+      \ console first.'] %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% else %}\n    {% set ns.lines\
+      \ = ns.lines + ['Media Proxmox host is reporting online.'] %}\n  {% endif %}\n  {% if media_sidecar\
+      \ != 'ok' %}\n    {% set ns.lines = ns.lines + ['Media sensor sidecar reports ' ~ media_sidecar\
+      \ ~ '. Check pve-sensors\nservice and port 9000 on the media host. This alone does not mean Jellyfin\
+      \ is down.'] %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% endif %}\n  {% if is_number(media_root)\
+      \ and media_root | float >= 85 %}\n    {% set ns.lines = ns.lines + ['Media host root filesystem\
+      \ is ' ~ (media_root | float | round(0)\n| int) ~ ' percent used. Inspect storage and backups.']\
+      \ %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% endif %}\n  {% set values = [disk1_pending,\
+      \ disk2_pending, disk1_reallocated, disk2_reallocated, disk1_uncorrectable,\ndisk2_uncorrectable]\
+      \ %}\n  {% if values | select('is_number') | map('float') | select('gt', 0) | list | count > 0 %}\n\
+      \    {% set ns.lines = ns.lines + ['A media disk reports nonzero pending, reallocated or uncorrectable\n\
+      sectors. Review SMART diagnostics and verify backups before touching the drive.'] %}\n    {% set\
+      \ ns.issues = ns.issues + 1 %}\n  {% elif values | reject('is_number') | list | count > 0 %}\n \
+      \   {% set ns.lines = ns.lines + ['Some media disk SMART readings are unavailable, so disk health\n\
+      cannot be fully confirmed.'] %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% else %}\n    {% set\
+      \ ns.lines = ns.lines + ['Both media disks report zero pending, reallocated and uncorrectable\n\
+      sectors.'] %}\n  {% endif %}\n  {% if (is_number(disk1_temp) and disk1_temp | float >= 50) or (is_number(disk2_temp)\
+      \ and disk2_temp\n| float >= 50) %}\n    {% set ns.lines = ns.lines + ['At least one media drive\
+      \ is 50 degrees or warmer. Check airflow\nand disk load.'] %}\n    {% set ns.issues = ns.issues\
+      \ + 1 %}\n  {% endif %}\n{% endif %} {% if focus in ['frigate', 'apps', 'all'] %}\n  {% if is_number(frigate_ram)\
+      \ %}\n    {% set ns.lines = ns.lines + ['Frigate VM memory is ' ~ (frigate_ram | float | round(0)\
+      \ | int)\n~ ' percent.'] %}\n    {% if frigate_ram | float >= 95 %}\n      {% set ns.lines = ns.lines\
+      \ + ['Review Frigate container memory and detection load before restarting\nanything.'] %}\n   \
+      \   {% set ns.issues = ns.issues + 1 %}\n    {% endif %}\n  {% else %}\n    {% set ns.lines = ns.lines\
+      \ + ['Frigate VM memory sensor is unavailable. Check the VM and Frigate\ndashboard directly.'] %}\n\
+      \    {% set ns.issues = ns.issues + 1 %}\n  {% endif %}\n  {% set fps_items = [\n       ('Front\
+      \ capture', front_capture_fps),\n       ('Front processing', front_process_fps),\n       ('Back\
+      \ capture', back_capture_fps),\n       ('Back processing', back_process_fps) ] %}\n  {% for label,\
+      \ reading in fps_items %}\n    {% if is_number(reading) and reading | float >= 0 %}\n      {% set\
+      \ ns.lines = ns.lines + [label ~ ' rate: ' ~ (reading | float | round(1)) ~ ' FPS.'] %}\n      {%\
+      \ if reading | float < 0.5 %}\n        {% set ns.lines = ns.lines + [label ~ ' is stalled or barely\
+      \ processing. Check the camera stream and Frigate logs.'] %}\n        {% set ns.issues = ns.issues\
+      \ + 1 %}\n      {% elif reading | float < 2 %}\n        {% set ns.lines = ns.lines + [label ~ '\
+      \ is slower than the previously observed roughly 3 FPS. Review Frigate logs and load.'] %}\n   \
+      \     {% set ns.issues = ns.issues + 1 %}\n      {% endif %}\n    {% else %}\n      {% set ns.lines\
+      \ = ns.lines + [label ~ ' FPS monitoring is unavailable. Check the Frigate stats API and REST sensor.\
+      \ This does not prove the camera is offline.'] %}\n      {% set ns.issues = ns.issues + 1 %}\n \
+      \   {% endif %}\n  {% endfor %}\n  {% if is_number(detector_inference_ms) and detector_inference_ms\
+      \ | float >= 0 %}\n    {% set ns.lines = ns.lines + ['Frigate detector inference time is ' ~ (detector_inference_ms\
+      \ | float | round(1)) ~ ' milliseconds.'] %}\n    {% if detector_inference_ms | float > 75 %}\n\
+      \      {% set ns.lines = ns.lines + ['Inference is considerably slower than the previously observed\
+      \ 10.4 milliseconds. Review detector load and logs; this alone does not prove missed detections.']\
+      \ %}\n      {% set ns.issues = ns.issues + 1 %}\n    {% endif %}\n  {% else %}\n    {% set ns.lines\
+      \ = ns.lines + ['Detector inference monitoring is unavailable; detector performance cannot be confirmed.']\
+      \ %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% endif %} {% endif %}         \n{% if focus in\
+      \ ['jellyfin', 'apps', 'all'] %}\n  {% if jellyfin_health == 'online' and jellyfin_available ==\
+      \ 'on' %}\n    {% set ns.lines = ns.lines + ['Jellyfin health endpoint reports healthy. This does\
+      \ not prove playback works.'] %}\n  {% elif jellyfin_health == 'responding' and jellyfin_available\
+      \ == 'on' %}\n    {% set ns.lines = ns.lines + ['Jellyfin HTTP endpoint responds, but did not return\
+      \ the expected healthy indicator. Review the add-on logs.'] %}\n    {% set ns.issues = ns.issues\
+      \ + 1 %}\n  {% elif jellyfin_health in ['unknown', 'unavailable'] or jellyfin_available in ['unknown',\
+      \ 'unavailable'] %}\n    {% set ns.lines = ns.lines + ['Jellyfin health monitoring is unavailable\
+      \ or not yet configured. Check the package, secret URL, and add-on status in Home Assistant. I cannot\
+      \ confirm whether Jellyfin is running.'] %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% else\
+      \ %}\n    {% set ns.lines = ns.lines + ['Jellyfin health check is not passing. Check the Home Assistant\
+      \ Jellyfin add-on status and logs, then test the health URL before restarting anything.'] %}\n \
+      \   {% set ns.issues = ns.issues + 1 %}\n  {% endif %}\n  {% if media_sidecar != 'ok' %}\n    {%\
+      \ set ns.lines = ns.lines + ['Media host sensor sidecar reports ' ~ media_sidecar ~ '. That issue\
+      \ is separate from Jellyfin health and does not prove a Jellyfin outage.'] %}\n  {% endif %}\n{%\
+      \ endif %}\n{% if focus == 'apps' %}\n  {% set ns.lines = ns.lines + ['Front garden camera entity\
+      \ is ' ~ front_camera ~ '. Back garden camera entity is ' ~ back_camera ~ '. These states do not\
+      \ prove Frigate frame processing is healthy.'] %}\n  {% if front_camera in ['unknown', 'unavailable']\
+      \ or back_camera in ['unknown', 'unavailable'] %}\n    {% set ns.issues = ns.issues + 1 %}\n  {%\
+      \ endif %}\n{% endif %}\n{% if focus in ['backup', 'all'] %}\n  {% set ns.lines = ns.lines + ['Main\
+      \ backup status: ' ~ main_backup ~ '. Media backup status: '\n~ media_backup ~ '.'] %}\n  {% set\
+      \ ns.lines = ns.lines + ['Last reported tasks: main ' ~ main_last_task ~ '; media ' ~ media_last_task\n\
+      ~ '.'] %}\n  {% if 'fail' in main_backup | lower or 'error' in main_backup | lower or 'fail' in\
+      \ media_backup\n| lower or 'error' in media_backup | lower %}\n    {% set ns.lines = ns.lines +\
+      \ ['A backup status indicates an error. Inspect the backup logs and\nverify the latest remote object.']\
+      \ %}\n    {% set ns.issues = ns.issues + 1 %}\n  {% else %}\n    {% set ns.lines = ns.lines + ['Idle\
+      \ or OK status does not prove a recent successful, restorable\ncloud backup. Check timestamps and\
+      \ restore tests.'] %}\n  {% endif %}\n{% endif %} {% if ns.issues == 0 %}\n  {% set ns.lines = ns.lines\
+      \ + ['No clear fault was found in the selected sensors. That is not proof\nevery service is healthy.']\
+      \ %} {% endif %} {{ ns.lines | join(' ') }}\n{% if focus in ['backup', 'all', 'health_score'] %}\n\
+      {% set overall = states('sensor.declan_backup_overall_status') %}\n{% set jobs = [\n ('i7 host',\
+      \ 'sensor.declan_backup_i7_host_status'),\n ('Frigate data', 'sensor.declan_backup_frigate_data_status'),\n\
+      \ ('media container', 'sensor.declan_backup_media_container_status'),\n ('i3 host', 'sensor.declan_backup_i3_host_status')\n\
+      ] %}\n{% set ns = namespace(overdue=[], unverified=[]) %}\n{% for label, entity in jobs %}\n  {%\
+      \ set result = states(entity) | lower %}\n  {% if result == 'overdue' %}\n    {% set ns.overdue\
+      \ = ns.overdue + [label] %}\n  {% elif result != 'current' %}\n    {% set ns.unverified = ns.unverified\
+      \ + [label] %}\n  {% endif %}\n{% endfor %}\nVerified backup schedule: {{ overall }}.\n{% if ns.overdue\
+      \ %}Overdue: {{ ns.overdue | join(', ') }}. Check the corresponding backup logs and completion helpers.{%\
+      \ endif %}\n{% if ns.unverified %}Unverified: {{ ns.unverified | join(', ') }}. Check whether the\
+      \ completion helper is populated and updating.{% endif %}\n{% if not ns.overdue and not ns.unverified\
+      \ %}All four active backup completion records are current.{% endif %}\nFrigate full VM backup is\
+      \ paused and excluded from active monitoring. This reports recorded backup completions, not a restore\
+      \ test.\n{% endif %}\n"
+- alias: Identify highest-priority Frigate investigation (no changes made)
+  variables:
+    priority_guidance: "{% if focus in ['frigate', 'all', 'apps'] %}\n  {% set ns = namespace(answer='')\
+      \ %}\n  {% set checks = [\n       ('front garden capture', front_capture_fps, 'Check the front camera\
+      \ RTSP connection and Frigate camera logs.'),\n       ('front garden processing', front_process_fps,\
+      \ 'Check the front garden detect stream, Frigate debug view and detector load.'),\n       ('back\
+      \ garden capture', back_capture_fps, 'Check the back camera RTSP connection and Frigate camera logs.'),\n\
+      \       ('back garden processing', back_process_fps, 'Check the back garden detect stream, Frigate\
+      \ debug view and detector load.')\n     ] %}\n  {% for label, reading, advice in checks %}\n   \
+      \ {% if ns.answer == '' and is_number(reading) and (reading | float(-1)) >= 0 and (reading | float(-1))\
+      \ < 0.5 %}\n      {% set ns.answer = 'First priority: ' ~ label ~ ' is near zero at ' ~ (reading\
+      \ | float | round(1)) ~ ' frames per second. ' ~ advice %}\n    {% endif %}\n  {% endfor %}\n  {%\
+      \ if ns.answer == '' %}\n    {% for label, reading, advice in checks %}\n      {% if ns.answer ==\
+      \ '' and (not is_number(reading) or reading | float(-1) < 0) %}\n        {% set ns.answer = 'First\
+      \ priority: ' ~ label ~ ' monitoring is missing. Verify the Frigate statistics API and Home Assistant\
+      \ REST sensor before assuming a camera is down.' %}\n      {% endif %}\n    {% endfor %}\n  {% endif\
+      \ %}\n  {% if ns.answer == '' and is_number(detector_inference_ms) and detector_inference_ms | float\
+      \ > 75 %}\n    {% set ns.answer = 'First priority: detector inference is ' ~ (detector_inference_ms\
+      \ | float | round(1)) ~ ' milliseconds. Check detector logs, container CPU usage and OpenVINO configuration.'\
+      \ %}\n  {% endif %}\n  {% if ns.answer == '' %}\n    {% for label, reading, advice in checks %}\n\
+      \      {% if ns.answer == '' and is_number(reading) and (reading | float(-1)) >= 0.5 and (reading\
+      \ | float(-1)) < 2 %}\n        {% set ns.answer = 'First priority: ' ~ label ~ ' is slow at ' ~\
+      \ (reading | float | round(1)) ~ ' frames per second. ' ~ advice %}\n      {% endif %}\n    {% endfor\
+      \ %}\n  {% endif %}\n  {% if ns.answer == '' %}\n    {% if not is_number(detector_inference_ms)\
+      \ or detector_inference_ms | float < 0 %}\n      {% set ns.answer = 'First priority: detector timing\
+      \ is not available. Verify the detector entry in the Frigate stats API.' %}\n    {% else %}\n  \
+      \    {% set ns.answer = 'No clear camera processing fault in current readings. If live video still\
+      \ fails, check the Frigate UI, stream connectivity and recent logs.' %}\n    {% endif %}\n  {% endif\
+      \ %}\n  {{ ns.answer }}\n{% else %}{{ '' }}{% endif %}"
+- alias: Choose response context
+  variables:
+    attention_required: "{{\n  (focus in ['jellyfin', 'apps', 'all'] and not (jellyfin_health == 'online'\
+      \ and jellyfin_available ==\n'on'))\n        or (focus in ['main', 'all'] and (main_status != 'online'\
+      \ or main_sidecar != 'ok' or (is_number(ha_ram)\nand ha_ram | float >= 95)))\n  or (focus in ['media',\
+      \ 'all'] and (media_status != 'online' or media_sidecar != 'ok'))\n  or (focus in ['frigate', 'apps',\
+      \ 'all'] and (not is_number(frigate_ram) or frigate_ram | float >= 95\nor ([front_capture_fps, front_process_fps,\
+      \ back_capture_fps, back_process_fps] | reject('is_number') | list | count > 0) or ([front_capture_fps,\
+      \ front_process_fps, back_capture_fps, back_process_fps] | select('is_number') | map('float') |\
+      \ select('lt', 2) | list | count > 0) or (is_number(detector_inference_ms) and (detector_inference_ms\
+      \ | float > 75 or detector_inference_ms | float < 0))))\n  or (focus in ['backup', 'all'] and ('fail'\
+      \ in main_backup | lower or 'error' in main_backup |\nlower or 'fail' in media_backup | lower or\
+      \ 'error' in media_backup | lower))\n  or (focus in ['main', 'all'] and ((is_number(main_temp) and\
+      \ main_temp | float >= 80) or (is_number(main_root)\nand main_root | float >= 85)))\n  or (focus\
+      \ in ['media', 'all'] and ((is_number(media_root) and media_root | float >= 85) or (is_number(disk1_temp)\n\
+      and disk1_temp | float >= 50) or (is_number(disk2_temp) and disk2_temp | float >= 50)))\n  or (focus\
+      \ in ['media', 'all'] and ([disk1_pending, disk2_pending, disk1_reallocated, disk2_reallocated,\n\
+      disk1_uncorrectable, disk2_uncorrectable] | select('is_number') | map('float') | select('gt', 0)\
+      \ | list | count > 0))\n  or (focus in ['backup', 'all', 'health_score'] and states('sensor.declan_backup_overall_status')\
+      \ != 'current')\n}}"
+- alias: Ask central Personality Engine for appropriate tone
+  action: script.declan_personality_engine
+  data:
+    response_context: '{{ ''homelab_attention'' if attention_required | bool else ''homelab_status'' }}'
+  response_variable: declan_reply
+- alias: Speak diagnostic findings on requesting satellite
+  set_conversation_response: 'Homelab diagnostics. {% if focus in [''frigate'', ''apps'', ''all''] %}{{
+    priority_guidance | regex_replace(''\s+'', '' '') | trim }} {% endif %}{{ diagnostic_report | regex_replace(''\s+'',
+    '' '') | trim }} {{ declan_reply.response | default(''That concludes the diagnostics.'', true) | trim
+    }} {% if focus == ''all'' and is_number(states(''sensor.declan_homelab_health_score'')) %}Overall
+    monitored health score: {{ states(''sensor.declan_homelab_health_score'') }} out of 100. Coverage:
+    {{ state_attr(''sensor.declan_homelab_health_score'', ''monitoring_coverage'') | int(0) }} percent.{%
+    endif %}'
+mode: queued
+max: 5
