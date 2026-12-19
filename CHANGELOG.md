@@ -4,6 +4,12 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Automations in Declan sync.** The HA Audit page now compares your automations as well as your scripts: 13 scripts and 14 automations (bins, lights, vacuums, car charging, homelab and voice reports). Same rules as before: Home Assistant is the master copy, and nothing is written without you confirming.
+  - Security, backup, webhook and "nobody's home" automations are left out, because this repo is public.
+  - The repo no longer holds the car, charger, bin calendar or Edd's phone IDs. It has placeholders such as `CAR_ID`; the integration looks up the real ones in Home Assistant when it compares or applies.
+  - Good Morning, Good Night, Sexy Time, Christmas Morning and the Declan down alert now match the versions running in Home Assistant.
+  - **Manual step:** update the Declan 2.0 integration and restart Home Assistant.
+
 - **Declan no longer reads out a long shopping list.** With more than 6 things still to buy, "what's on the shopping list?" gets "It would be faster to ask me if something is on the shopping list." Six or fewer are read out as before, and to-do lists haven't changed.
 
 - **Declan offers to add what isn't on the shopping list.** "Is bread on the shopping list?" now gets "No, bread isn't on the shopping list. Want me to add it?" and he keeps listening: "yes" adds it, "no" leaves it. Ask about several and he offers only the missing ones. The offer lasts a minute, and only until you say something else to the same satellite.

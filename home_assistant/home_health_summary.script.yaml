@@ -1,0 +1,117 @@
+alias: Declan - Home Health Summary
+description: Read-only prioritised household health assessment using consolidated network and Frigate
+  monitoring. Withhold private details unless Guest Mode is confirmed off. Return a spoken summary without
+  operating devices.
+mode: queued
+max: 5
+sequence:
+- variables:
+    assessment: "{% set guest = states('input_boolean.guest_mode') %}\n{% if guest == 'on' %}\n  Guest\
+      \ Mode is active, so I'll keep the private household health report for Jaco and Ed.\n{% elif guest\
+      \ != 'off' %}\n  I can't verify Guest Mode, so I'm withholding the private household health report\
+      \ for now.\n{% else %}\n  {% set n = namespace(problems=[], attention=[], gaps=[], main_network_ok=false,\
+      \ frigate_network_ok=false) %}\n  {% for name, key, source in [\n    ('Main Proxmox', 'proxmox',\
+      \ 'binary_sensor.house_proxmax'),\n    ('Frigate VM', 'frigate', 'binary_sensor.house_frigate_vm')\n\
+      \  ] %}\n    {% set fault = states('binary_sensor.declan_health_' ~ key ~ '_network_fault') %}\n\
+      \    {% set reported = states('input_boolean.declan_health_' ~ key ~ '_reported') %}\n    {% set\
+      \ reading = states(source) %}\n    {% set healthy = fault == 'off' and reading == 'on' %}\n    {%\
+      \ if key == 'proxmox' %}{% set n.main_network_ok = healthy %}{% else %}{% set n.frigate_network_ok\
+      \ = healthy %}{% endif %}\n    {% if fault == 'on' %}\n      {% set n.problems = n.problems + [name\
+      \ ~ ' has a sustained network-check fault' ~ (', with recovery still being verified.' if reading\
+      \ == 'on' else '. Check its network connection.')] %}\n    {% elif fault not in ['on','off'] or\
+      \ reading not in ['on','off'] %}\n      {% set n.gaps = n.gaps + [name ~ ' network health cannot\
+      \ be verified.'] %}\n    {% elif reading == 'off' %}\n      {% set n.attention = n.attention + [name\
+      \ ~ ' is currently failing reachability checks; a sustained fault has not yet been confirmed.']\
+      \ %}\n    {% elif reported == 'on' %}\n      {% set n.attention = n.attention + [name ~ ' responds\
+      \ again, but its earlier network alert has not cleared.'] %}\n    {% endif %}\n    {% if reported\
+      \ not in ['on','off'] %}\n      {% set n.gaps = n.gaps + [name ~ ' network alert tracking is unavailable.']\
+      \ %}\n    {% endif %}\n  {% endfor %}\n\n  {% if not n.frigate_network_ok %}\n    {% set n.gaps\
+      \ = n.gaps + ['Camera availability and performance assessment is deferred until Frigate VM connectivity\
+      \ is verified.'] %}\n  {% else %}\n    {% for side, label in [('front','Front garden'),('back','Back\
+      \ garden')] %}\n      {% set camera = states('camera.' ~ side ~ '_garden') %}\n      {% set outage\
+      \ = states('input_boolean.declan_' ~ side ~ '_camera_outage_reported') %}\n      {% if outage ==\
+      \ 'on' %}\n        {% if camera in ['unknown','unavailable'] %}\n          {% set n.problems = n.problems\
+      \ + [label ~ ' camera has an outstanding availability alert. Check the camera and stream.'] %}\n\
+      \        {% else %}\n          {% set n.attention = n.attention + [label ~ ' camera reports an available\
+      \ state, but its earlier availability alert has not cleared.'] %}\n        {% endif %}\n      {%\
+      \ elif camera in ['unknown','unavailable'] %}\n        {% set n.gaps = n.gaps + [label ~ ' camera\
+      \ availability cannot be verified.'] %}\n      {% endif %}\n      {% if outage not in ['on','off']\
+      \ %}\n        {% set n.gaps = n.gaps + [label ~ ' camera availability alert tracking is unavailable.']\
+      \ %}\n      {% endif %}\n\n      {% set stats = states('binary_sensor.declan_health_' ~ side ~ '_statistics_fault')\
+      \ %}\n      {% set capture = states('binary_sensor.declan_health_' ~ side ~ '_capture_fault') %}\n\
+      \      {% for kind, title, flag in [\n        ('statistics', 'Frigate statistics', 'input_boolean.declan_health_'\
+      \ ~ side ~ '_statistics_reported'),\n        ('capture', 'camera capture', 'input_boolean.declan_health_'\
+      \ ~ side ~ '_capture_reported'),\n        ('processing', 'Frigate processing', 'input_boolean.declan_'\
+      \ ~ side ~ '_processing_fault')\n      ] %}\n        {% set allowed = kind == 'statistics' or (stats\
+      \ == 'off' and (kind == 'capture' or capture == 'off')) %}\n        {% if allowed %}\n         \
+      \ {% set fault = states('binary_sensor.declan_health_' ~ side ~ '_' ~ kind ~ '_fault') %}\n    \
+      \      {% set reported = states(flag) %}\n          {% if fault == 'on' %}\n            {% set advice\
+      \ = 'Check the Frigate API and integration.' if kind == 'statistics' else ('Check the camera stream\
+      \ and Frigate logs.' if kind == 'capture' else 'Check Frigate processing and logs.') %}\n      \
+      \      {% set n.problems = n.problems + [label ~ ' ' ~ title ~ ' has a sustained fault. ' ~ advice]\
+      \ %}\n          {% elif fault not in ['on','off'] %}\n            {% set n.gaps = n.gaps + [label\
+      \ ~ ' ' ~ title ~ ' health cannot be verified.'] %}\n          {% elif reported == 'on' %}\n   \
+      \         {% set n.attention = n.attention + [label ~ ' ' ~ title ~ ' has an earlier alert awaiting\
+      \ clearance.'] %}\n          {% endif %}\n          {% if reported not in ['on','off'] %}\n    \
+      \        {% set n.gaps = n.gaps + [label ~ ' ' ~ title ~ ' alert tracking is unavailable.'] %}\n\
+      \          {% endif %}\n        {% endif %}\n      {% endfor %}\n    {% endfor %}\n  {% endif %}\n\
+      \n  {% for name, entity, check in [\n    ('Main Proxmox', 'sensor.pve_status', n.main_network_ok),\n\
+      \    ('Media Proxmox', 'sensor.pve_media_status', true)\n  ] %}\n    {% if check %}\n      {% set\
+      \ s = states(entity) | lower %}\n      {% if s in ['offline','down','failed','error'] %}\n     \
+      \   {% set n.problems = n.problems + [name ~ ' integration reports ' ~ s ~ '. Check the host and\
+      \ API; this alone does not prove a host outage.'] %}\n      {% elif s != 'online' %}\n        {%\
+      \ set n.gaps = n.gaps + [name ~ ' integration health cannot be verified.'] %}\n      {% endif %}\n\
+      \    {% endif %}\n  {% endfor %}\n\n  {% for name, entity in [('Jellyfin','sensor.declan_jellyfin_health')]\
+      \ %}\n    {% set s = states(entity) | lower %}\n    {% if s in ['offline','down','failed','error','unhealthy']\
+      \ %}\n      {% set n.problems = n.problems + [name ~ ' health check reports ' ~ s ~ '. Check its\
+      \ application logs.'] %}\n    {% elif s == 'responding' %}\n      {% set n.attention = n.attention\
+      \ + [name ~ ' responds, but its health check has not confirmed it healthy.'] %}\n    {% elif s not\
+      \ in ['online','healthy','ok'] %}\n      {% set n.gaps = n.gaps + [name ~ ' application health cannot\
+      \ be verified.'] %}\n    {% endif %}\n  {% endfor %}\n\n  {% set backup = states('sensor.declan_backup_overall_status')\
+      \ | lower %}\n  {% if 'fail' in backup or 'overdue' in backup or 'missed' in backup or 'error' in\
+      \ backup %}\n    {% set n.problems = n.problems + ['Backup monitoring reports ' ~ (backup | replace('_','\
+      \ ')) ~ '. Check the backup logs and completion records.'] %}\n  {% elif backup != 'current' %}\n\
+      \    {% set n.gaps = n.gaps + ['Verified backup completion status cannot be confirmed.'] %}\n  {%\
+      \ endif %}\n\n  {% set score = states('sensor.declan_homelab_health_score') %}\n  {% set coverage\
+      \ = state_attr('sensor.declan_homelab_health_score','monitoring_coverage') %}\n  {% if not is_number(score)\
+      \ or not (0 <= score | float(-1) <= 100) %}\n    {% set n.gaps = n.gaps + ['The homelab health score\
+      \ is unavailable or invalid.'] %}\n  {% elif score | float < 75 and n.problems | length == 0 %}\n\
+      \    {% set n.attention = n.attention + ['The homelab health score is ' ~ score ~ ' percent; review\
+      \ its contributing checks.'] %}\n  {% endif %}\n  {% if not is_number(coverage) or not (0 <= coverage\
+      \ | float(-1) <= 100) %}\n    {% set n.gaps = n.gaps + ['Homelab monitoring coverage cannot be verified.']\
+      \ %}\n  {% elif coverage | float < 100 %}\n    {% set n.gaps = n.gaps + ['Homelab monitoring coverage\
+      \ is ' ~ (coverage | float | round(0) | int) ~ ' out of one hundred weighted points.'] %}\n  {%\
+      \ endif %}\n\n  {% set battery = states('sensor.CAR_ID_battery') %}\n  {% set cable = states('binary_sensor.CHARGER_ID_cable_status')\
+      \ %}\n  {% set charger = states('sensor.CHARGER_ID_status') | lower %}\n  {% set message_ts = as_timestamp(states('sensor.CHARGER_ID_last_message_received'),0)\
+      \ %}\n  {% set age = as_timestamp(now()) - message_ts %}\n  {% set charger_fresh = is_state('binary_sensor.CHARGER_ID_cloud_connection','on')\
+      \ and message_ts > 0 and 0 <= age <= 900 %}\n  {% if not is_number(battery) or not (0 <= battery\
+      \ | float(-1) <= 100) %}\n    {% set n.gaps = n.gaps + ['The Peugeot battery reading is unavailable\
+      \ or invalid.'] %}\n  {% elif battery | float < 25 %}\n    {% if charger_fresh and charger == 'charging'\
+      \ %}\n      {% set n.attention = n.attention + ['The Peugeot battery reports ' ~ battery ~ ' percent;\
+      \ Pod Point currently reports charging.'] %}\n    {% elif not charger_fresh or cable not in ['on','off']\
+      \ or charger in ['unknown','unavailable','pending'] %}\n      {% set n.attention = n.attention +\
+      \ ['The Peugeot battery reports ' ~ battery ~ ' percent.'] %}\n      {% set n.gaps = n.gaps + ['The\
+      \ charger connection or charging state cannot currently be verified.'] %}\n    {% elif cable ==\
+      \ 'off' %}\n      {% set n.attention = n.attention + ['The Peugeot battery reports ' ~ battery ~\
+      \ ' percent and Pod Point reports the cable disconnected. Check the app and cable; this is a reported\
+      \ state.'] %}\n    {% else %}\n      {% set n.attention = n.attention + ['The Peugeot battery reports\
+      \ ' ~ battery ~ ' percent. Pod Point reports the cable connected; active charging has not been confirmed.']\
+      \ %}\n    {% endif %}\n  {% endif %}\n\n  {% set temperature = state_attr('climate.home','current_temperature')\
+      \ %}\n  {% if not is_number(temperature) %}\n    {% set n.gaps = n.gaps + ['The indoor temperature\
+      \ cannot be verified.'] %}\n  {% elif temperature | float < 16 %}\n    {% set n.attention = n.attention\
+      \ + ['The indoor temperature reports ' ~ temperature ~ ' degrees Celsius, below sixteen.'] %}\n\
+      \  {% endif %}\n\n  {% if n.problems | length == 0 and n.attention | length == 0 and n.gaps | length\
+      \ == 0 %}\n    Nothing in the assessed checks currently needs attention, sir. The monitored readings\
+      \ look healthy. Even the servers appear to be behaving themselves.\n  {% else %}\n    {% if n.problems\
+      \ %}\n      I have {{ n.problems | length }} reported {{ 'problem' if n.problems | length == 1 else\
+      \ 'problems' }}.\n      {{ n.problems | join(' ') }}\n    {% endif %}\n    {% if n.attention %}\n\
+      \      {% if not n.problems %}There are no confirmed problems in the available checks, but some\
+      \ readings need attention.{% else %}Also worth attention:{% endif %}\n      {{ n.attention | join('\
+      \ ') }}\n    {% endif %}\n    {% if n.gaps %}\n      I have {{ n.gaps | length }} monitoring {{\
+      \ 'gap' if n.gaps | length == 1 else 'gaps' }}.\n      {{ n.gaps | join(' ') }}\n    {% endif %}\n\
+      \  {% endif %}\n{% endif %}\n"
+- variables:
+    health_result:
+      reply: '{{ assessment | regex_replace(''\s+'', '' '') | trim }}'
+- stop: Health assessment complete
+  response_variable: health_result

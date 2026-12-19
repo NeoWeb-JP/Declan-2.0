@@ -1,0 +1,48 @@
+alias: Declan - Announce
+description: Room-aware Declan announcement using the central Personality Engine and Phonetic Dictionary.
+mode: queued
+max: 10
+fields:
+  response_context:
+    name: Response context
+    required: false
+    selector:
+      text: {}
+  room:
+    name: Announcement room
+    required: false
+    default: kitchen
+    selector:
+      select:
+        options:
+        - kitchen
+        - bedroom
+        - both
+  extra_message:
+    name: Additional message
+    required: false
+    selector:
+      text: {}
+sequence:
+- variables:
+    chosen_context: '{{ response_context | default(''general'', true) | trim }}'
+    chosen_room: '{{ room | default(''kitchen'', true) | trim | lower }}'
+    preface: '{{ extra_message | default('''', true) | trim }}'
+- action: script.declan_personality_engine
+  data:
+    response_context: '{{ chosen_context }}'
+  response_variable: declan_reply
+- variables:
+    raw_announcement: '{{ (preface ~ '' '' ~ declan_reply.response | default('''', true)) | trim }}'
+- action: script.declan_phonetic_dictionary
+  data:
+    input_text: '{{ raw_announcement }}'
+  response_variable: announcement_phonetic
+- action: assist_satellite.announce
+  target:
+    entity_id: '{{ {''bedroom'': [''assist_satellite.master_bedroom_master_bedroom_declan_voice_assistant_assist_satellite''],
+      ''both'': [''assist_satellite.kitchen_kitchen_declan_voice_assistant_assist_satellite'', ''assist_satellite.master_bedroom_master_bedroom_declan_voice_assistant_assist_satellite'']}.get(chosen_room,
+      [''assist_satellite.kitchen_kitchen_declan_voice_assistant_assist_satellite'']) }}'
+  data:
+    message: '{{ announcement_phonetic.text }}'
+    preannounce: false

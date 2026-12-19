@@ -1,0 +1,125 @@
+id: '1792062333242'
+alias: Declan - Proxmox Media Disk Alerts
+description: Monitor both Proxmox media drives for capacity, temperature, SMART health, sector errors,
+  mount failures and unavailable MQTT readings. Send changed problems and recoveries to Jaco's iPhone
+  and Home Assistant notifications. An unmounted drive or failed SMART check sounds even on silent.
+triggers:
+- trigger: time_pattern
+  minutes: /5
+  id: periodic_check
+conditions: []
+actions:
+- variables:
+    drive1_usage: '{{ states(''sensor.proxmox_media1_usage'') }}'
+    drive2_usage: '{{ states(''sensor.proxmox_media2_usage'') }}'
+    drive1_temp: '{{ states(''sensor.proxmox_media1_temperature'') }}'
+    drive2_temp: '{{ states(''sensor.proxmox_media2_temperature'') }}'
+    previous_alert: '{{ states(''input_text.declan_disk_alert_state'') }}'
+    notification_title: ''
+    notification_message: ''
+    disk_check: "{% set ns = namespace(errors=[], codes=[]) %} {% for id in ['media1', 'media2'] %}\n\
+      \  {% set p = 'sensor.proxmox_' ~ id ~ '_' %}\n  {% set b = 'binary_sensor.proxmox_' ~ id ~ '_'\
+      \ %}\n  {% set name = 'Drive 1' if id == 'media1' else 'Drive 2' %}\n  {% set code = 'D1' if id\
+      \ == 'media1' else 'D2' %}\n  {% set usage = states(p ~ 'usage') | float(-1) %}\n  {% set temp =\
+      \ states(p ~ 'temperature') | float(-1) %}\n  {% set mounted = states(b ~ 'mounted') %}\n  {% set\
+      \ smart = states(b ~ 'smart_ok') %}\n\n  {% if mounted == 'off' %}\n    {% set ns.errors = ns.errors\
+      \ + [name ~ ': NOT MOUNTED'] %}\n    {% set ns.codes = ns.codes + [code ~ 'M0'] %}\n  {% elif mounted\
+      \ in ['unknown', 'unavailable'] %}\n    {% set ns.errors = ns.errors + [name ~ ': mount monitoring\
+      \ unavailable'] %}\n    {% set ns.codes = ns.codes + [code ~ 'MX'] %}\n  {% endif %}\n\n  {% if\
+      \ smart == 'off' %}\n    {% set ns.errors = ns.errors + [name ~ ': SMART FAILED'] %}\n    {% set\
+      \ ns.codes = ns.codes + [code ~ 'S0'] %}\n  {% elif smart in ['unknown', 'unavailable'] %}\n   \
+      \ {% set ns.errors = ns.errors + [name ~ ': SMART monitoring unavailable'] %}\n    {% set ns.codes\
+      \ = ns.codes + [code ~ 'SX'] %}\n  {% endif %}\n\n  {% if usage >= 95 %}\n    {% set ns.errors =\
+      \ ns.errors + [name ~ ': CRITICAL capacity'] %}\n    {% set ns.codes = ns.codes + [code ~ 'UC']\
+      \ %}\n  {% elif usage >= 85 %}\n    {% set ns.errors = ns.errors + [name ~ ': high capacity'] %}\n\
+      \    {% set ns.codes = ns.codes + [code ~ 'UH'] %}\n  {% endif %}\n\n  {% if temp >= 50 %}\n   \
+      \ {% set ns.errors = ns.errors + [name ~ ': CRITICAL temperature'] %}\n    {% set ns.codes = ns.codes\
+      \ + [code ~ 'TC'] %}\n  {% elif temp >= 45 %}\n    {% set ns.errors = ns.errors + [name ~ ': high\
+      \ temperature'] %}\n    {% set ns.codes = ns.codes + [code ~ 'TH'] %}\n  {% endif %}\n\n  {% for\
+      \ metric, label, suffix in [\n    ('pending', 'pending sectors', 'P'),\n    ('uncorrectable', 'uncorrectable\
+      \ sectors', 'U'),\n    ('reallocated', 'reallocated sectors', 'R')\n  ] %}\n    {% set reading =\
+      \ states(p ~ metric) %}\n    {% if reading | int(-1) > 0 %}\n      {% set ns.errors = ns.errors\
+      \ + [name ~ ': ' ~ label] %}\n      {% set ns.codes = ns.codes + [code ~ suffix ~ '1'] %}\n    {%\
+      \ elif reading in ['unknown', 'unavailable'] %}\n      {% set ns.errors = ns.errors + [name ~ ':\
+      \ sector monitoring unavailable'] %}\n      {% set ns.codes = ns.codes + [code ~ suffix ~ 'X'] %}\n\
+      \    {% endif %}\n  {% endfor %}\n\n  {% if states(p ~ 'usage') in ['unknown', 'unavailable'] %}\n\
+      \    {% set ns.errors = ns.errors + [name ~ ': usage unavailable'] %}\n    {% set ns.codes = ns.codes\
+      \ + [code ~ 'UX'] %}\n  {% endif %}\n\n  {% if states(p ~ 'temperature') in ['unknown', 'unavailable']\
+      \ %}\n    {% set ns.errors = ns.errors + [name ~ ': temperature unavailable'] %}\n    {% set ns.codes\
+      \ = ns.codes + [code ~ 'TX'] %}\n  {% endif %}\n{% endfor %} {{ {\n  'message': ns.errors | unique\
+      \ | list | join('\\n'),\n  'signature': ns.codes | join('|') if ns.codes else 'HEALTHY'\n} }}"
+- choose:
+  - alias: Record healthy disks without an initial notification
+    conditions:
+    - condition: template
+      value_template: "{{ disk_check.signature == 'HEALTHY'\n   and previous_alert | trim in\n   ['',\
+        \ 'HEALTHY', 'unknown', 'unavailable'] }}"
+    sequence:
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.declan_disk_alert_state
+      data:
+        value: HEALTHY
+  - alias: Problems have cleared
+    conditions:
+    - condition: template
+      value_template: "{{ disk_check.signature == 'HEALTHY'\n   and previous_alert | trim not in\n   ['',\
+        \ 'HEALTHY', 'unknown', 'unavailable'] }}"
+    sequence:
+    - variables:
+        notification_title: Declan - Media Drives Recovered
+        notification_message: 'Good news. Both Proxmox media drives are reporting healthy mount status,
+          SMART health, sector readings, temperature and capacity.
+
+
+          Drive 1: {{ drive1_usage }}%, {{ drive1_temp }}°C.
+
+          Drive 2: {{ drive2_usage }}%, {{ drive2_temp }}°C.'
+  - alias: New or changed problems
+    conditions:
+    - condition: template
+      value_template: "{{ disk_check.signature != 'HEALTHY'\n   and disk_check.signature != previous_alert\
+        \ | trim }}"
+    sequence:
+    - variables:
+        notification_title: Declan - Proxmox Disk Warning
+        notification_message: 'Declan detected the following storage problems:
+
+
+          {{ disk_check.message }}
+
+
+          Drive 1: {{ drive1_usage }}%, {{ drive1_temp }}°C.
+
+          Drive 2: {{ drive2_usage }}%, {{ drive2_temp }}°C.'
+- condition: template
+  value_template: '{{ notification_message | trim | length > 0 }}'
+- alias: Save notification in Home Assistant
+  action: persistent_notification.create
+  data:
+    title: '{{ notification_title }}'
+    notification_id: declan-proxmox-disks
+    message: '**{{ now().strftime(''%d/%m/%Y at %H:%M'') }}**
+
+
+      {{ notification_message }}'
+- alias: Send notification to iPhone
+  action: notify.mobile_app_jacos_iphone
+  data:
+    title: '{{ notification_title }}'
+    message: '{{ notification_message }}'
+    data:
+      tag: declan-proxmox-disks
+      push:
+        sound:
+          name: default
+          critical: '{{ 1 if disk_check.signature | regex_search(''M0|S0'') else 0 }}'
+          volume: 1.0
+- alias: Remember the current problem list
+  action: input_text.set_value
+  target:
+    entity_id: input_text.declan_disk_alert_state
+  data:
+    value: '{{ disk_check.signature }}'
+mode: queued
+max: 5

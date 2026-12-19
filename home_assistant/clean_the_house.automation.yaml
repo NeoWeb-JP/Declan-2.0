@@ -1,0 +1,43 @@
+id: '1792650511272'
+alias: Declan - Clean the House
+description: Start both robot vacuums by voice. Declan's reply follows his personality sliders.
+triggers:
+- trigger: conversation
+  command:
+  - clean the house
+  - Declan clean the house
+  - start cleaning the house
+  - time to clean the house
+  - send the robot hoovers out
+  - start the robot vacuums
+  - get the robots cleaning
+  - do the housework
+  - Declan do the housework
+conditions: []
+actions:
+- variables:
+    available_robots: "{{ expand('vacuum.e20', 'vacuum.g50')\n   | rejectattr('state', 'in', ['unavailable',\
+      \ 'unknown'])\n   | list | count }}"
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ available_robots | int(0) == 0 }}'
+    sequence:
+    - set_conversation_response: Neither vacuum is responding. Check they're on their docks and online.
+  default:
+  - action: vacuum.start
+    continue_on_error: true
+    target:
+      entity_id: vacuum.e20
+  - action: vacuum.start
+    continue_on_error: true
+    target:
+      entity_id: vacuum.g50
+  - action: declan_two.line
+    data:
+      context: sending_the_robot_vacuums_out
+    response_variable: line
+    continue_on_error: true
+  - set_conversation_response: '{{ (''Vacuums are off. '' ~ (line | default({}, true)).get(''text'', ''''))
+      | trim }}'
+mode: single

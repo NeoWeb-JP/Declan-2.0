@@ -1,0 +1,44 @@
+alias: Declan - Mark Bins Out
+description: Confirm bins are out for the next scheduled collection. Reject invalid or past dates and
+  acknowledge repeated confirmations without writing again. The saved confirmation applies only while
+  the collection date matches.
+mode: queued
+max: 5
+sequence:
+- variables:
+    collection_date: '{{ states(''input_text.declan_next_bin_date'') | trim }}'
+    confirmed_date: '{{ states(''input_text.declan_bins_out_for_date'') | trim }}'
+- variables:
+    valid_collection: "{% set collection = strptime(collection_date, '%Y-%m-%d', none) %} {{ collection\
+      \ is not none\n   and collection.strftime('%Y-%m-%d') == collection_date\n   and collection.date()\
+      \ >= now().date() }}"
+    already_confirmed: '{{ confirmed_date == collection_date }}'
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ not (valid_collection | bool) }}'
+    sequence:
+    - variables:
+        result:
+          reply: I can't verify the next bin collection date at the moment, so I haven't marked anything
+            as done.
+  - conditions:
+    - condition: template
+      value_template: '{{ already_confirmed | bool }}'
+    sequence:
+    - variables:
+        result:
+          reply: The bins are already marked as out for the next collection, sir. One less thing to worry
+            about.
+  default:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.declan_bins_out_for_date
+    data:
+      value: '{{ collection_date }}'
+  - variables:
+      result:
+        reply: Excellent. I've marked the bins as out for the next collection. I'll skip the bin-night
+          reminder for this collection.
+- stop: Bin confirmation processed
+  response_variable: result

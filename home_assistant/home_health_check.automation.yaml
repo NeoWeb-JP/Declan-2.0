@@ -1,0 +1,33 @@
+id: '1792641552438'
+alias: Declan - Home Health Check
+description: Return the central home health assessment directly through the requesting Assist voice session.
+triggers:
+- trigger: conversation
+  command:
+  - run my home health check
+  - give me the priority health check
+  - run the priority household check
+  - give me my priority report
+  - what urgent issues need attention
+  - run Declan health diagnostics
+  - house status
+  - home status
+  - household status
+  - give me a house status
+  - give me the house status
+  - give me a household briefing
+  - house report
+  - give me a house update
+  - security status
+  - home security status
+  - security report
+  - are the cameras working
+  - check the cameras
+  - what needs my attention at home
+conditions: []
+actions:
+- action: script.declan_home_health_summary
+  response_variable: health
+- set_conversation_response: "{{ health.reply | default(\n  \"I couldn't complete the health assessment.\"\
+    ,\n  true\n) }}"
+mode: single

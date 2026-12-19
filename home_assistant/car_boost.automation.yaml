@@ -1,0 +1,66 @@
+id: '1792129694606'
+alias: Car - requested boost monitoring and Declan
+description: Monitor requested boosts and retain pending cancellations until Pod Point confirms scheduled
+  mode.
+triggers:
+- trigger: state
+  entity_id:
+  - sensor.CAR_ID_battery
+  - binary_sensor.CHARGER_ID_cable_status
+  - switch.CHARGER_ID_smart_charge_mode
+  - sensor.CHARGER_ID_charge_mode
+  - sensor.CHARGER_ID_charge_override_end_time
+  - binary_sensor.CHARGER_ID_cloud_connection
+  to: null
+  id: check
+- trigger: time
+  at: 00:00:00
+  id: check
+- trigger: homeassistant
+  event: start
+  id: check
+- trigger: time_pattern
+  minutes: /1
+  id: check
+- trigger: conversation
+  command:
+  - Charge the car to fifty percent
+  - Charge the car to 50 percent
+  - Start the car boost
+  - Boost the car
+  id: start
+- trigger: conversation
+  command:
+  - Cancel the car boost
+  - Stop the car boost
+  - Restore the car charging schedule
+  id: cancel
+conditions: []
+actions:
+- variables:
+    requested_operation: '{{ trigger.id | default(''check'') }}'
+- alias: Guests can't change charging
+  if:
+  - condition: template
+    value_template: '{{ requested_operation in [''start'', ''cancel''] and not is_state(''input_boolean.guest_mode'',
+      ''off'') }}'
+  then:
+  - set_conversation_response: Charging is for Jaco and Edd to change. Guest Mode is on, so I've left
+      it alone.
+  - stop: Guest Mode
+- action: script.car_charge_control
+  data:
+    operation: '{{ requested_operation }}'
+  response_variable: boost_result
+  continue_on_error: true
+- if:
+  - condition: template
+    value_template: '{{ requested_operation in [''start'', ''cancel''] }}'
+  then:
+  - set_conversation_response: "{% set result = boost_result | default({}, true) %} {{ result.get(\n \
+      \ 'reply',\n  'I could not verify the charging request. Please check Pod Point.'\n) }}"
+mode: queued
+max: 10
+max_exceeded: warning
+trace:
+  stored_traces: 20

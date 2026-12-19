@@ -1,0 +1,21 @@
+id: selora_ai_1328d229
+alias: Turn on lights at Sunset
+description: '[Selora AI] Turn on mood lights when the sun sets'
+triggers:
+- event: sunset
+  trigger: sun
+conditions: []
+actions:
+- action: light.turn_on
+  metadata: {}
+  target:
+    entity_id:
+    - light.dining_room
+    - light.living_room_wall_lights
+    - light.master_bedroom_fairy_lights
+    - light.master_bedroom_queen_lamp
+    - light.outdoor_christmas_lights_socket
+    - light.living_room_christmas_tree
+  data: {}
+initial_state: true
+mode: single

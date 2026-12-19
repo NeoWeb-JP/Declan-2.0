@@ -534,9 +534,9 @@ class DeclanTwoNativePanel extends HTMLElement {
           <h2>Home Assistant Audit</h2>
           <p class="muted">Read-only snapshot of loaded scripts, automations and entities. No routines are run or changed. Finished traces do not verify device success. Retained traces may describe older configuration.</p>
           <div class="script-sync">
-            <h3>Declan scripts</h3>
-            <p class="muted">The scripts Declan relies on, compared with the versions that came with this Declan release. Home Assistant is the master copy. "Apply in Home Assistant" backs up scripts.yaml first.</p>
-            <button type="button" class="script-sync-refresh">Check scripts</button>
+            <h3>Declan scripts and automations</h3>
+            <p class="muted">Your scripts and automations, compared with the versions that came with this Declan release. Home Assistant is the master copy. "Apply in Home Assistant" backs up the file first. Security, backup and webhook automations are not included, because the repo is public. CAR_ID and similar names stand in for your private IDs.</p>
+            <button type="button" class="script-sync-refresh">Check now</button>
             <p class="script-sync-status muted" role="status" aria-live="polite"></p>
             <div class="script-sync-list"></div>
           </div>
@@ -1585,13 +1585,13 @@ class DeclanTwoNativePanel extends HTMLElement {
     if (!this._hass) return;
     const status = this.shadowRoot.querySelector('.script-sync-status');
     const list = this.shadowRoot.querySelector('.script-sync-list');
-    status.textContent = 'Checking Declan scripts…';
+    status.textContent = 'Checking scripts and automations…';
     try {
       const data = await this._hass.callApi('GET', 'declan_two/script-sync');
       this.renderScriptSync(Array.isArray(data.scripts) ? data.scripts : []);
     } catch {
       list.replaceChildren();
-      status.textContent = 'Could not compare scripts. Update the Declan integration if this persists.';
+      status.textContent = 'Could not compare them. Update the Declan integration if this persists.';
     }
   }
 
@@ -1608,7 +1608,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     };
     list.replaceChildren();
     const waiting = rows.filter(row => row.state !== 'in_sync').length;
-    status.textContent = rows.length ? (waiting ? `${waiting} of ${rows.length} scripts need attention.` : `All ${rows.length} scripts are in sync.`) : 'No Declan scripts to compare.';
+    status.textContent = rows.length ? (waiting ? `${waiting} of ${rows.length} need attention.` : `All ${rows.length} are in sync.`) : 'Nothing to compare.';
     for (const row of rows) {
       const item = document.createElement('div'); item.className = 'script-sync-row';
       const title = document.createElement('strong'); title.textContent = `${row.alias} (${row.entity_id})`;
@@ -1643,7 +1643,7 @@ class DeclanTwoNativePanel extends HTMLElement {
 
   async scriptSyncAction(row, action, button) {
     const status = this.shadowRoot.querySelector('.script-sync-status');
-    if (action === 'apply' && !window.confirm(`Replace ${row.entity_id} in Home Assistant with the Declan version? scripts.yaml is backed up first.`)) return;
+    if (action === 'apply' && !window.confirm(`Replace ${row.entity_id} in Home Assistant with the Declan version? ${row.entity_id.startsWith('automation.') ? 'automations.yaml' : 'scripts.yaml'} is backed up first.`)) return;
     button.disabled = true;
     try {
       const result = await this._hass.callApi('POST', 'declan_two/script-sync', {action, file: row.file});
@@ -1651,10 +1651,11 @@ class DeclanTwoNativePanel extends HTMLElement {
         ? `Applied ${row.entity_id}.` + (result.backup ? ` Backup: ${result.backup}` : '')
         : `Kept Home Assistant's version of ${row.entity_id}.`;
       await this.loadScriptSync();
-    } catch {
-      status.textContent = action === 'apply'
-        ? 'Could not apply it. If scripts.yaml was changed, its backup sits next to it. Check the Home Assistant log.'
-        : 'Could not save that choice.';
+    } catch (error) {
+      const reason = error && error.body && typeof error.body.error === 'string' ? error.body.error : '';
+      status.textContent = reason || (action === 'apply'
+        ? 'Could not apply it. If the file was changed, its backup sits next to it. Check the Home Assistant log.'
+        : 'Could not save that choice.');
     } finally {
       button.disabled = false;
     }

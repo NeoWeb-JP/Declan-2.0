@@ -1,0 +1,53 @@
+id: '1792643509012'
+alias: Declan - Bin Collection Dashboard Sync
+description: Retrieve upcoming Test Valley waste collections. Store the earliest collection date and every
+  bin type scheduled for that date in dashboard helpers.
+triggers:
+- trigger: homeassistant
+  event: start
+- trigger: time
+  at: 00:10:00
+- trigger: time
+  at: 06:00:00
+- trigger: time
+  at: '18:45:00'
+- trigger: state
+  entity_id: calendar.WASTE_CALENDAR_ID
+conditions: []
+actions:
+- action: calendar.get_events
+  target:
+    entity_id: calendar.WASTE_CALENDAR_ID
+  data:
+    start_date_time: '{{ today_at(''00:00'').isoformat() }}'
+    end_date_time: '{{ (today_at(''00:00'') + timedelta(days=35)).isoformat() }}'
+  response_variable: collections
+- variables:
+    next_bin_date: "{% set events = collections.get(\n  'calendar.WASTE_CALENDAR_ID',\n  {}\n).get('events',\
+      \ []) %} {% set ns = namespace(date='') %} {% for event in events | sort(attribute='start') %}\n\
+      \  {% set day = (event.get('start', '') | string)[:10] %}\n  {% if day and day >= now().date() |\
+      \ string\n        and ns.date == '' %}\n    {% set ns.date = day %}\n  {% endif %}\n{% endfor %}\
+      \ {{ ns.date }}"
+- variables:
+    next_bin_types: "{% set events = collections.get(\n  'calendar.WASTE_CALENDAR_ID',\n  {}\n).get('events',\
+      \ []) %} {% set target_day = next_bin_date | trim %} {% set ns = namespace(names=[]) %}\n{% for\
+      \ event in events %}\n  {% set day = (event.get('start', '') | string)[:10] %}\n  {% set name =\
+      \ event.get(\n    'summary', 'Waste collection'\n  ) | trim %}\n\n  {% if target_day != ''\n   \
+      \     and day == target_day\n        and name\n        and name not in ns.names %}\n    {% set ns.names\
+      \ = ns.names + [name] %}\n  {% endif %}\n{% endfor %}\n{{ ns.names | join(' | ') }}"
+- action: input_text.set_value
+  target:
+    entity_id: input_text.declan_next_bin_date
+  data:
+    value: '{{ next_bin_date | trim }}'
+- action: input_text.set_value
+  target:
+    entity_id: input_text.declan_next_bin_types
+  data:
+    value: '{{ (next_bin_types | trim)[:255] }}'
+- action: system_log.write
+  data:
+    level: info
+    message: 'Declan bin sync completed. Next collection: {{ next_bin_date | trim }}. Bin types: {{ next_bin_types
+      | trim }}.'
+mode: restart

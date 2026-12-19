@@ -1,0 +1,218 @@
+id: homelab_health_alerts_v1
+alias: Homelab - Health Alerts
+description: One table of homelab checks. Warns Jaco once per problem and only says "recovered" if a warning
+  was sent. Replaces the CPU, memory, storage, LVM, CPU temperature, outage and proactive alerts. Proxmox
+  and Frigate network checks are in the declan_frigate_health package; backups are in the Proxmox Backup
+  Monitor.
+triggers:
+- trigger: numeric_state
+  entity_id: sensor.1_node_pve_cpu_usage
+  above: 90
+  for: 00:05:00
+  id: cpu
+- trigger: numeric_state
+  entity_id: sensor.1_node_pve_memory_usage
+  above: 90
+  for: 00:10:00
+  id: ram
+- trigger: numeric_state
+  entity_id: sensor.house_1_node_pve_cpu_temperature
+  above: 75
+  for: 00:05:00
+  id: temp
+- trigger: numeric_state
+  entity_id: sensor.1_node_pve_root_filesystem_usage
+  above: 85
+  for: 00:05:00
+  id: root
+- trigger: numeric_state
+  entity_id: sensor.storage_local_lvm_storage_usage_percentage
+  above: 80
+  for: 00:05:00
+  id: lvm
+- trigger: numeric_state
+  entity_id: sensor.storage_local_lvm_storage_usage_percentage
+  above: 95
+  for: 00:01:00
+  id: lvm_full
+- trigger: numeric_state
+  entity_id: sensor.frigate_memory_usage_percentage
+  above: 95
+  for: 00:05:00
+  id: frigate_ram
+- trigger: numeric_state
+  entity_id: sensor.homeassistant_memory_usage_percentage
+  above: 95
+  for: 00:15:00
+  id: ha_ram
+- trigger: state
+  entity_id: binary_sensor.adguard_status
+  to:
+  - 'off'
+  - unavailable
+  for: 00:05:00
+  id: adguard
+- trigger: state
+  entity_id: sensor.pve_media_status
+  not_to: online
+  for: 00:05:00
+  id: media
+- trigger: state
+  entity_id: sensor.declan_jellyfin_health
+  to:
+  - responding
+  - unavailable
+  for: 00:05:00
+  id: jellyfin
+- trigger: state
+  entity_id: sensor.1_node_pve_sidecar_status
+  to: error
+  for: 00:10:00
+  id: sidecar
+- trigger: state
+  entity_id: sensor.1_node_pve_media_sidecar_status
+  to: error
+  for: 00:10:00
+  id: media_sidecar
+- trigger: time_pattern
+  minutes: /5
+  id: recheck
+conditions: []
+actions:
+- variables:
+    checks:
+      cpu:
+        name: Proxmox CPU usage
+        entity: sensor.1_node_pve_cpu_usage
+        clear: 70
+        unit: '%'
+        advice: Over 90% for five minutes.
+      ram:
+        name: Proxmox memory
+        entity: sensor.1_node_pve_memory_usage
+        clear: 80
+        unit: '%'
+        advice: Over 90% for ten minutes. Check the VMs and containers.
+      temp:
+        name: Proxmox CPU temperature
+        entity: sensor.house_1_node_pve_cpu_temperature
+        clear: 65
+        unit: °C
+        advice: Over 75°C for five minutes. Check the cooling.
+      root:
+        name: Proxmox root disk
+        entity: sensor.1_node_pve_root_filesystem_usage
+        clear: 80
+        unit: '%'
+        advice: Over 85% full.
+      lvm:
+        name: Proxmox VM storage
+        entity: sensor.storage_local_lvm_storage_usage_percentage
+        clear: 75
+        unit: '%'
+        advice: Over 80% full.
+      lvm_full:
+        name: Proxmox VM storage CRITICAL
+        entity: sensor.storage_local_lvm_storage_usage_percentage
+        clear: 90
+        unit: '%'
+        advice: Over 95% full. Home Assistant and Frigate could stop writing to disk.
+      frigate_ram:
+        name: Frigate VM memory
+        entity: sensor.frigate_memory_usage_percentage
+        clear: 85
+        unit: '%'
+        advice: Over 95% for five minutes. Check VM 102.
+      ha_ram:
+        name: Home Assistant VM memory
+        entity: sensor.homeassistant_memory_usage_percentage
+        clear: 90
+        unit: '%'
+        advice: Over 95% for fifteen minutes. This can include cached memory.
+      adguard:
+        name: AdGuard Home
+        entity: binary_sensor.adguard_status
+        healthy: 'on'
+        advice: Not running for five minutes. Check container 104.
+      media:
+        name: Media Proxmox host
+        entity: sensor.pve_media_status
+        healthy: online
+        advice: Not online for five minutes.
+      jellyfin:
+        name: Jellyfin
+        entity: sensor.declan_jellyfin_health
+        healthy: online
+        advice: Health check failing for five minutes. Check the Jellyfin app and its logs.
+      sidecar:
+        name: Main host sensor service
+        entity: sensor.1_node_pve_sidecar_status
+        healthy: ok
+        advice: Reporting an error. The host itself may be fine.
+      media_sidecar:
+        name: Media host sensor service
+        entity: sensor.1_node_pve_media_sidecar_status
+        healthy: ok
+        advice: Reporting an error. The host itself may be fine.
+    active: '{{ states(''input_text.homelab_active_alerts'').split('','') | select(''in'', checks) | list
+      }}'
+- if:
+  - condition: template
+    value_template: '{{ trigger.id in checks and trigger.id not in active }}'
+  then:
+  - variables:
+      check: '{{ checks[trigger.id] }}'
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.homelab_active_alerts
+    data:
+      value: '{{ (active + [trigger.id]) | join('','') }}'
+  - action: persistent_notification.create
+    data:
+      title: Homelab - {{ check.name }}
+      message: '{{ check.advice }} Now: {{ states(check.entity) }}{{ check.get(''unit'', '''') }}. ({{
+        now().strftime(''%d/%m/%Y %H:%M'') }})'
+      notification_id: homelab_{{ trigger.id }}
+  - action: notify.mobile_app_jacos_iphone
+    data:
+      title: Homelab - {{ check.name }}
+      message: '{{ check.advice }} Now: {{ states(check.entity) }}{{ check.get(''unit'', '''') }}.'
+      data:
+        tag: homelab-{{ trigger.id }}
+        group: declan_homelab
+        push:
+          interruption-level: '{{ ''time-sensitive'' if trigger.id == ''lvm_full'' else ''active'' }}'
+    continue_on_error: true
+- if:
+  - condition: trigger
+    id: recheck
+  then:
+  - variables:
+      recovered: '{% set ns = namespace(ids=[]) %} {% for id in active %} {% set c = checks[id] %} {%
+        set s = states(c.entity) %} {% if (c.get(''healthy'') is not none and s == c.get(''healthy''))
+        or (c.get(''clear'') is not none and is_number(s) and s | float < c.get(''clear'')) %} {% set
+        ns.ids = ns.ids + [id] %} {% endif %} {% endfor %} {{ ns.ids }}'
+  - condition: template
+    value_template: '{{ recovered | count > 0 }}'
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.homelab_active_alerts
+    data:
+      value: '{{ active | reject(''in'', recovered) | join('','') }}'
+  - repeat:
+      for_each: '{{ recovered }}'
+      sequence:
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: homelab_{{ repeat.item }}
+      - action: notify.mobile_app_jacos_iphone
+        data:
+          title: Homelab - {{ checks[repeat.item].name }} recovered
+          message: 'Back to normal. Now: {{ states(checks[repeat.item].entity) }}{{ checks[repeat.item].get(''unit'',
+            '''') }}.'
+          data:
+            tag: homelab-{{ repeat.item }}
+            group: declan_homelab
+        continue_on_error: true
+mode: queued
+max: 20

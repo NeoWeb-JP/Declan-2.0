@@ -91,7 +91,7 @@ class WiringTests(unittest.TestCase):
         for needle in ("entity_id: binary_sensor.declan_2_0_running", "minutes: 3\n    id: down",
                        "event: start\n    id: started", "id: back", "mode: restart", "hours: 1"):
             self.assertIn(needle, text)
-        self.assertEqual(text.count("action: notify.mobile_app_your_iphone"), 2)
+        self.assertEqual(text.count("action: notify.mobile_app_jacos_iphone"), 2)
         self.assertIn("total_seconds() >= 180", text)  # no "back" message after an update restart
         self.assertNotIn("\t", text)
 
