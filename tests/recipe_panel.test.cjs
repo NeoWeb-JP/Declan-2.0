@@ -119,9 +119,9 @@ test('nothing open: every recipe is listed, and search, category, favourites and
   root.querySelector('[data-category="Baking"]').click();
   assert.deepEqual(names(root), ['♥ Banana Bread', 'Flapjacks']);
   assert.equal(root.querySelector('[data-category="Baking"]').getAttribute('aria-pressed'), 'true');
-  typeInto(root, '.favourites', true, 'change');
+  typeInto(root, '.liked', 'favourite', 'change');
   assert.deepEqual(names(root), ['♥ Banana Bread']);
-  typeInto(root, '.favourites', false, 'change');
+  typeInto(root, '.liked', '', 'change');
   root.querySelector('[data-category=""]').click();
   typeInto(root, '.quick', true, 'change');
   assert.deepEqual(names(root), ['Chicken <Curry>']);
@@ -270,4 +270,60 @@ test('blocked browser storage does not stop the categories being hidden', async 
   Object.defineProperty(panel.ownerDocument.defaultView, 'localStorage', {get() { throw new Error('blocked'); }});
   root.querySelector('.categories-toggle').click();
   assert.ok(root.querySelector('.browse').classList.contains('no-categories'));
+});
+
+test('starred recipes without a heart are found, highest rated first, and each choice says how many', async (t) => {
+  const {root, state} = page(t, {recipe: null, step: -1, room: '', updated: 0});
+  state.list = {...LIST, recipes: [
+    {...LIST.recipes[0], uid: 'H-0', name: 'Heart only', rating: 0},
+    ...LIST.recipes,
+    {...LIST.recipes[2], uid: 'S-5', name: 'Top pie', rating: 5}]};
+  await flush(); await flush();
+  const names = () => [...root.querySelectorAll('.card')].map((card) => card.dataset.uid);
+  const pick = (value) => typeInto(root, '.liked', value, 'change');
+  assert.deepEqual([...root.querySelectorAll('.liked option')].map((option) => option.textContent), ['Any rating',
+    'Favourite or starred (4)', '♥ Favourites (2)', '★★★★★ only (1)', '★★★★ and up (2)', '★★★ and up (3)']);
+  pick('liked');
+  assert.deepEqual(names(), ['S-5', 'A-1', 'C-3', 'H-0']);
+  pick('4');
+  assert.deepEqual(names(), ['S-5', 'A-1']);
+  pick('');
+  assert.equal(names().length, 5);
+});
+
+test('tapping an ingredient strikes it through until the recipe is opened again', async (t) => {
+  const {panel, root, state, calls} = page(t, {...PAGE, opened: 100});
+  await flush();
+  const struck = () => [...root.querySelectorAll('[data-ingredient][aria-pressed="true"]')].map((button) => button.textContent);
+  const tap = (line) => root.querySelector(`[data-ingredient="${line}"]`).click();
+  assert.equal(root.querySelector('.heading [data-ingredient]'), null, 'a heading is not tappable');
+  const before = calls.length;
+  tap(1); tap(2);
+  assert.deepEqual(struck(), ['3 bananas', '200g flour']);
+  assert.equal(calls.length, before, 'nothing is sent to Declan');
+  tap(1);
+  assert.deepEqual(struck(), ['200g flour'], 'a second tap brings it back');
+  root.querySelector('.ingredients').scrollTop = 40;
+  root.querySelector('.next').click();
+  await flush();
+  assert.equal(root.querySelector('.where').textContent, 'Step 1 of 3');
+  assert.deepEqual(struck(), ['200g flour'], 'kept on the next step');
+  assert.equal(root.querySelector('.ingredients').scrollTop, 40);
+  const {document} = panel.ownerDocument.defaultView;
+  const again = document.createElement('declan-recipe-panel');
+  document.body.appendChild(again);
+  again.hass = panel._hass;
+  await flush();
+  assert.equal(again.shadowRoot.querySelectorAll('[aria-pressed="true"]').length, 1, 'kept after a reload');
+  state.page.opened = 200;
+  await panel._load();
+  assert.deepEqual(struck(), [], 'cooking it again starts clean');
+});
+
+test('ingredients can be struck through when browser storage is blocked', async (t) => {
+  const {panel, root} = page(t, PAGE);
+  await flush();
+  Object.defineProperty(panel.ownerDocument.defaultView, 'localStorage', {get() { throw new Error('blocked'); }});
+  root.querySelector('[data-ingredient="1"]').click();
+  assert.equal(root.querySelector('[data-ingredient="1"]').getAttribute('aria-pressed'), 'true');
 });

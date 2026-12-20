@@ -131,8 +131,8 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - While cooking: "next step" (or just "next"), "previous step", "repeat that", "step 4", "start cooking", "read the ingredients", "how much flour?", "close the recipe". A step like "bake for 40 minutes" gets "Want a 40-minute timer?": say yes
 - "Add the banana bread ingredients to the shopping list", or "add the ingredients to the shopping list" while one is open (quantities are taken off; water, salt and pepper are skipped)
 - "What's for dinner tonight?", "what's for tea tomorrow?", "what's on the meal plan?" (Paprika's meal plan), then "yes" to put the recipe up; "show tonight's dinner"
-- On the kiosk: tap Next, Back, any step, or Done. The Recipe page is also in the Home Assistant sidebar.
-- Browsing: the Recipe page lists every recipe when nothing is cooking (or tap **All recipes**). Categories are down the side (tap one to filter), 50 recipes a page, with photos when the Paprika integration's Recipe photos option is on. Search by name, category or ingredient, or tick Favourites or 30 min or less, then **Cook here** or **On the Kitchen screen**. Settings → Paprika shows the recipe count, last sync and **Sync now**.
+- On the kiosk: tap Next, Back, any step, or Done. Tap an ingredient to strike it through as you use it, and again to bring it back; they're cleared when the recipe is closed. The Recipe page is also in the Home Assistant sidebar.
+- Browsing: the Recipe page lists every recipe when nothing is cooking (or tap **All recipes**). Categories are down the side (tap one to filter), 50 recipes a page, with photos when the Paprika integration's Recipe photos option is on. Search by name, category or ingredient, pick favourites or a star rating (Paprika keeps hearts and stars apart; **Favourite or starred** shows both), or tick 30 min or less, then **Cook here** or **On the Kitchen screen**. Settings → Paprika shows the recipe count, last sync and **Sync now**.
 
 **Pantry** (local and free; low or finished things go on the shopping list):
 - "We've got 6 tins of chopped tomatoes", "I bought 2 bags of rice"

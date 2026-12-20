@@ -181,7 +181,7 @@ def current(*, path=None, now=None):
         return None
     session = state["sessions"][key]
     return {"recipe": session["recipe"], "step": session["step"], "room": session.get("room", ""),
-            "updated": session.get("touched", 0)}
+            "updated": session.get("touched", 0), "opened": session.get("opened", 0)}
 
 
 def set_step(step, *, path=None, now=None):

@@ -77,7 +77,8 @@ def tidy(payload):
         return None
     page = {"recipe": tidy_recipe(payload.get("recipe")), "step": payload["step"],
             "room": _text(payload.get("room"), 80),
-            "updated": payload.get("updated") if isinstance(payload.get("updated"), (int, float)) else 0}
+            "updated": payload.get("updated") if isinstance(payload.get("updated"), (int, float)) else 0,
+            "opened": payload.get("opened") if isinstance(payload.get("opened"), (int, float)) else 0}
     if isinstance(payload.get("shown"), str):
         page["shown"] = _text(payload["shown"], 80)
     return page

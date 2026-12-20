@@ -1,6 +1,7 @@
 /* Recipe: the recipe Declan put up, laid out for a kitchen kiosk.
    Ingredients on the left, steps on the right with the current step large. Follows
    "next step" from Declan within a couple of seconds, and Previous/Next/Done work by touch.
+   Tap an ingredient to strike it through; that lasts until the recipe is closed, on this screen.
    Recipes (header button, or when nothing is open): browse every Paprika recipe, search
    by name, category or ingredient, look at one, then Cook it here or put it on a kiosk.
    Talks only to /api/declan_two/recipe through Home Assistant. */
@@ -8,10 +9,20 @@ const REFRESH_MS = 2000;
 const QUICK_MINUTES = 30;
 const PAGE_SIZE = 50;
 const CATEGORIES_KEY = 'declan-recipe-categories';  // remembered on each screen
+const USED_KEY = 'declan-recipe-used';              // struck-through ingredients of the open recipe, on each screen
 const PHOTO_LOADS = 2;       // thumbnails fetched at once (Paprika sends a new photo one a second)
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => (
   {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
+
+// Paprika keeps the heart (favourite) and the star rating apart, so a recipe can have either.
+const LIKED = [
+  ['liked', 'Favourite or starred', (row) => row.favourite || row.rating > 0],
+  ['favourite', '♥ Favourites', (row) => row.favourite],
+  ['5', '★★★★★ only', (row) => row.rating >= 5],
+  ['4', '★★★★ and up', (row) => row.rating >= 4],
+  ['3', '★★★ and up', (row) => row.rating >= 3],
+];
 
 const isHeading = (line) => /:\s*$/.test(line) || /^[A-Z0-9 ]{3,}:?$/.test(line.trim());
 
@@ -21,6 +32,17 @@ const savedCategoriesHidden = () => {
 };
 const saveCategoriesHidden = (hidden) => {
   try { localStorage.setItem(CATEGORIES_KEY, hidden ? 'hidden' : 'shown'); } catch { /* not remembered */ }
+};
+
+const savedUsed = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(USED_KEY));
+    if (saved && typeof saved.key === 'string' && Array.isArray(saved.lines)) return {key: saved.key, lines: new Set(saved.lines)};
+  } catch { /* nothing usable saved */ }
+  return {key: '', lines: new Set()};
+};
+const saveUsed = (used) => {
+  try { localStorage.setItem(USED_KEY, JSON.stringify({key: used.key, lines: [...used.lines]})); } catch { /* not remembered */ }
 };
 
 class DeclanRecipePanel extends HTMLElement {
@@ -34,8 +56,9 @@ class DeclanRecipePanel extends HTMLElement {
     this._list = null;          // {recipes, total, complete, ready, screens}
     this._listError = '';
     this._listBusy = false;
-    this._filter = {text: '', category: '', favourites: false, quick: false};
+    this._filter = {text: '', category: '', liked: '', quick: false};
     this._categoriesHidden = savedCategoriesHidden();
+    this._used = savedUsed();   // {key: which opening of which recipe, lines: struck-through line numbers}
     this._pageIndex = 0;
     this._photoRun = 0;
     this._preview = null;
@@ -157,16 +180,18 @@ class DeclanRecipePanel extends HTMLElement {
 
   _matches() {
     if (!this._list) return [];
-    const {text, category, favourites, quick} = this._filter;
+    const {text, category, liked, quick} = this._filter;
+    const likes = LIKED.find(([value]) => value === liked);
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-    return this._list.recipes.filter((row) => {
-      if (favourites && !row.favourite) return false;
+    const found = this._list.recipes.filter((row) => {
+      if (likes && !likes[2](row)) return false;
       if (quick && !(row.total_minutes && row.total_minutes <= QUICK_MINUTES)) return false;
       if (category && !row.categories.includes(category)) return false;
       if (!words.length) return true;
       const haystack = `${row.name} ${row.categories.join(' ')} ${row.ingredients}`.toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
+    return likes ? found.sort((a, b) => b.rating - a.rating) : found;   // best first, then by name as before
   }
 
   _title(recipe) {
@@ -192,6 +217,22 @@ class DeclanRecipePanel extends HTMLElement {
         ${bits.length ? `<span class="meta">${escapeHtml(bits.join(' · '))}</span>` : ''}
         ${row.categories.length ? `<span class="cats">${escapeHtml(row.categories.join(', '))}</span>` : ''}
       </button></li>`;
+  }
+
+  // Strikes an ingredient through, or brings it back. Changed in place, so the list keeps its scroll position.
+  _toggleUsed(button) {
+    const line = Number(button.dataset.ingredient);
+    const used = this._usedLines();
+    if (!used.delete(line)) used.add(line);
+    button.setAttribute('aria-pressed', String(used.has(line)));
+    saveUsed(this._used);
+  }
+
+  // Starts empty for a different recipe, or the same one opened again.
+  _usedLines() {
+    const key = `${this._page.opened || 0}|${this._page.recipe.name}`;
+    if (this._used.key !== key) this._used = {key, lines: new Set()};
+    return this._used.lines;
   }
 
   _filterChanged() {
@@ -300,7 +341,10 @@ class DeclanRecipePanel extends HTMLElement {
           <div class="toolbar">
             <button class="categories-toggle" aria-controls="categories" aria-expanded="${!this._categoriesHidden}">${escapeHtml(this._categoriesLabel())}</button>
             <input class="search" type="search" placeholder="Search name, category or ingredient" aria-label="Search recipes" value="${escapeHtml(f.text)}">
-            <label class="toggle"><input type="checkbox" class="favourites"${f.favourites ? ' checked' : ''}> Favourites</label>
+            <select class="liked" aria-label="Favourites and ratings">
+              <option value="">Any rating</option>
+              ${LIKED.map(([value, label, test]) => `<option value="${value}"${f.liked === value ? ' selected' : ''}>${label} (${this._list.recipes.filter(test).length})</option>`).join('')}
+            </select>
             <label class="toggle"><input type="checkbox" class="quick"${f.quick ? ' checked' : ''}> ${QUICK_MINUTES} min or less</label>
             <span class="count"></span>
             <button class="refresh" ${this._listBusy ? 'disabled' : ''}>${this._listBusy ? 'Refreshing…' : 'Refresh'}</button>
@@ -383,10 +427,11 @@ class DeclanRecipePanel extends HTMLElement {
         <p>Say “Howzit Declan, show me the banana bread recipe”, or “what can I make with chicken?”</p></div>`;
     }
     const step = this._page.step;
+    const used = this._usedLines();
     const ingredients = recipe.ingredients.length
-      ? recipe.ingredients.map((line) => isHeading(line)
+      ? recipe.ingredients.map((line, index) => isHeading(line)
         ? `<li class="heading">${escapeHtml(line.replace(/:\s*$/, ''))}</li>`
-        : `<li>${escapeHtml(line)}</li>`).join('')
+        : `<li><button class="ingredient" data-ingredient="${index}" aria-pressed="${used.has(index)}">${escapeHtml(line)}</button></li>`).join('')
       : '<li class="muted">No ingredients written down.</li>';
     const steps = recipe.directions.length
       ? recipe.directions.map((line, index) => `
@@ -422,6 +467,9 @@ class DeclanRecipePanel extends HTMLElement {
     this._shown = key;
     this._lastStep = this._page ? this._page.step : null;
     const room = mode === 'recipe' && this._page && this._page.room ? this._page.room : '';
+    const list = this.shadowRoot.querySelector('.ingredients');
+    const drawnFor = this._drawnFor;
+    const scrollTop = list ? list.scrollTop : 0;
     const body = mode === 'browse' ? this._browseBody() : mode === 'preview' ? this._previewBody() : this._body();
     this.shadowRoot.innerHTML = `
       <style>
@@ -448,6 +496,9 @@ class DeclanRecipePanel extends HTMLElement {
         .ingredients li { font-size: 19px; padding: 8px 0; border-bottom: 1px solid var(--divider-color); line-height: 1.3; }
         .ingredients li.heading { font-weight: 600; border-bottom: 0; padding-top: 14px; font-size: 16px;
           color: var(--secondary-text-color); }
+        .ingredients .ingredient { display: block; width: 100%; min-height: 44px; margin: -8px 0; padding: 8px 0; border: 0;
+          background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .ingredients .ingredient[aria-pressed="true"] { text-decoration: line-through; opacity: .45; }
         .step { display: flex; gap: 14px; padding: 12px 10px; border-radius: 12px; font-size: 19px; line-height: 1.4; cursor: pointer; }
         .step .number { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
           background: var(--secondary-background-color); font-weight: 600; font-size: 16px; }
@@ -555,6 +606,11 @@ class DeclanRecipePanel extends HTMLElement {
     this.shadowRoot.querySelector('.menu').appendChild(this._menu);
     this.shadowRoot.querySelectorAll('[data-go]').forEach((button) => button.addEventListener('click', () => this._go(Number(button.dataset.go))));
     this.shadowRoot.querySelectorAll('[data-step]').forEach((row) => row.addEventListener('click', () => this._go(Number(row.dataset.step))));
+    this.shadowRoot.querySelectorAll('[data-ingredient]').forEach((button) => button.addEventListener('click', () => this._toggleUsed(button)));
+    this._drawnFor = mode === 'recipe' && this._page && this._page.recipe ? this._used.key : null;
+    if (scrollTop && this._drawnFor && this._drawnFor === drawnFor) {   // Next must not jump the ingredients back to the top
+      this.shadowRoot.querySelector('.ingredients').scrollTop = scrollTop;
+    }
     const done = this.shadowRoot.querySelector('[data-close]');
     if (done) done.addEventListener('click', () => this._send({action: 'close'}));
     const on = (selector, event, handler) => {
@@ -567,7 +623,7 @@ class DeclanRecipePanel extends HTMLElement {
     on('.categories-toggle', 'click', () => this._toggleCategories());
     on('.refresh', 'click', () => this._loadList(true));
     on('.search', 'input', (event) => { this._filter.text = event.target.value; this._filterChanged(); });
-    on('.favourites', 'change', (event) => { this._filter.favourites = event.target.checked; this._filterChanged(); });
+    on('.liked', 'change', (event) => { this._filter.liked = event.target.value; this._filterChanged(); });
     on('.quick', 'change', (event) => { this._filter.quick = event.target.checked; this._filterChanged(); });
     this.shadowRoot.querySelectorAll('[data-category]').forEach((button) => button.addEventListener('click', () => this._pickCategory(button.dataset.category)));
     const hero = this.shadowRoot.querySelector('.hero');

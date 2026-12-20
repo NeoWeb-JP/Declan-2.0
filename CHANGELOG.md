@@ -4,6 +4,12 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Recipes: find your starred ones, and strike ingredients through.**
+  - The Recipe page's **Favourites** tick box only showed recipes with Paprika's heart, so ones with a star rating but no heart were missing. A list replaces it: **Favourite or starred**, **♥ Favourites**, **★★★★★ only**, **★★★★ and up** and **★★★ and up**, each with how many there are. Highest rated come first.
+  - While cooking, tap an ingredient to strike it through, and again to bring it back. It stays through Next, Back and a page reload, and clears when the recipe is closed. Each screen keeps its own.
+  - Pressing Next or Back no longer jumps the ingredients back to the top.
+  - **Manual steps:** update Declan and the Declan 2.0 integration, restart Home Assistant and refresh the Recipe page.
+
 - **Automations in Declan sync.** The HA Audit page now compares your automations as well as your scripts: 13 scripts and 14 automations (bins, lights, vacuums, car charging, homelab and voice reports). Same rules as before: Home Assistant is the master copy, and nothing is written without you confirming.
   - Security, backup, webhook and "nobody's home" automations are left out, because this repo is public.
   - The repo no longer holds the car, charger, bin calendar or Edd's phone IDs. It has placeholders such as `CAR_ID`; the integration looks up the real ones in Home Assistant when it compares or applies.
