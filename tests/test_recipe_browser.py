@@ -124,6 +124,8 @@ class PhotoTests(unittest.TestCase):
         for bad in self.BAD:
             with self.subTest(bad):
                 self.assertIsNone(view.tidy_recipe({"name": "A", "photo": bad})["photo"])
+        self.assertEqual(view.tidy({"recipe": None, "step": -1, "opened": 12.5})["opened"], 12.5)
+        self.assertEqual(view.tidy({"recipe": None, "step": -1})["opened"], 0, "an older Declan doesn't send it")
         rows = view.tidy_browse({"recipes": [{"uid": "A", "name": "A", "photo": self.LINK},
                                              {"uid": "B", "name": "B", "photo": "javascript:alert(1)"}]})["recipes"]
         self.assertEqual([row["photo"] for row in rows], [self.LINK, None])

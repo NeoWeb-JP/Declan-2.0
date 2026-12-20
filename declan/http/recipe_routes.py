@@ -1,6 +1,6 @@
 """/api/settings/recipe: the recipe open on a kiosk, for the Recipe page.
 
-GET returns {"recipe": {...} or null, "step": -1.., "room": "Kitchen", "updated": seconds}.
+GET returns {"recipe": {...} or null, "step": -1.., "room": "Kitchen", "updated": seconds, "opened": seconds}.
 POST takes {"action": "step", "step": n} (the page's Previous and Next buttons)
 or {"action": "close"} (Done: the recipe closes and the kiosk goes back to its dashboard).
 
@@ -17,7 +17,7 @@ import re
 
 PATH = "/api/settings/recipe"
 LOGGER = logging.getLogger(__name__)
-_EMPTY = {"recipe": None, "step": -1, "room": "", "updated": 0}
+_EMPTY = {"recipe": None, "step": -1, "room": "", "updated": 0, "opened": 0}
 
 
 def handle_get(handler):

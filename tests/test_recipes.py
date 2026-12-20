@@ -133,6 +133,9 @@ class ShowTests(RecipeTestCase):
         self.show.assert_called_once_with(CONNECTION, SCREENS[0])
         page = recipes.current(path=self.path, now=self.now)
         self.assertEqual((page["recipe"]["name"], page["step"], page["room"]), ("Banana Bread", -1, "Kitchen"))
+        self.assertEqual(page["opened"], NOW)
+        self.assertEqual(recipes.set_step(1, path=self.path, now=self.now + 60)["opened"], NOW,
+                         "a step isn't a new opening, so struck-through ingredients stay")
 
     def test_a_satellite_without_a_screen_uses_the_kitchen(self):
         self.say("show me the banana bread recipe", origin="assist_satellite.utility_puck")

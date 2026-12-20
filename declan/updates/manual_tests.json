@@ -354,6 +354,18 @@
         "note": "Use any recipe you have"
       },
       {
+        "id": "recipe-strike-ingredients",
+        "area": "Recipes",
+        "do": "Open a recipe on a kiosk, tap two ingredients, press Next, then tap one again. Press Done and open the recipe again",
+        "expect": "Tapped ingredients are struck through and stay so after Next, the second tap brings one back, and reopening starts clean"
+      },
+      {
+        "id": "recipe-ratings",
+        "area": "Recipes",
+        "do": "On the Recipe page's list, pick Favourite or starred, then \"★★★★ and up\"",
+        "expect": "Shows recipes with a heart or stars, highest rated first; the numbers match Paprika"
+      },
+      {
         "id": "dinner-plan",
         "area": "Recipes",
         "do": "\"What's for dinner tonight?\"",
