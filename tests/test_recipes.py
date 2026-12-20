@@ -50,12 +50,15 @@ class RecipeTestCase(unittest.TestCase):
         self.added: list[str] = []
         self.now = NOW
 
-    def _search(self, connection, *, query="", ingredients=(), max_minutes=None, favourites=False, limit=5):
+    def _search(self, connection, *, query="", ingredients=(), max_minutes=None, favourites=False, min_rating=0, limit=5):
         words = query.casefold().split()
         found = [row for row in self.book.values() if all(word in row["name"].casefold() for word in words)
                  and all(item in " ".join(row["ingredients"]).casefold() for item in ingredients)]
         if max_minutes:
             found = [row for row in found if row["total_minutes"] <= max_minutes]
+        if favourites:
+            found = [row for row in found if row["favourite"]]
+        found = [row for row in found if row["rating"] >= min_rating]
         return found[:limit], len(found), True
 
     def add_to_list(self, name):
@@ -251,6 +254,16 @@ class SearchTests(RecipeTestCase):
     def test_nothing_matches(self):
         self.assertEqual(self.say("what can I make with kale").reply, "Nothing in Paprika with kale.")
 
+    def test_suggestions_are_hearted_or_four_stars_and_up(self):
+        self.book = {name: {**BREAD, "uid": name, "name": name, "rating": rating, "favourite": heart}
+                     for name, rating, heart in (("Heart", 0, True), ("Four", 4, False), ("Both", 5, True),
+                                                 ("Three", 3, False), ("Plain", 0, False))}
+        with patch.object(recipes, "_RANDOM") as chosen:
+            chosen.sample.side_effect = lambda found, count: found[:count]
+            self.say("what should we cook tonight")
+        offered = [row["name"] for row in chosen.sample.call_args.args[0]]
+        self.assertEqual(sorted(offered), ["Both", "Four", "Heart"], "each once, and nothing else")
+
     def test_suggestions(self):
         result = self.say("what should we cook tonight")
         self.assertTrue(result.reply.startswith("How about "))
@@ -412,12 +425,12 @@ class PaprikaClientTests(unittest.TestCase):
             return replies[path.split("/")[-1].split("?")[0]]
         with patch.object(paprika.ha_reads, "call", side_effect=call):
             found, total, ready = paprika.search(CONNECTION, query="banana", ingredients=["eggs"], max_minutes=30,
-                                                 favourites=True, limit=50)
+                                                 favourites=True, min_rating=4, limit=80)
             recipe = paprika.get(CONNECTION, BREAD["uid"])
         self.assertEqual(([row["name"] for row in found], total, ready), (["Banana Bread"], 7, False))
         self.assertEqual(sent[0], ("/api/services/paprika/search_recipes?return_response",
-                                   {"query": "banana", "limit": 10, "ingredients": ["eggs"], "max_total_minutes": 30,
-                                    "favourites_only": True}))
+                                   {"query": "banana", "limit": 50, "ingredients": ["eggs"], "max_total_minutes": 30,
+                                    "favourites_only": True, "min_rating": 4}))
         self.assertEqual(recipe["name"], "Banana Bread")
 
     def test_refusals_become_recipes_unavailable(self):

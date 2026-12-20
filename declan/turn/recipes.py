@@ -36,6 +36,7 @@ MAX_STEP_CHARS = 420
 MAX_SHOPPING = 25
 _LOCK = threading.Lock()
 _RANDOM = SystemRandom()
+TOP_RATING = 4                  # stars that make a recipe worth suggesting, heart or not
 
 ORDINALS = {"first": 1, "1st": 1, "one": 1, "1": 1, "second": 2, "2nd": 2, "two": 2, "2": 2,
             "third": 3, "3rd": 3, "three": 3, "3": 3}
@@ -629,9 +630,12 @@ def _search(query, items, minutes, key, *, connection, path, now):
 def _suggest(key, *, connection, path, now):
     from declan.core.execution_results import Outcome
     from declan.ha import paprika
-    found, _, _ = paprika.search(connection, favourites=True, limit=10)
+    # Paprika keeps hearts and star ratings apart: suggest from both, each recipe once.
+    hearted, _, _ = paprika.search(connection, favourites=True, limit=paprika.MAX_RESULTS)
+    rated, _, _ = paprika.search(connection, min_rating=TOP_RATING, limit=paprika.MAX_RESULTS)
+    found = list({row["uid"]: row for row in [*hearted, *rated]}.values())
     if len(found) < 3:
-        found, _, _ = paprika.search(connection, limit=10)
+        found, _, _ = paprika.search(connection, limit=paprika.MAX_RESULTS)
     if not found:
         return Answer("Paprika's recipe book is empty, so it's toast.", Outcome.CHAT_ANSWER)
     picks = _RANDOM.sample(found, min(3, len(found)))
