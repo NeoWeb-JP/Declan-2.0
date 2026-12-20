@@ -8,72 +8,64 @@ fields:
     selector:
       text: {}
 sequence:
-  - alias: Turn on lounge wall lights
-    action: light.turn_on
-    target:
-      entity_id: light.living_room_wall_lights
-    continue_on_error: true
-  - alias: Turn on dining room lights at 10 percent
-    action: light.turn_on
-    target:
-      entity_id: light.dining_room
-    data:
-      brightness_pct: 10
-    continue_on_error: true
-  - alias: Turn on utility room spotlights at 10 percent
-    action: light.turn_on
-    target:
-      entity_id: light.utility_room_spotlights
-    data:
-      brightness_pct: 10
-    continue_on_error: true
-  - alias: Wait for all three lights to report the requested states
-    wait_template: >-
-      {% set dining_brightness = state_attr('light.dining_room', 'brightness') %}
-      {% set utility_brightness = state_attr('light.utility_room_spotlights', 'brightness') %}
-      {{ is_state('light.living_room_wall_lights', 'on')
-         and is_state('light.dining_room', 'on')
-         and dining_brightness is number and 23 <= dining_brightness <= 28
-         and is_state('light.utility_room_spotlights', 'on')
-         and utility_brightness is number and 23 <= utility_brightness <= 28 }}
-    timeout: "00:00:03"
-    continue_on_timeout: true
-  - alias: Record observed states
-    variables:
-      wall_lights_confirmed: "{{ is_state('light.living_room_wall_lights', 'on') }}"
-      dining_lights_confirmed: >-
-        {% set brightness = state_attr('light.dining_room', 'brightness') %}
-        {{ is_state('light.dining_room', 'on')
-           and brightness is number and 23 <= brightness <= 28 }}
-      utility_lights_confirmed: >-
-        {% set brightness = state_attr('light.utility_room_spotlights', 'brightness') %}
-        {{ is_state('light.utility_room_spotlights', 'on')
-           and brightness is number and 23 <= brightness <= 28 }}
-  - variables:
-      declan_local_result:
-        schema_version: 1
-        request_id: "{{ request_id | default('') }}"
-        routine_id: "{{ routine_id | default('') }}"
-        outcome: >-
-          {{ 'success' if wall_lights_confirmed and dining_lights_confirmed and utility_lights_confirmed
-             else 'partial' if wall_lights_confirmed or dining_lights_confirmed or utility_lights_confirmed
-             else 'unknown' }}
-        guest_mode: "{{ states('input_boolean.guest_mode') }}"
-        steps:
-          - target: lounge wall lights
-            entity_id: light.living_room_wall_lights
-            action: turn_on
-            required: true
-            status: "{{ 'confirmed' if wall_lights_confirmed else 'unverified' }}"
-          - target: dining lights at ten percent
-            entity_id: light.dining_room
-            action: set_brightness
-            required: true
-            status: "{{ 'confirmed' if dining_lights_confirmed else 'unverified' }}"
-          - target: utility room spotlights at ten percent
-            entity_id: light.utility_room_spotlights
-            action: set_brightness
-            required: true
-            status: "{{ 'confirmed' if utility_lights_confirmed else 'unverified' }}"
-  - stop: Routine finished
-    response_variable: declan_local_result
+- alias: Turn on lounge wall lights
+  action: light.turn_on
+  target:
+    entity_id:
+    - light.living_room_wall_lights
+    - light.master_bedroom_fairy_lights
+  continue_on_error: true
+  data: {}
+- alias: Turn on dining room lights at 10 percent
+  action: light.turn_on
+  target:
+    entity_id:
+    - light.dining_room
+    - light.utility_room_spotlights
+  data:
+    brightness_pct: 10
+  continue_on_error: true
+- alias: Wait for all three lights to report the requested states
+  wait_template: "{% set dining_brightness = state_attr('light.dining_room', 'brightness') %} {% set utility_brightness\
+    \ = state_attr('light.utility_room_spotlights', 'brightness') %} {{\n  is_state('light.living_room_wall_lights',\
+    \ 'on')\n  and is_state('light.dining_room', 'on')\n  and dining_brightness is number\n  and 23 <=\
+    \ dining_brightness <= 28\n  and is_state('light.utility_room_spotlights', 'on')\n  and utility_brightness\
+    \ is number\n  and 23 <= utility_brightness <= 28\n}}"
+  timeout: 00:00:03
+  continue_on_timeout: true
+- alias: Record observed states
+  variables:
+    wall_lights_confirmed: '{{ is_state(''light.living_room_wall_lights'', ''on'') }}'
+    dining_lights_confirmed: "{% set brightness = state_attr('light.dining_room', 'brightness') %} {{\n\
+      \  is_state('light.dining_room', 'on')\n  and brightness is number\n  and 23 <= brightness <= 28\n\
+      }}"
+    utility_lights_confirmed: "{% set brightness = state_attr('light.utility_room_spotlights', 'brightness')\
+      \ %} {{\n  is_state('light.utility_room_spotlights', 'on')\n  and brightness is number\n  and 23\
+      \ <= brightness <= 28\n}}"
+- variables:
+    declan_local_result:
+      schema_version: 1
+      request_id: '{{ request_id | default('''') }}'
+      routine_id: '{{ routine_id | default('''') }}'
+      outcome: "{{ 'success'\n   if wall_lights_confirmed\n      and dining_lights_confirmed\n      and\
+        \ utility_lights_confirmed\n   else 'partial'\n   if wall_lights_confirmed\n      or dining_lights_confirmed\n\
+        \      or utility_lights_confirmed\n   else 'unknown' }}"
+      guest_mode: '{{ states(''input_boolean.guest_mode'') }}'
+      steps:
+      - target: lounge wall lights
+        entity_id: light.living_room_wall_lights
+        action: turn_on
+        required: true
+        status: '{{ ''confirmed'' if wall_lights_confirmed else ''unverified'' }}'
+      - target: dining lights at ten percent
+        entity_id: light.dining_room
+        action: set_brightness
+        required: true
+        status: '{{ ''confirmed'' if dining_lights_confirmed else ''unverified'' }}'
+      - target: utility room spotlights at ten percent
+        entity_id: light.utility_room_spotlights
+        action: set_brightness
+        required: true
+        status: '{{ ''confirmed'' if utility_lights_confirmed else ''unverified'' }}'
+- stop: Routine finished
+  response_variable: declan_local_result

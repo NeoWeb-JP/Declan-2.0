@@ -1,0 +1,51 @@
+id: '1792642345384'
+alias: Declan - Bin Night Intelligence
+description: Notify Jaco and Ed at 7 PM if bins are due tomorrow, unless they have already confirmed the
+  bins are out. Phones only - Declan says it on the satellites himself.
+triggers:
+- trigger: time
+  at: '19:00:00'
+conditions:
+- condition: template
+  value_template: "{{ states(\n  'calendar.WASTE_CALENDAR_ID'\n) not in ['unknown', 'unavailable'] }}"
+actions:
+- action: calendar.get_events
+  target:
+    entity_id: calendar.WASTE_CALENDAR_ID
+  data:
+    start_date_time: "{{ (today_at('00:00') +\n    timedelta(days=1)).isoformat() }}"
+    end_date_time: "{{ (today_at('00:00') +\n    timedelta(days=2)).isoformat() }}"
+  response_variable: bin_calendar
+- variables:
+    tomorrow_date: '{{ (now().date() + timedelta(days=1)) | string }}'
+    collection_events: "{% set events = bin_calendar.get(\n  'calendar.WASTE_CALENDAR_ID',\n  {}\n).get('events',\
+      \ []) %} {% set tomorrow =\n  (now().date() + timedelta(days=1)) | string %}\n{% set ns = namespace(names=[])\
+      \ %} {% for event in events %}\n  {% set start = event.get('start', '') | string %}\n  {% if start[:10]\
+      \ == tomorrow %}\n    {% set name = event.get(\n      'summary', 'Waste collection'\n    ) | trim\
+      \ %}\n    {% if name and name not in ns.names %}\n      {% set ns.names = ns.names + [name] %}\n\
+      \    {% endif %}\n  {% endif %}\n{% endfor %} {{ ns.names | join(', ') }}"
+- condition: template
+  value_template: '{{ collection_events | trim | length > 0 }}'
+- condition: template
+  value_template: "{{ states('input_text.declan_bins_out_for_date')\n   != tomorrow_date | trim }}"
+- variables:
+    reminder_message: 'Good evening! Tomorrow''s bin collection: {{ collection_events | trim }}. Please
+      remember to put the bins out tonight. You can tell Declan "the bins are out" to confirm they''re
+      ready.'
+- action: notify.mobile_app_jacos_iphone
+  data:
+    title: Declan - Bin Night
+    message: '{{ reminder_message }}'
+    data:
+      tag: declan-bin-night
+      group: declan-household
+  continue_on_error: true
+- action: notify.mobile_app_EDDS_PHONE_ID
+  data:
+    title: Declan - Bin Night
+    message: '{{ reminder_message }}'
+    data:
+      tag: declan-bin-night
+      group: declan-household
+  continue_on_error: true
+mode: single

@@ -67,7 +67,8 @@ class SexyTimeRoomTests(unittest.TestCase):
         self.assertIn("agent_id: conversation.declan_2_0", text)
         self.assertIn('text: "Play sexy time music in the {{ room | lower }}"', text)
         self.assertIn('text: "Stop music in the {{ room | lower }}"', text)
-        self.assertIn("media_player.master_bedroom_declan", text)
+        self.assertIn('text: "Set the volume to 20 percent in the {{ room | lower }}"', text)
+        self.assertNotIn("media_player.master_bedroom_declan", text)  # Declan picks the approved player
 
 if __name__ == "__main__":
     unittest.main()

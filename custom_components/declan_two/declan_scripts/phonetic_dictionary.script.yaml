@@ -1,0 +1,26 @@
+alias: Declan - Phonetic Dictionary
+description: Single source of truth for South African TTS substitutions. Returns converted text; never
+  speaks.
+mode: parallel
+max: 20
+fields:
+  input_text:
+    name: Text to pronounce
+    required: true
+    selector:
+      text:
+        multiline: true
+sequence:
+- variables:
+    original: '{{ input_text | default("", true) | string }}'
+- variables:
+    converted: "{{ original\n   | regex_replace('(?i)\\bjaco\\b', 'Yackoo')\n   | regex_replace('(?i)\\\
+      beish\\b', 'aysh')\n   | regex_replace('(?i)\\blekker\\b', 'leck-uh')\n   | regex_replace('(?i)\\\
+      bbraai\\b', 'bry')\n   | regex_replace('(?i)\\bboerewors\\b', 'boo-ruh-vors')\n   | regex_replace('(?i)\\\
+      bbaas\\b', 'baàs')\n   | regex_replace('(?i)\\bja well\\b', 'yah-vel')\n   | regex_replace('(?i)\\\
+      bag shame\\b', 'ah shame')\n   | regex_replace('(?i)\\bbru\\b', 'bru')\n   | trim }}"
+- variables:
+    pronunciation_result:
+      text: '{{ converted }}'
+- stop: Phonetic text generated
+  response_variable: pronunciation_result

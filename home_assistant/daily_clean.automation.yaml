@@ -1,0 +1,23 @@
+id: '1790017660367'
+alias: Daily clean
+description: ''
+triggers:
+- trigger: time
+  at: 09:00:00
+  weekday:
+  - mon
+  - tue
+  - wed
+  - thu
+  - fri
+  - sat
+  - sun
+conditions: []
+actions:
+- action: vacuum.start
+  metadata: {}
+  target:
+    floor_id: ground_floor
+    entity_id: vacuum.g50
+  data: {}
+mode: single

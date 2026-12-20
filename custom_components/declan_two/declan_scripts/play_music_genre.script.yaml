@@ -1,0 +1,27 @@
+alias: Declan - Play music genre
+mode: single
+fields:
+  genre:
+    required: true
+    selector:
+      text: null
+  room:
+    required: true
+    selector:
+      text: null
+sequence:
+- variables:
+    agents: "{{ integration_entities('declan_two')\n   | select('match', '^conversation\\.')\n   | list\
+      \ }}"
+- if:
+  - condition: template
+    value_template: '{{ agents | count != 1 }}'
+  then:
+  - stop: Cannot identify a unique Declan conversation agent.
+    error: true
+- action: conversation.process
+  data:
+    agent_id: '{{ agents | first }}'
+    language: en
+    text: Play {{ genre }} music in the {{ room }} on Spotify
+  response_variable: declan_response

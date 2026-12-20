@@ -1,0 +1,21 @@
+id: '1792644598404'
+alias: Declan - Bins Out Voice Confirmation
+description: Confirm the next bin collection has been put out using a natural voice command.
+triggers:
+- trigger: conversation
+  command:
+  - the bins are out
+  - I've put the bins out
+  - I have put the bins out
+  - we've put the bins out
+  - the bins are already out
+  - mark the bins as out
+  - bins are ready for collection
+  - the rubbish is out for collection
+conditions: []
+actions:
+- action: script.declan_mark_bins_out
+  response_variable: bin_result
+- set_conversation_response: "{{ bin_result.reply | default(\n  \"I couldn't update the bin confirmation.\"\
+    ,\n  true\n) }}"
+mode: single

@@ -4,7 +4,7 @@ Settings -> Household -> Car, briefing and phones. A value saved there wins,
 then the environment variable, then the default.
 
 car_name: what Declan calls the car ("the Peugeot"). Default "the car".
-car_battery: the car's battery sensor (e.g. sensor.vr3ukzkxzmj747298_battery).
+car_battery: the car's battery sensor (e.g. sensor.my_car_battery).
     Empty: Declan answers from the Pod Point charger alone.
 car_in_sunrise: say one line about the car in the sunrise wake-up's good
     morning (FUT-45). Default on; needs the charger or battery sensor.
