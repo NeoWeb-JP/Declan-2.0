@@ -4,6 +4,16 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **The heating by voice (FUT-90).** "Boost the heating", "stop the boost", "hold the heating at 21", "turn the heating up", "put the heating back on schedule", "is the heating on?" and "when does the heating come on?". It uses the same Hive script as the buttons in Settings, and Declan checks it worked before saying so. By voice he only holds 10 to 25 degrees. In Guest mode people can ask about the heating and boost it, but not hold a temperature.
+- **Fixed: importing a settings file bigger than 8 KB always failed.** Declan refused it even though the page allowed 128 KB. The limit is now 256 KB.
+- **The settings export covers more pages:** personality sliders, "the usual", the car and briefing page, the heating schedule, media players, the playlists you've chosen or blocked, and blocked artists. If an import fails part way, everything goes back, and the undo file covers these pages too. Still left out: passwords and keys, the shopping list, the pantry, and the AI, music behaviour and command style settings.
+- **Quiet time in Settings.** Household → Quiet hours and volume shows whether it's quiet now and until when, with **Quiet time now**, **End quiet time** and **Back to normal hours**.
+- **Mute calendar announcements in Settings**, under Morning briefing: until the morning, or for 1 day to 2 weeks. "Mute announcements tonight" works by voice as well.
+- **"Welcome our guests"** gets the guest welcome as Declan's reply, in the room you're in.
+- **"What can you do?" mentions everything he does.** Ask "help with the shopping list", or recipes, reminders, the calendar, quiet time, the heating, music, lights, timers, the pantry or guests, for examples to say.
+- **Fixed:** the settings import preview showed `\n` instead of new lines, and the voice command style form had lost its spacing.
+- **Manual steps:** update Declan and the Declan 2.0 integration together, then restart Home Assistant.
+
 - **Quiet hours: weekends, rooms and by voice.** All in Settings → Household → Quiet hours and volume.
   - **Weekend nights** can have different times. They apply to the nights starting on Friday and Saturday.
   - **Rooms with their own volume:** tick a kiosk to give it its own quiet-hours level. The rest use the shared one.

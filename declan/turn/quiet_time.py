@@ -163,6 +163,12 @@ def state(now=None, *, path=None):
     return {"on": is_quiet(now, path=path), "changes_at": change.timestamp() if change else None}
 
 
+def overridden(now=None, *, path=None):
+    """True while a change by voice (or the button in Settings) is in force."""
+    override = _override(path)
+    return override is not None and override[1] <= (now or datetime.now().astimezone()).timestamp() < override[2]
+
+
 def morning(now=None, *, path=None):
     """When today's morning starts: 07:00, or later if it's still quiet then. None if it's quiet all day."""
     now = now or datetime.now().astimezone()

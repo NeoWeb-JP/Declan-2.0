@@ -30,7 +30,7 @@ class NativeImportContracts(unittest.TestCase):
     def test_admin_proxy_is_explicit_and_bounded(self):
         self.assertIn('not user.is_admin', VIEW)
         self.assertIn('operation not in {"spotify", "import", "intents", "routines", "routine-responses"}', VIEW)
-        self.assertIn('request.content_length <= (131072 if operation in {"import", "routine-responses"} else 32768 if operation == "routines" else 2048)', VIEW)
+        self.assertIn('request.content_length <= (327680 if operation == "import" else 131072 if operation == "routine-responses" else 32768 if operation == "routines" else 2048)', VIEW)
         self.assertIn('set(body) not in ({"document"}, {"document", "confirm", "expected"})', VIEW)
         self.assertIn('"/api/native/settings-import"', VIEW)
 

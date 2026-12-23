@@ -133,7 +133,7 @@ class DeclanManagementView(HomeAssistantView):
     async def post(self, request, operation):
         if operation not in {"spotify", "import", "intents", "routines", "routine-responses"}:
             return web.json_response({"status": "invalid_operation"}, status=404)
-        if request.content_type != "application/json" or request.content_length is None or not 0 < request.content_length <= (131072 if operation in {"import", "routine-responses"} else 32768 if operation == "routines" else 2048):
+        if request.content_type != "application/json" or request.content_length is None or not 0 < request.content_length <= (327680 if operation == "import" else 131072 if operation == "routine-responses" else 32768 if operation == "routines" else 2048):
             return web.json_response({"status": "invalid_request"}, status=400)
         try:
             body = await request.json()

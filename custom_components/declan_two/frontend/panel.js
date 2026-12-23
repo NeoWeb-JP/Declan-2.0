@@ -342,6 +342,9 @@ class DeclanTwoNativePanel extends HTMLElement {
         .household-form select { width:100%; max-width:100%; min-height:40px; }
         .household-form button { justify-self:start; min-height:44px; }
         .household-form .household-toggle { display:flex; align-items:center; gap:10px; }
+        .quiet-now[hidden], .calendar-mute[hidden], .quiet-now [hidden], .calendar-mute [hidden] { display:none; }
+        .quiet-now-status, .calendar-mute-status { margin:0 0 8px; font-weight:600; }
+        .quiet-now button, .calendar-mute button, .calendar-mute select { min-height:44px; }
         .quiet-hours { margin-bottom:14px; }
         .joint-theme-form { margin-top:12px; }
         .quiet-form { display:grid; gap:10px; min-width:0; }
@@ -481,13 +484,13 @@ class DeclanTwoNativePanel extends HTMLElement {
         .chat-settings-form .ai-field { max-width:100%; }
         .chat-settings-form .ai-field input { width:100%; max-width:240px; }
         .command-style-form { display:grid; gap:10px; min-width:0; }
-        .command-style-form label label { display:grid; gap:7px; min-width:0; color:#c7e6f3; font-weight:600; }
+        .command-style-form label { display:grid; gap:7px; min-width:0; color:#c7e6f3; font-weight:600; }
         .command-style-form select { width:100%; }
-        .command-style-form .muted .muted { margin:0; line-height:1.55; overflow-wrap:anywhere; }
-        .command-style-form button button { justify-self:start; min-height:44px; }
+        .command-style-form .muted { margin:0; line-height:1.55; overflow-wrap:anywhere; }
+        .command-style-form button { justify-self:start; min-height:44px; }
         .intents-search { max-width:100%; }
         .intents-search input { width:100%; max-width:420px; }
-        @media(max-width:520px) { .command-style-form button button { width:100%; } }
+        @media(max-width:520px) { .command-style-form button { width:100%; } }
 </style>
       <div class="wrap">
         <header>
@@ -675,6 +678,14 @@ class DeclanTwoNativePanel extends HTMLElement {
               <div class="settings-section-content">
                 <details class="quiet-hours" open><summary>Quiet hours and volume</summary>
                   <p class="muted">In quiet hours Declan speaks more quietly, and doesn't make routine announcements, use the intercom or play entrance themes. Smoke, carbon monoxide and security announcements still come through.</p>
+                  <div class="quiet-now" hidden>
+                    <p class="quiet-now-status" role="status" aria-live="polite"></p>
+                    <div class="history-actions">
+                      <button type="button" class="quiet-now-on">Quiet time now</button>
+                      <button type="button" class="quiet-now-off">End quiet time</button>
+                      <button type="button" class="quiet-now-normal">Back to normal hours</button>
+                    </div>
+                  </div>
                   <form class="quiet-form">
                     <div class="quiet-times quiet-times-field">
                       <label>From<input name="quiet_start" type="time" required></label>
@@ -835,6 +846,20 @@ class DeclanTwoNativePanel extends HTMLElement {
                 </details>
                 <details class="house-info"><summary>Morning briefing, calendar announcements and morning greeting</summary>
                   <p class="muted">"What's my day look like?" (and after Good Morning, if ticked): the weather, bins when they go out today or tomorrow, today's calendar, tonight's dinner from the Paprika meal plan and the car, in about 15 seconds. Guests only get the weather and bins. Anything missing or not answering is skipped.</p>
+                  <div class="calendar-mute" hidden>
+                    <p class="calendar-mute-status" role="status" aria-live="polite"></p>
+                    <div class="history-actions">
+                      <select class="calendar-mute-length" aria-label="Mute calendar announcements for">
+                        <option value="tonight">Until the morning</option>
+                        <option value="1">1 day</option>
+                        <option value="3">3 days</option>
+                        <option value="7">1 week</option>
+                        <option value="14">2 weeks</option>
+                      </select>
+                      <button type="button" class="calendar-mute-on">Mute announcements</button>
+                      <button type="button" class="calendar-mute-off">Unmute</button>
+                    </div>
+                  </div>
                   <form class="house-info-form briefing-form">
                     <fieldset><legend>Include</legend>
                       <label class="household-toggle"><input type="checkbox" name="briefing_weather"> Weather</label>
@@ -1051,6 +1076,14 @@ class DeclanTwoNativePanel extends HTMLElement {
         event.preventDefault(); void this.saveQuiet();
       });
       this.bindPanelEvent('.quiet-form', 'input', () => { this.showQuietLevels(); });
+      for (const change of ['on', 'off', 'normal']) {
+        this.bindPanelEvent(`.quiet-now-${change}`, 'click', () => { void this.changeQuietNow(change); });
+      }
+      this.bindPanelEvent('.calendar-mute-on', 'click', () => {
+        const length = this.shadowRoot.querySelector('.calendar-mute-length').value;
+        void this.changeCalendarMute(length === 'tonight' ? length : Number(length));
+      });
+      this.bindPanelEvent('.calendar-mute-off', 'click', () => { void this.changeCalendarMute(0); });
       this.bindPanelEvent('.guest-welcome-now', 'click', () => { void this.sayGuestWelcome(); });
       this.addClipPicker(this.shadowRoot.querySelector('.joint-theme-form'), this.shadowRoot.querySelector('.joint-theme-try'));
       this.bindPanelEvent('.joint-theme-form', 'submit', event => {
@@ -2640,8 +2673,8 @@ class DeclanTwoNativePanel extends HTMLElement {
     const input = this.shadowRoot.querySelector('.settings-import-file');
     const status = this.shadowRoot.querySelector('.settings-import-status');
     const file = input.files?.[0];
-    if (!file || file.size > 131072) {
-      status.textContent = 'Choose a Declan settings JSON file smaller than 128 KB.';
+    if (!file || file.size > 262144) {
+      status.textContent = 'Choose a Declan settings JSON file smaller than 256 KB.';
       return;
     }
     try {
@@ -2651,10 +2684,10 @@ class DeclanTwoNativePanel extends HTMLElement {
       if (!result?.expected || !result.settings) throw new Error('Invalid preview');
       this._settingsImportPreview = {document: documentData, expected: result.expected};
       this.shadowRoot.querySelector('.settings-import-summary').textContent =
-        'Settings to import:\\n' + JSON.stringify(result.settings, null, 2) +
-        '\\nLearned intentions: ' + result.learning_count +
+        'Settings to import:\n' + JSON.stringify(result.settings, null, 2) +
+        '\nLearned intentions: ' + result.learning_count +
         (result.replaces_learning ? ' (existing learning will be replaced)' : ' (existing learning retained)') +
-        '\\n' + (result.notice || '');
+        '\n' + (result.notice || '');
       this.shadowRoot.querySelector('.settings-import-apply').disabled = false;
       status.textContent = 'Preview ready. Review all changes before applying.';
     } catch {
@@ -3037,6 +3070,8 @@ class DeclanTwoNativePanel extends HTMLElement {
       this.renderPantry(response.pantry);
       this.renderUsuals(response.usuals);
       this.renderThemes(response.themes);
+      this.renderQuietNow(response.quiet_now);
+      this.renderCalendarMute(response.calendar_mute);
       this.renderHouseInfo(response.house_info);
       this.renderPersonality(response.personality);
       this.renderRenewals(response.renewals);
@@ -3146,6 +3181,49 @@ class DeclanTwoNativePanel extends HTMLElement {
       status.textContent = !saved.quiet_start ? 'Saved.' : `Saved. Quiet hours: ${hours(saved.quiet_start, saved.quiet_end)}`
         + (saved.quiet_weekend ? `; Friday and Saturday nights: ${hours(saved.quiet_weekend_start, saved.quiet_weekend_end)}.` : '.');
     } catch { status.textContent = 'Could not save the quiet hours. Try again.'; }
+  }
+
+  shortTime(seconds) {
+    const when = new Date(seconds * 1000);
+    const time = when.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    return when.toDateString() === new Date().toDateString() ? time
+      : `${time} on ${when.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'})}`;
+  }
+
+  renderQuietNow(quiet) {
+    const box = this.shadowRoot.querySelector('.quiet-now');
+    box.hidden = !quiet;  // an older Declan
+    if (!quiet) return;
+    const until = quiet.changes_at ? this.shortTime(quiet.changes_at) : '';
+    box.querySelector('.quiet-now-status').textContent = quiet.on
+      ? `It's quiet time now${until ? `, until ${until}` : ''}.`
+      : until ? `Not quiet now. Quiet time starts at ${until}.` : 'Not quiet now, and nothing is coming up.';
+    box.querySelector('.quiet-now-on').hidden = quiet.on;
+    box.querySelector('.quiet-now-off').hidden = !quiet.on;
+    box.querySelector('.quiet-now-normal').hidden = !quiet.changed;
+  }
+
+  async changeQuietNow(change) {
+    const status = this.shadowRoot.querySelector('.quiet-now-status');
+    try {
+      this.renderQuietNow((await this._hass.callApi('POST', 'declan_two/household', {quiet_now: change})).quiet_now);
+    } catch { status.textContent = 'Could not change quiet time. Try again.'; }
+  }
+
+  renderCalendarMute(mute) {
+    const box = this.shadowRoot.querySelector('.calendar-mute');
+    box.hidden = !mute;  // an older Declan
+    if (!mute) return;
+    box.querySelector('.calendar-mute-status').textContent = mute.until
+      ? `Calendar announcements are muted until ${this.shortTime(mute.until)}.` : 'Calendar announcements are not muted.';
+    box.querySelector('.calendar-mute-off').hidden = !mute.until;
+  }
+
+  async changeCalendarMute(length) {
+    const status = this.shadowRoot.querySelector('.calendar-mute-status');
+    try {
+      this.renderCalendarMute((await this._hass.callApi('POST', 'declan_two/household', {calendar_mute: length})).calendar_mute);
+    } catch { status.textContent = 'Could not change that. Try again.'; }
   }
 
   async sayGuestWelcome() {

@@ -81,6 +81,8 @@ def handle_post(handler, *, services):
                       if help_request is None and house_request is None else None)
     from declan.ha import announcement_mute
     mute_request = announcement_mute.match(effective_message) if help_request is None else None
+    from declan.ha import guest_welcome
+    welcome_request = help_request is None and guest_welcome.match(effective_message)
     from declan.turn import quiet_time
     quiet_request = quiet_time.match(effective_message) if help_request is None else None
     trivia_request = (_trivia_match(effective_message)
@@ -113,6 +115,9 @@ def handle_post(handler, *, services):
     elif mute_request is not None:
         # "Mute announcements for 3 days": the calendar and bin night stay quiet until then.
         dispatch_result = _announcement_mute(mute_request)
+    elif welcome_request:
+        # "Welcome our guests": said here, in this room, as the reply.
+        dispatch_result = _guest_welcome()
     elif quiet_request is not None:
         # "Quiet time now", "no quiet hours tonight", "when are quiet hours?"
         dispatch_result = _quiet_time(quiet_request)
@@ -443,10 +448,21 @@ def _announcement_mute(request):
     except (OSError, ValueError, TypeError) as error:
         LOGGER.warning("Announcement mute failed (%s)", type(error).__name__)
         return conversation_entry._result_factory("I couldn't change the announcements just now.", Outcome.FAILED)
-    changed = request[0] == "unmute" or (request[0] == "mute" and request[1] is not None
-                                          and request[1] <= announcement_mute.MAX_DAYS)
+    changed = request[0] == "unmute" or (request[0] == "mute" and request[1] is not None and (
+        request[1] == "tonight" or request[1] <= announcement_mute.MAX_DAYS))
     return conversation_entry._result_factory(household_language.render(reply),
                                               Outcome.CONFIRMED if changed else Outcome.CHAT_ANSWER)
+
+
+def _guest_welcome():
+    from declan.core.execution_results import Outcome
+    from declan.ha import guest_welcome
+    from declan.turn import conversation_entry
+    try:
+        return conversation_entry._result_factory(guest_welcome.compose(), Outcome.CHAT_ANSWER)
+    except (OSError, ValueError, TypeError) as error:
+        LOGGER.warning("The guest welcome failed (%s)", type(error).__name__)
+        return conversation_entry._result_factory("Welcome. Say \"what can you do?\" and I'll tell you.", Outcome.CHAT_ANSWER)
 
 
 def _quiet_time(request):

@@ -6,9 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from declan.core import configuration, history
-from declan.ha import entrance_themes
-from declan.turn import household_settings
+from declan.core import configuration, history, settings_pages
+from declan.ha import entrance_themes, heating, house_info
+from declan.music import approved_media_players, music, music_extras, spotify_playlists
+from declan.turn import household_settings, line_freshness, personality_dials, usual
 
 CLIP = "media-source://media_source/local/My themes/caf\u00e9.mp3"
 
@@ -104,6 +105,89 @@ class PagesBackupTests(unittest.TestCase):
             configuration.apply(document, expected)
         self.assertEqual(household_settings.listing()["settings"]["quiet_start"], "20:00")
         self.assertEqual(configuration.saved("DECLAN_DOG_NAME"), "")
+
+
+A, B, C = ("spotify://playlist/" + letter * 22 for letter in "ABC")
+
+
+class OtherPagesTests(PagesBackupTests):
+    """The same tests again with every page filled, plus each page's own rules."""
+
+    def setUp(self):
+        super().setUp()
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        for module, name, file in ((personality_dials, "PATH", "p.json"), (house_info, "PATH", "i.json"),
+                                   (heating, "SETTINGS_PATH", "h.json"), (usual, "PATH", "u.sqlite3"),
+                                   (approved_media_players, "DEFAULT_PATH", "m.json"),
+                                   (spotify_playlists, "DEFAULT_PATH", "s.json"), (music, "PREFERENCES", "prefs.sqlite3"),
+                                   (line_freshness, "PATH", "l.sqlite3")):
+            self.enterContext(patch.object(module, name, folder / file))
+        self.folder = folder
+
+    def fill(self):
+        super().fill()
+        dials = {audience: {**personality_dials.BASE, "sass": 3} for audience in personality_dials.AUDIENCES}
+        personality_dials.save(dials)
+        house_info.save({"car_name": "The Pug", "bin_night": False})
+        heating.save({"enabled": True, "periods": [{"days": [0, 1], "start": "06:00", "end": "08:00", "temperature": 20}]})
+        usual.save("lounge", "evening", ["lamps to 40%", "play chill music"])
+        usual.save("lounge", "any", ["lights on"], person="Jaco")
+        approved_media_players.save({"kitchen": "media_player.kitchen"})
+        spotify_playlists.save(spotify_playlists.normalize({"braai": {"manual": [A], "excluded": [B], "discovered": [C],
+                                                                      "titles": {A: "Braai", C: "Found"}}, "kwaito": {}}))
+        music_extras.blocked_artists()
+        with music.preference_db() as db:
+            db.execute("INSERT INTO blocked_artists VALUES ('nickelback', 'Nickelback')")
+
+    def test_every_page_comes_back(self):
+        self.fill()
+        document = json.loads(json.dumps(configuration.export()))
+        self.assertEqual(set(settings_pages.PAGES) - set(document), set())
+        self.assertNotIn(C, json.dumps(document))  # Declan's own finds aren't part of it
+        for path in self.folder.iterdir():
+            path.unlink()
+        self.assertEqual(settings_pages.saved().keys(), {"household", "entrance_themes"})
+        self.load(document)
+        self.assertEqual(configuration.export(), document)
+        self.assertEqual(personality_dials.dials()["sass"], 3)
+        self.assertEqual(house_info.get("car_name"), "The Pug")
+        self.assertEqual(usual.get("lounge", "any", person="jaco"), ["lights on"])
+        self.assertEqual(spotify_playlists.load()["braai"]["playlists"], [A])
+        self.assertIn("kwaito", spotify_playlists.load())
+        self.assertEqual(music_extras.blocked_artists(), {"nickelback": "Nickelback"})
+        self.load(configuration.recovery())  # undo: these pages had nothing saved
+        self.assertEqual(settings_pages.saved().keys(), {"household", "entrance_themes"})
+
+    def test_playlist_import_keeps_what_declan_found(self):
+        self.fill()
+        document = configuration.export()
+        spotify_playlists.save(spotify_playlists.normalize({"braai": {"manual": [B], "discovered": [C]}}))
+        self.load(document)
+        braai = spotify_playlists.load()["braai"]
+        self.assertEqual((braai["manual"], braai["excluded"], braai["discovered"]), ([A], [B], [C]))
+
+    def test_each_page_refuses_nonsense(self):
+        self.fill()
+        good = configuration.export()
+        for name, bad in (("personality", {"household": {}}), ("house_info", {"car_name": "<b>"}), ("heating", {"between": 90}),
+                          ("heating", {"periods": [{"days": [9]}]}), ("usuals", {"rows": [{"room": "x"}]}),
+                          ("usuals", {"rows": [{"person": "", "room": "lounge", "window": "any", "steps": ["the usual"]}]}),
+                          ("media_players", {"kitchen": "light.kitchen"}), ("playlists", {"categories": {}}),
+                          ("playlists", {"blocked_artists": {}, "categories": {"braai": {"manual": ["http://x"], "favourites": [],
+                                                                                       "excluded": [], "titles": {}}}})):
+            with self.subTest(name=name, bad=bad), self.assertRaises(ValueError):
+                configuration.validate({**good, name: bad})
+
+    def test_a_failure_on_the_last_page_puts_the_first_ones_back(self):
+        self.fill()
+        document = configuration.export()
+        house_info.save({"car_name": "Newer"})
+        usual.save("kitchen", "any", ["lights on"])
+        expected = configuration.preview(document)["expected"]
+        with patch.object(spotify_playlists, "save", side_effect=OSError), self.assertRaises(OSError):
+            configuration.apply(document, expected)
+        self.assertEqual(house_info.get("car_name"), "Newer")
+        self.assertEqual(usual.get("kitchen", "any"), ["lights on"])
 
 
 if __name__ == "__main__":

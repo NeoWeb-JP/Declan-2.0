@@ -523,6 +523,25 @@
         "expect": "Quieter than in the daytime, at the levels in Settings → Household → Quiet hours and volume"
       },
       {
+        "id": "heating-voice",
+        "area": "Heating",
+        "do": "\"Is the heating on?\", \"boost the heating\", \"stop the boost\", then \"hold the heating at 20\" and \"put the heating back on schedule\"",
+        "expect": "He says what it's doing each time, and the Hive app shows the same",
+        "note": "With Guest mode off. Finish on the schedule"
+      },
+      {
+        "id": "calendar-mute-settings",
+        "area": "Calendar",
+        "do": "Settings → Household → Morning briefing: mute until the morning, ask \"are announcements muted?\", then Unmute",
+        "expect": "The page and Declan agree"
+      },
+      {
+        "id": "settings-round-trip",
+        "area": "Settings",
+        "do": "Export settings, then preview the same file under import. Don't apply it",
+        "expect": "The preview lists your household, heating, personality and playlist settings, on separate lines"
+      },
+      {
         "id": "quiet-voice",
         "area": "Quiet hours",
         "do": "In the evening: \"Quiet time now\", then \"when are quiet hours?\", then \"end quiet time\"",

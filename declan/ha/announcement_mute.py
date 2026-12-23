@@ -1,7 +1,8 @@
 """Mute calendar announcements for a few days (holidays, guests, a busy week).
 
 - "Mute announcements for 3 days", "mute the calendar for a week",
-  "silence announcements for two weeks", "mute announcements until tomorrow".
+  "silence announcements for two weeks", "mute announcements until tomorrow", "mute announcements tonight" (until
+  the morning starts).
 - "Unmute announcements", "turn announcements back on".
 - "Are announcements muted?", "when are announcements back?"
 
@@ -26,7 +27,7 @@ _TAIL = r"(?:,? please|,? thanks|,? thank you)?[.!?]*"
 _WHAT = r"(?:the |all |all the )?(?:calendar |event |diary )?(?:announcements?|reminders?|calendar|diary)"
 _AMOUNT = r"(\d{1,3}|a couple of|a few|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen)"
 _MUTE = re.compile(rf"{_LEAD}(?:mute|silence|pause|hold|stop|turn off|switch off) {_WHAT}"
-                   rf"(?: (?:for (?:the next )?{_AMOUNT} (days?|weeks?|nights?)|(until|till) tomorrow))?{_TAIL}")
+                   rf"(?: (?:for (?:the next )?{_AMOUNT} (days?|weeks?|nights?)|(until|till) tomorrow|(?:for )?(tonight|this evening)))?{_TAIL}")
 _UNMUTE = re.compile(rf"{_LEAD}(?:unmute {_WHAT}|(?:turn|switch|put) {_WHAT} (?:back )?on"
                      rf"|(?:resume|restart|bring back) {_WHAT}|{_WHAT} back on){_TAIL}")
 _STATUS = re.compile(rf"{_LEAD}(?:are {_WHAT} (?:muted|off|on)|(?:when|what time) (?:are|do|will) {_WHAT}"
@@ -34,10 +35,12 @@ _STATUS = re.compile(rf"{_LEAD}(?:are {_WHAT} (?:muted|off|on)|(?:when|what time
 
 
 def match(phrase):
-    """("mute", days or None) / ("unmute",) / ("status",), or None."""
+    """("mute", days, "tonight" or None) / ("unmute",) / ("status",), or None."""
     text = " ".join(str(phrase or "").casefold().replace("’", "'").split())
     if found := _MUTE.fullmatch(text):
-        amount, unit, until = found.groups()
+        amount, unit, until, tonight = found.groups()
+        if tonight:
+            return ("mute", "tonight")
         if until:
             return ("mute", 1)
         if amount is None:
@@ -80,10 +83,26 @@ def mute(days, now=None, *, path=None):
     now = now or datetime.now().astimezone()
     days = max(1, min(MAX_DAYS, int(days)))
     until = now + timedelta(days=days)
+    _store(until, path)
+    return until
+
+
+def mute_tonight(now=None, *, path=None):
+    """Until the next morning starts: 07:00, or when quiet hours end if that's later."""
+    from declan.turn import quiet_time
+    now = now or datetime.now().astimezone()
+    until = quiet_time.morning(now)
+    if until is None or until <= now:
+        tomorrow = now.replace(hour=12) + timedelta(days=1)
+        until = quiet_time.morning(tomorrow) or tomorrow
+    _store(until, path)
+    return until
+
+
+def _store(until, path):
     with closing(_connect(path)) as db, db:
         db.execute("INSERT INTO mute (id, until) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET until = excluded.until",
                    (until.timestamp(),))
-    return until
 
 
 def unmute(*, path=None):
@@ -93,6 +112,8 @@ def unmute(*, path=None):
 
 
 def _when(until, now):
+    if until.date() == now.date():
+        return f"{until:%H:%M}"
     day = ("tomorrow" if until.date() == (now + timedelta(days=1)).date()
            else f"{until:%A}" if until - now < timedelta(days=7) else f"{until:%A} {until.day} {until:%B}")
     return f"{day} at {until:%H:%M}"
@@ -106,6 +127,9 @@ def answer(request, now=None, *, path=None):
         days = request[1]
         if days is None:
             return "For how long? Say something like \"mute announcements for 3 days\"."
+        if days == "tonight":
+            until = mute_tonight(now, path=path)
+            return f"Calendar announcements muted until {_when(until, now)}. Timers and alarms still ring."
         if days > MAX_DAYS:
             return f"I'll mute them for {MAX_DAYS} days at most. Say \"mute announcements for {MAX_DAYS} days\"."
         until = mute(days, now, path=path)
