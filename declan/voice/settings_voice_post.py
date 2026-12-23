@@ -171,6 +171,34 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                 return
             handler.send_json(200, {"said": said, "skipped": not said})
             return
+        if isinstance(body, dict) and set(body) == {"quiet_now"}:
+            # The buttons under Quiet hours do what "quiet time now" and "end quiet time" do.
+            from declan.turn import quiet_time
+            requests: dict = {"on": ("on", None, None), "off": ("off", False), "normal": ("normal",)}
+            if not isinstance(body["quiet_now"], str) or body["quiet_now"] not in requests:
+                handler.send_json(400, {"error": "Invalid settings"})
+                return
+            try:
+                said = quiet_time.answer(requests[body["quiet_now"]])
+                handler.send_json(200, {"said": said, "quiet_now": {**quiet_time.state(), "changed": quiet_time.overridden()}})
+            except (OSError, ValueError):
+                handler.send_json(503, {"error": "Could not change quiet time."})
+            return
+        if isinstance(body, dict) and set(body) == {"calendar_mute"}:
+            # Settings' version of "mute announcements for 3 days": days, "tonight", or 0 to unmute.
+            from declan.ha import announcement_mute
+            days = body["calendar_mute"]
+            if days != "tonight" and not (type(days) is int and 0 <= days <= announcement_mute.MAX_DAYS):
+                handler.send_json(400, {"error": "Invalid settings"})
+                return
+            try:
+                said = announcement_mute.answer(("mute", days) if days else ("unmute",))
+            except (OSError, sqlite3.Error):
+                handler.send_json(503, {"error": "Could not change the announcements."})
+                return
+            until = announcement_mute.muted_until()
+            handler.send_json(200, {"said": said, "calendar_mute": {"until": until.timestamp() if until else None}})
+            return
         if isinstance(body, dict) and set(body) == {"say_guest_welcome"}:
             # FUT-88: "Say it now" in Settings -> Household.
             from declan.ha import guest_welcome, welcome_home

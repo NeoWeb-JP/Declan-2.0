@@ -134,3 +134,39 @@ test('a clip can be chosen from Home Assistant media', async t => {
   assert.match(row.querySelector('.clip-picker').textContent, /still paste/);
   assert.equal(asked.length, 2);
 });
+
+test('quiet time and the calendar mute can be seen and changed', async t => {
+  const {element, sent, root} = panel(t, QUIET, {satellite:'', delay:40, people:[]});
+  const later = Date.now() / 1000 + 3 * 86400;
+  const api = element._hass.callApi;
+  element._hass.callApi = async (method, url, body) => {
+    const reply = await api(method, url, body);
+    if (body?.quiet_now) return {said:'', quiet_now:{on:body.quiet_now === 'on', changes_at:later, changed:body.quiet_now === 'on'}};
+    if (body && 'calendar_mute' in body) return {said:'', calendar_mute:{until:body.calendar_mute ? later : null}};
+    return {...reply, quiet_now:{on:false, changes_at:later, changed:false}, calendar_mute:{until:null}};
+  };
+  await element.loadHousehold();
+  assert.match(root.querySelector('.quiet-now-status').textContent, /^Not quiet now. Quiet time starts at .+ on /);
+  assert.ok(root.querySelector('.quiet-now-off').hidden && root.querySelector('.quiet-now-normal').hidden);
+  await element.changeQuietNow('on');
+  assert.match(root.querySelector('.quiet-now-status').textContent, /quiet time now, until/);
+  assert.ok(root.querySelector('.quiet-now-on').hidden && !root.querySelector('.quiet-now-off').hidden);
+  assert.ok(root.querySelector('.calendar-mute-off').hidden);
+  await element.changeCalendarMute('tonight');
+  assert.match(root.querySelector('.calendar-mute-status').textContent, /muted until/);
+  await element.changeCalendarMute(0);
+  assert.match(root.querySelector('.calendar-mute-status').textContent, /not muted/);
+  assert.deepEqual(sent, [{quiet_now:'on'}, {calendar_mute:'tonight'}, {calendar_mute:0}]);
+  element.renderQuietNow(undefined); element.renderCalendarMute(undefined);
+  assert.ok(root.querySelector('.quiet-now').hidden && root.querySelector('.calendar-mute').hidden);
+});
+
+test('the import preview is laid out on separate lines', async t => {
+  const {element, root} = panel(t, QUIET, {satellite:'', delay:40, people:[]});
+  element._hass.callApi = async () => ({expected:'x', settings:{A:'b'}, learning_count:2, replaces_learning:false, notice:'Check it.'});
+  Object.defineProperty(root.querySelector('.settings-import-file'), 'files', {value:[{size:10, text:async () => '{}'}]});
+  await element.previewSettingsImport();
+  const text = root.querySelector('.settings-import-summary').textContent;
+  assert.ok(!text.includes('\\n'));
+  assert.match(text, /^Settings to import:\n\{[^]+\nLearned intentions: 2 \(existing learning retained\)\nCheck it\.$/);
+});

@@ -3,10 +3,9 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import time
 
-from declan.core import history
+from declan.core import history, settings_pages
 
 FIELDS = {
     'DECLAN_GOOD_MORNING_SCRIPT': 'script', 'DECLAN_GOOD_NIGHT_SCRIPT': 'script',
@@ -97,25 +96,12 @@ def _environment_snapshot():
     return {key: os.environ.get(key, '') for key in FIELDS}
 
 
-def _pages():
-    """Settings pages kept in their own files: {export key: module with backup, valid_backup and restore}."""
-    from declan.ha import entrance_themes
-    from declan.turn import household_settings
-    return {'household': household_settings, 'entrance_themes': entrance_themes}
-
-
-def _saved_pages():
-    """What's saved on those pages (quiet hours, volumes, themes...). Pages with nothing saved are left out."""
-    saved = {name: page.backup() for name, page in _pages().items()}
-    return {name: values for name, values in saved.items() if values}
-
-
 def export(include_learning=False):
     with history.database() as db:
         state = _state(db)
     environment = _environment_snapshot()
     settings = {key: (state['settings'].get(key) or environment[key]) for key in FIELDS}
-    document = {'format': 'declan-settings', 'schema_version': 1, 'settings': settings, **_saved_pages()}
+    document = {'format': 'declan-settings', 'schema_version': 1, 'settings': settings, **settings_pages.saved()}
     if include_learning:
         document['learned_intents'] = state['learned_intents']
     return document
@@ -123,7 +109,7 @@ def export(include_learning=False):
 
 def validate(document):
     if (not isinstance(document, dict) or set(document) - {'format', 'schema_version', 'settings', 'learned_intents',
-                                                                   'household', 'entrance_themes'}
+                                                                   *settings_pages.PAGES}
             or document.get('format') != 'declan-settings' or type(document.get('schema_version')) is not int
             or document['schema_version'] != 1 or not isinstance(document.get('settings'), dict)):
         raise ValueError('Choose a supported Declan settings export (version 1).')
@@ -133,9 +119,7 @@ def validate(document):
             raise ValueError('Unknown or invalid setting. Credentials cannot be imported here.')
         if value and not re.fullmatch(_pattern(domain), value):
             raise ValueError('Invalid entity or pipeline identifier.')
-    for name, page in _pages().items():
-        if name in document and not page.valid_backup(document[name]):
-            raise ValueError('Invalid household settings or entrance themes.')
+    settings_pages.validate(document)
     aliases = document.get('learned_intents', {})
     if not isinstance(aliases, dict) or len(aliases) > 500:
         raise ValueError('Import up to 500 learned intentions.')
@@ -153,26 +137,13 @@ def preview(document):
     with history.database() as db:
         state = _state(db)
     return {'expected': _fingerprint({'state': state, 'document': document, 'environment': _environment_snapshot(),
-                                      'pages': _saved_pages()}),
-            'settings': {**document['settings'], **{name: document[name] for name in _pages() if name in document}},
+                                      'pages': settings_pages.saved()}),
+            'settings': {**document['settings'], **{name: document[name] for name in settings_pages.PAGES if name in document}},
             'learning_count': len(document.get('learned_intents', {})),
             'replaces_learning': 'learned_intents' in document,
             'notice': 'Check entity IDs for this home. Non-empty imported settings override server environment defaults; empty values use those defaults. '
+                      'An imported heating schedule takes effect within a minute if it is switched on. '
                       'HA credentials, the Wi-Fi password, speech caches and voice samples are not included.'}
-
-
-def _apply_pages(document, before):
-    """Restore the pages in the document, last. If one fails, the ones already done go back and nothing is imported."""
-    done = []
-    try:
-        for name, page in _pages().items():
-            if name in document:
-                page.restore(document[name])
-                done.append(name)
-    except (OSError, sqlite3.Error):
-        for name in done:
-            _pages()[name].restore(before.get(name, {}))
-        raise
 
 
 def apply(document, expected):
@@ -180,7 +151,7 @@ def apply(document, expected):
     with history.database() as db:
         state = _state(db)
         environment = _environment_snapshot()
-        pages = _saved_pages()
+        pages = settings_pages.saved()
         if not isinstance(expected, str) or expected != _fingerprint({'state': state, 'document': document, 'environment': environment,
                                                                           'pages': pages}):
             raise ValueError('Settings changed since preview. Preview the file again.')
@@ -188,7 +159,7 @@ def apply(document, expected):
         db.execute('CREATE TABLE IF NOT EXISTS settings_recovery (id INTEGER PRIMARY KEY, document TEXT)')
         previous = {'format': 'declan-settings', 'schema_version': 1,
                     'settings': {key: (state['settings'].get(key) or environment[key]) for key in FIELDS},
-                    'learned_intents': state['learned_intents'], **pages}
+                    'learned_intents': state['learned_intents'], **settings_pages.before(document, pages)}
         db.execute('INSERT OR REPLACE INTO settings_recovery VALUES (1, ?)', (json.dumps(previous),))
         db.executemany('INSERT OR REPLACE INTO server_settings VALUES (?, ?)', document['settings'].items())
         if 'learned_intents' in document:
@@ -199,7 +170,7 @@ def apply(document, expected):
             db.execute('DELETE FROM learned_intent_provenance')
             db.executemany("INSERT INTO learned_intent_provenance VALUES (?, ?, 'imported')",
                            [(phrase, time.time()) for phrase in document['learned_intents']])
-        _apply_pages(document, pages)
+        settings_pages.restore(document, pages)  # last, so a failure rolls all of this back
 
 
 def recovery(include_learning=False):

@@ -175,6 +175,8 @@ def backup(*, path=None):
 
 
 def valid_backup(values):
+    if values == {}:
+        return True
     if not isinstance(values, dict) or set(values) != {"satellite", "delay", "joint", "people"}:
         return False
     satellite_id, wait, together, people = (values[key] for key in ("satellite", "delay", "joint", "people"))
@@ -202,12 +204,15 @@ def restore(values, *, path=None):
         raise ValueError("Invalid entrance themes.")
     with closing(_connect(path)) as db, db:
         db.execute("DELETE FROM settings")
+        db.execute("UPDATE people SET enabled = 0")
+        if not values:
+            db.execute("UPDATE people SET media_id = ''")
+            return
         rows = [("delay", str(values["delay"])), ("joint_media", values["joint"]["media_id"]),
                 ("joint_enabled", str(int(values["joint"]["enabled"])))]
         if values["satellite"] is not None:
             rows.append(("satellite", values["satellite"]))
         db.executemany("INSERT INTO settings VALUES (?, ?)", rows)
-        db.execute("UPDATE people SET enabled = 0")
         db.executemany("INSERT INTO people (person, name, media_id, enabled) VALUES (:person, :name, :media_id, :enabled) "
                        "ON CONFLICT(person) DO UPDATE SET media_id = excluded.media_id, enabled = excluded.enabled",
                        values["people"])

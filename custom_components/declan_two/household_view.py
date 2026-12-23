@@ -69,6 +69,33 @@ def valid_settings(settings, *, complete=True):
                     for key, pattern in PATTERNS.items()))
 
 
+SAYS = frozenset({"say_guest_welcome", "quiet_now", "calendar_mute"})
+
+
+def valid_says(body):
+    """Buttons whose reply is what Declan says: the guest welcome, quiet time and the calendar mute."""
+    if not isinstance(body, dict) or len(body) != 1 or not set(body) <= SAYS:
+        return False
+    if "say_guest_welcome" in body:
+        return body["say_guest_welcome"] is True
+    if "quiet_now" in body:
+        return isinstance(body["quiet_now"], str) and body["quiet_now"] in {"on", "off", "normal"}
+    return body["calendar_mute"] == "tonight" or (type(body["calendar_mute"]) is int and 0 <= body["calendar_mute"] <= 60)
+
+
+def _moment(value):
+    return value is None or type(value) in (int, float)
+
+
+def valid_quiet_now(value):
+    return value is None or (isinstance(value, dict) and set(value) == {"on", "changes_at", "changed"}
+                             and type(value["on"]) is bool and type(value["changed"]) is bool and _moment(value["changes_at"]))
+
+
+def valid_calendar_mute(value):
+    return value is None or (isinstance(value, dict) and set(value) == {"until"} and _moment(value["until"]))
+
+
 def valid_delete(body):
     target = body.get("delete_line") if isinstance(body, dict) and set(body) == {"delete_line"} else None
     return (isinstance(target, dict) and set(target) == {"key", "line"}
@@ -549,7 +576,7 @@ class DeclanHouseholdView(HomeAssistantView):
         if (valid_delete(body) or valid_forget(body) or valid_usual_change(body) or valid_theme_change(body)
                 or valid_house_info_change(body)
                 or valid_personality_change(body) or valid_renewals_change(body)
-                or valid_heating_change(body) or valid_paprika_change(body) or body == {"say_guest_welcome": True}):
+                or valid_heating_change(body) or valid_paprika_change(body) or valid_says(body)):
             return await self._relay(request, body)
         if not isinstance(body, dict) or set(body) != {"settings"} or not valid_settings(body["settings"], complete=False):
             return web.json_response({"error": "Invalid settings"}, status=400)
@@ -586,10 +613,13 @@ class DeclanHouseholdView(HomeAssistantView):
                     return web.json_response({"error": "Invalid settings" if response.status == 400 else "Backend unavailable"},
                                              status=400 if response.status == 400 else 502)
                 data = await response.json(content_type="application/json")
-                if body is not None and "say_guest_welcome" in body:
-                    if not isinstance(data, dict) or not isinstance(data.get("said"), str):
+                if body is not None and set(body) & SAYS:
+                    if (not isinstance(data, dict) or not isinstance(data.get("said"), str)
+                            or not valid_quiet_now(data.get("quiet_now")) or not valid_calendar_mute(data.get("calendar_mute"))):
                         raise ValueError("Invalid response")
-                    return web.json_response({"said": data["said"][:1000]}, headers={"Cache-Control": "no-store"})
+                    return web.json_response({"said": data["said"][:1000],
+                                              **{key: data[key] for key in ("quiet_now", "calendar_mute") if key in data}},
+                                             headers={"Cache-Control": "no-store"})
                 if body is not None and "forget_item" in body:
                     if not isinstance(data, dict) or type(data.get("forgotten")) is not bool:
                         raise ValueError("Invalid response")
@@ -666,6 +696,8 @@ class DeclanHouseholdView(HomeAssistantView):
                         or not valid_pantry(data.get("pantry"))
                         or not valid_usuals(data.get("usuals"))
                         or not valid_themes(data.get("themes"))
+                        or not valid_quiet_now(data.get("quiet_now"))
+                        or not valid_calendar_mute(data.get("calendar_mute"))
                         or not valid_house_info(data.get("house_info"))
                         or not valid_satellites(data.get("satellites"))
                         or not valid_renewals(data.get("renewals"))
@@ -675,7 +707,7 @@ class DeclanHouseholdView(HomeAssistantView):
                 remember(hass, data["settings"])
                 payload = {"settings": data["settings"], "sources": sources}
                 for extra in ("generated", "whereabouts", "pantry", "usuals", "themes", "house_info", "renewals",
-                              "heating"):
+                              "heating", "quiet_now", "calendar_mute"):
                     if extra in data:
                         payload[extra] = data[extra]
                 if isinstance(data.get("personality"), dict):

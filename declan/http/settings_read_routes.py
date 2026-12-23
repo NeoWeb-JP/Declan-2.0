@@ -102,6 +102,14 @@ def dispatch(handler, *, diagnostics, history,
             payload["themes"] = entrance_themes.listing()
         except (OSError, ValueError, sqlite3.Error):
             payload["themes"] = None
+        from declan.ha import announcement_mute
+        from declan.turn import quiet_time
+        try:
+            payload["quiet_now"] = {**quiet_time.state(), "changed": quiet_time.overridden()}
+        except (OSError, ValueError):
+            payload["quiet_now"] = None
+        muted = announcement_mute.muted_until()
+        payload["calendar_mute"] = {"until": muted.timestamp() if muted else None}
         from declan.ha import house_info
         try:
             payload["house_info"] = house_info.listing()

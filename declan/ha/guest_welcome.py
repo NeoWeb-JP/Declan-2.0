@@ -10,10 +10,12 @@ it isn't read out to every room), what to say to him, and tonight's quiet hours.
 - Not again within 6 hours, so flicking the switch doesn't repeat it.
 - On the satellites in the rooms where people are, like calendar announcements.
 - Settings -> Household -> Guest welcome switches it off, or says it now.
+- "Welcome our guests" gets it as the reply, in the room that heard it.
 """
 import json
 import logging
 import os
+import re
 import secrets
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +30,16 @@ LINES = ("Oh good, visitors. I'm Declan, and I run this place.", "Howzit, guests
          "More people to look after. Lekker. I'm Declan, the one who does all the work around here.")
 TOPIC = "a short hello from Declan to guests who have just arrived in the house (how things work is said straight after)"
 HELP = 'Say "Howzit Declan", then something like "lights on", "play some music", "louder" or "stop".'
+
+
+_MATCH = re.compile(r"(?:(?:hey |ok |okay )?declan,? )?(?:(?:can|could|would|will) you |please )?"
+                    r"(?:(?:welcome|greet|say (?:hello|hi|howzit) to) (?:the |our |my )?(?:guests?|visitors?)|"
+                    r"(?:tell|show) (?:the |our |my )?(?:guests?|visitors?) how (?:it all works|it works|you work|this works|to use you))"
+                    r"(?:,? please|,? declan)*")
+
+
+def match(phrase):
+    return bool(_MATCH.fullmatch(" ".join(str(phrase or "").casefold().split()).strip(" .!?")))
 
 
 def _load(path):

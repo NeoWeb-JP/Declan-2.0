@@ -71,6 +71,15 @@ class GuestWelcomeTests(unittest.TestCase):
         self.assertEqual(self.run_at(guest="on"), "")
         self.assertEqual(self.said, [])
 
+    def test_by_voice_it_is_the_reply(self):
+        from declan.turn import turn_http_entry
+        for phrase in ("Welcome our guests", "say hello to the guests please", "Declan, tell the guests how it works"):
+            self.assertTrue(guest_welcome.match(phrase), phrase)
+        for phrase in ("tell the guests dinner's ready", "welcome", "welcome home", ""):
+            self.assertFalse(guest_welcome.match(phrase), phrase)
+        self.assertIn("Howzit Declan", turn_http_entry._guest_welcome().reply)
+        self.assertEqual(self.said, [])
+
     def test_no_wifi_and_no_quiet_hours_are_left_out(self):
         household_settings.save({"guest_tone": "home", "quiet_start": "07:00", "quiet_end": "07:00"})
         text = guest_welcome.compose(now=NOON, choose=lambda lines: lines[0])

@@ -9,8 +9,10 @@ def max_json_body_bytes(path):
         return 131072
     if path == "/api/voice-profiles":
         return 450000
-    if path == "/api/settings/import":
-        return 196608
+    if path in {"/api/settings/import", "/api/native/settings-import"}:
+        return 393216
+    if path == "/api/native/routines":
+        return 32768
     if path in {"/api/assist/history", "/api/assist", "/api/chat"}:
         return 65536
     return 8192
