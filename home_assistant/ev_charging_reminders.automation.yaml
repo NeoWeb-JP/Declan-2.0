@@ -2,7 +2,7 @@ id: '1792001589304'
 alias: Declan - EV Charging Intelligence
 description: Read-only charging reminders. Cable reminders require ten minutes of consistent, fresh Pod
   Point readings outside pending commands and Declan boosts. Phone and Home Assistant notifications to
-  Jaco; Kitchen speech outside 23:00–07:00.
+  Jaco; Kitchen speech outside Declan's quiet hours.
 triggers:
 - trigger: time
   at: '19:30:00'
@@ -34,7 +34,8 @@ actions:
     battery: '{{ states(''sensor.CAR_ID_battery'') | float(-1) }}'
     cable_state: '{{ states(''binary_sensor.CHARGER_ID_cable_status'') }}'
     charger_status: '{{ states(''sensor.CHARGER_ID_status'') }}'
-    quiet_hours: '{{ now().hour >= 23 or now().hour < 7 }}'
+    quiet_hours: '{{ is_state(''binary_sensor.declan_2_0_quiet_hours'', ''on'') if has_value(''binary_sensor.declan_2_0_quiet_hours'')
+      else now().hour >= 23 or now().hour < 7 }}'
     notification_title: ''
     notification_message: ''
     notification_tag: ''

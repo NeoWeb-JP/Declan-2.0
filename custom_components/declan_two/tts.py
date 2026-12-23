@@ -23,7 +23,7 @@ from .household_view import guest_tone, quiet_settings
 from .voice_catalog_fallback import category_alternatives, load_catalogue
 from .voice_provider import generate_from_existing_tts
 from .voice_text import spoken_text
-from .quiet_speech import quiet_hours, attenuate_wav
+from .quiet_speech import attenuate_wav, known_quiet, quiet_hours
 
 _LOGGER = logging.getLogger(__name__)
 _WRAPPERS = ("tts.jarvis_voice_manager", "tts.declan_voice_manager", "tts.declan_2_0_voice_manager")
@@ -84,14 +84,17 @@ class DeclanVoiceManager(TextToSpeechEntity):
             # rather than accidentally playing it at daytime amplitude.
             _LOGGER.warning("Invalid Home Assistant timezone; attenuating speech")
             now = datetime.now().astimezone().replace(hour=int(start[:2]), minute=int(start[3:]))
-        if not quiet_hours(now, (start, end)):
+        quiet = known_quiet(self.hass)
+        if quiet is None:
+            quiet = quiet_hours(now, (start, end))
+        if not quiet:
             return result
         from homeassistant.components.ffmpeg import get_ffmpeg_manager
         from .phrase_library import normalise_audio
 
         extension, audio = result
         pcm = await normalise_audio(extension, audio, get_ffmpeg_manager(self.hass).binary)
-        return "wav", attenuate_wav(pcm, now=now, window=(start, end), level=level)
+        return "wav", attenuate_wav(pcm, quiet=True, level=level)
 
     async def async_get_tts_audio(self, message, language, options):
         config = self._entry.options

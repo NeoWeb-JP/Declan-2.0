@@ -177,7 +177,8 @@ class IntegrationTests(unittest.TestCase):
                "wifi_name": "", "wifi_password": ""}
         self.assertTrue(view.valid_settings(old))
         new = {**old, "shopping_list": "", "quiet_volume": 0, "quiet_start": "23:00", "quiet_end": "07:00",
-               "quiet_voice": 20,
+               "quiet_voice": 20, "quiet_weekend": False, "quiet_weekend_start": "00:00",
+               "quiet_weekend_end": "09:00", "quiet_rooms": {"number.kitchen_assistant_volume": 10}, "guest_welcome": True,
                **{key: value for key, value in household_settings.DEFAULTS.items() if key in view.PATTERNS}}
         self.assertEqual(set(new), set(household_settings.DEFAULTS))
         self.assertTrue(view.valid_settings(new))
@@ -187,7 +188,8 @@ class IntegrationTests(unittest.TestCase):
                                              "indoor_entity": "sensor.lounge", "default_country": ""}))
         for bad in ({"dogs": "<b>"}, {"chickens": "A,"}, {"resident_two_name": "A, B"}, {"guest_mode_entity": "switch.x"}, {"weather_entity": "sensor.x"},
                     {"default_country": "gb"}, {"reminder_notify": "notify.a, notify.b"}, {"cats": 1},
-                    {"unknown": ""}, {"quiet_start": "24:00"}, {"quiet_end": "7:00"}, {"quiet_voice": 0}):
+                    {"unknown": ""}, {"quiet_start": "24:00"}, {"quiet_end": "7:00"}, {"quiet_voice": 0},
+                    {"quiet_rooms": {"light.x": 1}}, {"quiet_rooms": None}, {"guest_welcome": "yes"}):
             with self.subTest(bad=bad):
                 self.assertFalse(view.valid_settings({**new, **bad}))
         self.assertFalse(view.valid_settings({"guest_tone": "home", "dogs": "Scout"}))

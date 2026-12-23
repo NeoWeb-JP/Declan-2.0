@@ -46,6 +46,15 @@ default). They may cross midnight; the same time twice means no quiet hours.
 Declan doesn't announce, use the intercom, or play entrance themes in them, and
 speaks more quietly.
 
+quiet_weekend, quiet_weekend_start / quiet_weekend_end: when quiet_weekend is on,
+Friday and Saturday nights use these hours instead (declan.turn.quiet_time).
+
+quiet_rooms: {"number.<kiosk>_assistant_volume": percent}, for kiosks that don't
+use quiet_volume. 0 leaves that kiosk alone.
+
+guest_welcome: when Guest mode comes on, Declan tells the guests how the house
+works, once (declan.ha.guest_welcome).
+
 quiet_volume: in quiet hours each Kiosk Satellite's Assistant volume is turned
 down to this percentage and put back afterwards (declan.ha.quiet_volume). 0,
 the default, leaves the volume alone.
@@ -83,12 +92,16 @@ SERVER = {"resident_one_name": ("DECLAN_RESIDENT_ONE_NAME", ""),
 DEFAULTS: dict[str, object] = {"guest_tone": "home", "shelve_days": 3, "fresh_lines": True,
                                "christmas": "auto", "wifi_name": "", "wifi_password": "", "shopping_list": "",
                                "quiet_volume": 0, "quiet_start": "23:00", "quiet_end": "07:00", "quiet_voice": 20,
+                               "quiet_weekend": False, "quiet_weekend_start": "00:00", "quiet_weekend_end": "09:00",
+                               "quiet_rooms": {}, "guest_welcome": True,
                                "weather_entity": "weather.forecast_home", "indoor_entity": "climate.home",
                                "reminder_notify": "", "default_country": "GB",
                                **{key: default for key, (_, default) in SERVER.items()}}  # nosec B105 - empty default
 HOME = ("weather_entity", "indoor_entity", "reminder_notify", "default_country")
 _CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 MIN_QUIET_VOICE = 5
+_KIOSK_VOLUME = re.compile(r"number\.[a-z0-9_]{1,100}_assistant_volume")
+MAX_QUIET_ROOMS = 20
 _WIFI_TEXT = re.compile(r"[ -~]{0,63}")
 _TODO_ENTITY = re.compile(r"(?:todo\.[a-z0-9_]{1,100})?")
 _HOME = {"weather_entity": re.compile(r"weather\.[a-z0-9_]{1,100}"),
@@ -106,13 +119,17 @@ def _valid(key, value):
         return isinstance(value, str) and value in GUEST_TONES
     if key == "shelve_days":
         return type(value) is int and 0 <= value <= MAX_SHELVE_DAYS
-    if key == "fresh_lines":
+    if key in {"fresh_lines", "quiet_weekend", "guest_welcome"}:
         return type(value) is bool
+    if key == "quiet_rooms":
+        return (isinstance(value, dict) and len(value) <= MAX_QUIET_ROOMS
+                and all(isinstance(entity, str) and _KIOSK_VOLUME.fullmatch(entity)
+                        and type(level) is int and 0 <= level <= 100 for entity, level in value.items()))
     if key == "quiet_volume":
         return type(value) is int and 0 <= value <= 100
     if key == "quiet_voice":
         return type(value) is int and MIN_QUIET_VOICE <= value <= 100
-    if key in {"quiet_start", "quiet_end"}:
+    if key in {"quiet_start", "quiet_end", "quiet_weekend_start", "quiet_weekend_end"}:
         return isinstance(value, str) and bool(_CLOCK.fullmatch(value))
     if key == "christmas":
         return isinstance(value, str) and value in CHRISTMAS
@@ -139,6 +156,8 @@ def _from_environment(key):
     if key in {"wifi_name", "wifi_password", "shopping_list"}:
         value = os.environ.get(ENVIRONMENT[key], "").strip() if key == "shopping_list" else os.environ.get(ENVIRONMENT[key], "")
         return value if value and _valid(key, value) else None
+    if key not in ENVIRONMENT:
+        return None  # Settings only
     raw = os.environ.get(ENVIRONMENT[key], "").strip().lower()
     if key in {"guest_tone", "christmas", "quiet_start", "quiet_end"}:
         return raw if _valid(key, raw) else None
@@ -182,6 +201,13 @@ def listing(path=None, *, server=True):
     return {"settings": settings, "sources": sources}
 
 
+def _write(path, values):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(values, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
 def save(payload, path=None):
     """Save the settings sent. Older panels send only guest_tone; the rest are kept."""
     path = Path(PATH if path is None else path)
@@ -203,10 +229,7 @@ def save(payload, path=None):
             raise OSError("Could not save the household names and helpers.") from error
     kept = {key: value for key, value in _saved(path).items()
             if key in DEFAULTS and key not in SERVER and _valid(key, value)}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps({**kept, **payload}, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    _write(path, {**kept, **payload})
     return listing(path)
 
 
@@ -231,10 +254,34 @@ def quiet_volume(path=None):
     return listing(path, server=False)["settings"]["quiet_volume"]
 
 
-def quiet_window(path=None):
-    """(start, end) of quiet hours as HH:MM."""
-    settings = listing(path, server=False)["settings"]
-    return settings["quiet_start"], settings["quiet_end"]
+def quiet_rooms(path=None):
+    """{Assistant volume entity: percent} for the kiosks with their own quiet hours volume."""
+    return dict(listing(path, server=False)["settings"]["quiet_rooms"])
+
+
+def guest_welcome(path=None):
+    return listing(path, server=False)["settings"]["guest_welcome"]
+
+
+def backup(path=None):
+    """What's saved on this page, for the settings export. The Wi-Fi password stays out, like other credentials."""
+    return {key: value for key, value in _saved(PATH if path is None else path).items()
+            if key in DEFAULTS and key not in SERVER and key != "wifi_password" and _valid(key, value)}
+
+
+def valid_backup(values):
+    return (isinstance(values, dict) and all(isinstance(key, str) and key in DEFAULTS and key not in SERVER
+                                             and key != "wifi_password" and _valid(key, value)
+                                             for key, value in values.items()))
+
+
+def restore(values, path=None):
+    """Replace what's saved with a backup. The Wi-Fi password saved here is kept."""
+    if not valid_backup(values):
+        raise ValueError("Invalid household settings.")
+    path = Path(PATH if path is None else path)
+    password = {key: value for key, value in _saved(path).items() if key == "wifi_password"}
+    _write(path, {**values, **password})
 
 
 def fresh_lines(path=None):

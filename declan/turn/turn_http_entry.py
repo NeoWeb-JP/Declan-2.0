@@ -81,6 +81,8 @@ def handle_post(handler, *, services):
                       if help_request is None and house_request is None else None)
     from declan.ha import announcement_mute
     mute_request = announcement_mute.match(effective_message) if help_request is None else None
+    from declan.turn import quiet_time
+    quiet_request = quiet_time.match(effective_message) if help_request is None else None
     trivia_request = (_trivia_match(effective_message)
                       if help_request is None and christmas_request is None and report_request is None
                       and list_request is None else None)
@@ -111,6 +113,9 @@ def handle_post(handler, *, services):
     elif mute_request is not None:
         # "Mute announcements for 3 days": the calendar and bin night stay quiet until then.
         dispatch_result = _announcement_mute(mute_request)
+    elif quiet_request is not None:
+        # "Quiet time now", "no quiet hours tonight", "when are quiet hours?"
+        dispatch_result = _quiet_time(quiet_request)
     elif christmas_request is not None:
         dispatch_result = _christmas(christmas_request)
     elif list_request is not None:
@@ -442,6 +447,17 @@ def _announcement_mute(request):
                                           and request[1] <= announcement_mute.MAX_DAYS)
     return conversation_entry._result_factory(household_language.render(reply),
                                               Outcome.CONFIRMED if changed else Outcome.CHAT_ANSWER)
+
+
+def _quiet_time(request):
+    from declan.core.execution_results import Outcome
+    from declan.turn import conversation_entry, quiet_time
+    try:
+        reply = quiet_time.answer(request)
+    except (OSError, ValueError, TypeError) as error:
+        LOGGER.warning("Quiet time failed (%s)", type(error).__name__)
+        return conversation_entry._result_factory("I couldn't change quiet time just now.", Outcome.FAILED)
+    return conversation_entry._result_factory(reply, Outcome.CHAT_ANSWER if request[0] == "status" else Outcome.CONFIRMED)
 
 
 def _christmas(request):

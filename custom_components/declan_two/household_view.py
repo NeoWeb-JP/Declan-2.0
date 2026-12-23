@@ -24,13 +24,21 @@ PATTERNS = {
     "reminder_notify": re.compile(r"(?:notify\.[a-z0-9_]{1,80}(?:,notify\.[a-z0-9_]{1,80}){0,9})?"),
     "default_country": re.compile(r"(?:[A-Z]{2})?"),
 }
-QUIET = frozenset({"quiet_volume", "quiet_start", "quiet_end", "quiet_voice"})
-KEYS = REQUIRED | frozenset(PATTERNS) | QUIET
+QUIET = frozenset({"quiet_volume", "quiet_start", "quiet_end", "quiet_voice", "quiet_weekend",
+                   "quiet_weekend_start", "quiet_weekend_end", "quiet_rooms"})
+_KIOSK_VOLUME = re.compile(r"number\.[a-z0-9_]{1,100}_assistant_volume")
+KEYS = REQUIRED | frozenset(PATTERNS) | QUIET | {"guest_welcome"}
 _CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 SOURCES = frozenset({"saved", "environment", "default"})
 # hass.data key holding the last guest tone read from the backend, for the TTS
 # catalogue fallback. Missing means "home", the owner's default.
 DATA_KEY = "declan_two_household"
+
+
+def _valid_rooms(value):
+    return (isinstance(value, dict) and len(value) <= 20
+            and all(isinstance(entity, str) and _KIOSK_VOLUME.fullmatch(entity) and type(level) is int and 0 <= level <= 100
+                    for entity, level in value.items()))
 
 
 def valid_settings(settings, *, complete=True):
@@ -50,7 +58,9 @@ def valid_settings(settings, *, complete=True):
             and ("quiet_voice" not in settings
                  or (type(settings["quiet_voice"]) is int and 5 <= settings["quiet_voice"] <= 100))
             and all(key not in settings or (isinstance(settings[key], str) and bool(_CLOCK.fullmatch(settings[key])))
-                    for key in ("quiet_start", "quiet_end"))
+                    for key in ("quiet_start", "quiet_end", "quiet_weekend_start", "quiet_weekend_end"))
+            and all(key not in settings or type(settings[key]) is bool for key in ("quiet_weekend", "guest_welcome"))
+            and ("quiet_rooms" not in settings or _valid_rooms(settings["quiet_rooms"]))
             and ("christmas" not in settings or settings["christmas"] in {"auto", "on", "off"})
             and all(name not in settings or (isinstance(settings[name], str) and len(settings[name]) <= 63
                                              and all(" " <= ch <= "~" for ch in settings[name]))
@@ -539,7 +549,7 @@ class DeclanHouseholdView(HomeAssistantView):
         if (valid_delete(body) or valid_forget(body) or valid_usual_change(body) or valid_theme_change(body)
                 or valid_house_info_change(body)
                 or valid_personality_change(body) or valid_renewals_change(body)
-                or valid_heating_change(body) or valid_paprika_change(body)):
+                or valid_heating_change(body) or valid_paprika_change(body) or body == {"say_guest_welcome": True}):
             return await self._relay(request, body)
         if not isinstance(body, dict) or set(body) != {"settings"} or not valid_settings(body["settings"], complete=False):
             return web.json_response({"error": "Invalid settings"}, status=400)
@@ -559,7 +569,7 @@ class DeclanHouseholdView(HomeAssistantView):
             url = entry.data["url"] + "/api/settings/household"
             kwargs = {"headers": {"Authorization": f"Bearer {entry.data['token']}"},
                       # Find duplicates reads every recipe through Home Assistant, 50 at a time.
-                      "timeout": aiohttp.ClientTimeout(total=60 if body and "paprika_duplicates" in body else 10),
+                      "timeout": aiohttp.ClientTimeout(total=60 if body and set(body) & {"paprika_duplicates", "say_guest_welcome"} else 10),
                       "allow_redirects": False}
             async with (session.get(url, **kwargs) if body is None else session.post(url, json=body, **kwargs)) as response:
                 if body is not None and (
@@ -576,6 +586,10 @@ class DeclanHouseholdView(HomeAssistantView):
                     return web.json_response({"error": "Invalid settings" if response.status == 400 else "Backend unavailable"},
                                              status=400 if response.status == 400 else 502)
                 data = await response.json(content_type="application/json")
+                if body is not None and "say_guest_welcome" in body:
+                    if not isinstance(data, dict) or not isinstance(data.get("said"), str):
+                        raise ValueError("Invalid response")
+                    return web.json_response({"said": data["said"][:1000]}, headers={"Cache-Control": "no-store"})
                 if body is not None and "forget_item" in body:
                     if not isinstance(data, dict) or type(data.get("forgotten")) is not bool:
                         raise ValueError("Invalid response")

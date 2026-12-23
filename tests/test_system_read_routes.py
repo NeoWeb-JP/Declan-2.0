@@ -50,9 +50,12 @@ class SystemReadTests(unittest.TestCase):
 
     def test_capabilities_and_static_responses(self):
         self.assertEqual(self.run_route("/")[0], 404)
-        self.assertEqual(self.run_route("/api/capabilities")[1],
-                         {"api_version": "1.0", "server_version": "1.2",
-                          "capabilities": ["updates", "ha_status"]})
+        capabilities = self.run_route("/api/capabilities")[1]
+        quiet = capabilities.pop("quiet")
+        self.assertEqual(set(quiet), {"on", "changes_at"})
+        self.assertIs(type(quiet["on"]), bool)
+        self.assertEqual(capabilities, {"api_version": "1.0", "server_version": "1.2",
+                                        "capabilities": ["updates", "ha_status"]})
         result = self.run_route("/logo.png")
         self.assertEqual(result[0], 200)
         self.assertEqual(result[2], "image/png")

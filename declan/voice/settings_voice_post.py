@@ -171,6 +171,15 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                 return
             handler.send_json(200, {"said": said, "skipped": not said})
             return
+        if isinstance(body, dict) and set(body) == {"say_guest_welcome"}:
+            # FUT-88: "Say it now" in Settings -> Household.
+            from declan.ha import guest_welcome, welcome_home
+            if body["say_guest_welcome"] is not True:
+                handler.send_json(400, {"error": "Invalid settings"})
+                return
+            said = guest_welcome.say(welcome_home.connection())
+            handler.send_json(200 if said else 503, {"said": said} if said else {"error": "No satellite took the welcome."})
+            return
         if isinstance(body, dict) and len(body) == 1 and set(body) <= {
                 "save_renewals", "renewals_connect", "renewals_callback", "renewals_client", "renewals_check"}:
             # FUT-89: domain renewals in Settings -> Household. Secrets go in, never come back out.

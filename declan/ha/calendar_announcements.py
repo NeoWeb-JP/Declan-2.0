@@ -13,7 +13,8 @@ satellite that takes announcements:
   again every 10 minutes as the event gets closer (every 5 in the last hour),
   so traffic counts.
 - An all-day event: the evening before at 19:00 ("Tomorrow: Edd's birthday.")
-  and again on the day at 07:00 ("Today: Edd's birthday.").
+  and again on the day at 07:00, or when quiet hours end if that's later
+  ("Today: Edd's birthday.").
 
 Rules:
 
@@ -22,7 +23,7 @@ Rules:
 - Suspended while Guest mode is on (or can't be read) and while nobody is
   home (every ``person`` is away). A suspended announcement is dropped, not
   said later.
-- Timed events are never announced in quiet hours (Settings).
+- Nothing is announced in quiet hours (Settings, or "quiet time now").
 - Said as a line of sass, then the facts straight: "Heads up. Dentist at
   10:30, in 15 minutes."
 - Each announcement is said once. If Declan was down, an event already started
@@ -193,12 +194,13 @@ def place(location):
     return first if 2 < len(first) <= 40 and not re.fullmatch(r"[\d\s\w]{0,8}\d[\d\s\w]{0,8}", first) else ""
 
 
-def due_events(rows, now, travel=None):
+def due_events(rows, now, travel=None, morning=None):
     """[(key, kind, summary, moment, drive minutes or None, location)] due now.
 
     kind: soon (timed), eve or day (all day). ``travel(key, location)`` gives
     the drive in minutes (or None); it's only asked for timed events with a
-    place that could be due within MAX_TRAVEL.
+    place that could be due within MAX_TRAVEL. ``morning`` is when today's
+    all-day events are said, if that isn't 07:00.
     """
     due = []
     for entity, start, summary, location in rows:
@@ -218,7 +220,8 @@ def due_events(rows, now, travel=None):
                 due.append(("leave" + key[4:], "leave", summary, moment, drive, location))
             continue
         for kind, when in (("eve", datetime.combine(day - timedelta(days=1), EVENING, tzinfo=now.tzinfo)),
-                           ("day", datetime.combine(day, MORNING, tzinfo=now.tzinfo))):
+                           ("day", morning if morning is not None and day == now.date()
+                            else datetime.combine(day, MORNING, tzinfo=now.tzinfo))):
             if when <= now < when + LATE:
                 due.append((f"{kind}|{entity}|{start}|{summary}", kind, summary, None, None, location))
     return due
@@ -298,6 +301,14 @@ def compose(due, now, *, choose=None):
     return household_language.render(" ".join(parts))
 
 
+def house_template(guest_entity):
+    return _HOUSE.replace("GUEST", json.dumps(guest_entity))
+
+
+def nobody_home(house):
+    return suspended({**house, "guest": "off"}) if isinstance(house, dict) else True
+
+
 def suspended(house):
     """True while Guest mode is on (or unknown) or nobody is home."""
     if not isinstance(house, dict) or house.get("guest") != "off":
@@ -318,21 +329,23 @@ def due(connection, *, now=None, quiet=None, choose=None, path=None):
         guest_entity = "input_boolean.guest_mode"
     rows = []
     try:
-        house = briefing.ha_reads.template(connection, _HOUSE.replace("GUEST", json.dumps(guest_entity)), timeout=5)
+        house = briefing.ha_reads.template(connection, house_template(guest_entity), timeout=5)
         calendars = _calendars(connection) if enabled() else []
         if calendars:
             start = datetime.combine(now.date(), day_time.min, tzinfo=now.tzinfo)
             rows = _read_events(connection, calendars, start, start + timedelta(days=2))
     except (OSError, ValueError, TypeError, TimeoutError):
         return ""  # Home Assistant isn't answering: try again next minute
-    found = due_events(rows, now, travel=_traveller(connection, now, path))
+    from declan.turn import quiet_time
+    found = due_events(rows, now, travel=_traveller(connection, now, path),
+                       morning=quiet_time.morning(now))
     if not _setting("leave_now"):
         found = [event for event in found if event[1] != "leave"]
     if quiet is None:
         from declan.turn import personality_policy
         quiet = personality_policy.quiet_hours(now)
     if quiet:
-        found = [event for event in found if event[1] not in {"soon", "leave"}]
+        found = [event for event in found if event[1] == "day"]  # already held until the morning starts
     with closing(_connect(path)) as db, db:
         db.execute("DELETE FROM announced WHERE at < ?", (now.timestamp() - KEEP_DAYS * 86400,))
         db.execute("DELETE FROM reminded WHERE at < ?", (now.timestamp() - KEEP_DAYS * 86400,))
@@ -356,13 +369,13 @@ def due(connection, *, now=None, quiet=None, choose=None, path=None):
                        [(event[0], now.timestamp()) for event in fresh])
         db.executemany("INSERT OR IGNORE INTO reminded VALUES (?, ?, ?)",
                        [(event[0], event[4], now.timestamp()) for event in fresh if event[1] == "soon" and event[4]])
-    nobody_home = suspended({**house, "guest": "off"}) if isinstance(house, dict) else True
+    empty = nobody_home(house)
     if suspended(house):
         if fresh:
             LOGGER.info("Calendar announcement skipped (%s): %d event(s)",
-                        "nobody home" if nobody_home else "guest mode on or unreadable", len(fresh))
+                        "nobody home" if empty else "guest mode on or unreadable", len(fresh))
         fresh = []  # Guest mode or nobody home: the calendar stays quiet
-    bins = [] if nobody_home else _bin_night(connection, now, path=path)
+    bins = [] if empty or quiet else _bin_night(connection, now, path=path)
     fresh += bins
     if fresh and _muted(now):
         # "Mute announcements for 3 days": dropped, not said late (already marked announced).

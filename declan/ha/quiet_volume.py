@@ -9,7 +9,8 @@ volume alone.
 - What it was is saved to disk, so a restart overnight still restores it.
 - If someone changes the volume during the night, Declan leaves their choice
   in the morning instead of putting the old one back.
-- Changing the level during quiet hours applies within a minute.
+- A kiosk can have its own level in Settings; the others use the shared one.
+- Changing a level during quiet hours applies within a minute.
 - A kiosk that's offline when they start is turned down when it comes back.
 """
 import json
@@ -62,21 +63,24 @@ def due(connection, *, now=None, path=None):
     """Run about once a minute: turn down at the start of quiet hours, restore at the end."""
     from declan.turn import household_settings, personality_policy
     path = PATH if path is None else path
-    level = household_settings.quiet_volume()
+    shared, rooms = household_settings.quiet_volume(), household_settings.quiet_rooms()
+
+    def level(entity):
+        return rooms.get(entity, shared)
     saved = _load(path)
-    if level and personality_policy.quiet_hours(now):
-        entities = [kiosk.assistant_volume for kiosk in kiosks.find(connection) if kiosk.assistant_volume]
+    quiet = personality_policy.quiet_hours(now)
+    if quiet and (shared or any(rooms.values())):
+        entities = [kiosk.assistant_volume for kiosk in kiosks.find(connection)
+                    if kiosk.assistant_volume and level(kiosk.assistant_volume)]
         # Not turned down yet, or turned down to a level that has since been changed in Settings.
         waiting = [entity for entity in entities if entity not in saved
-                   or saved[entity]["set"] != min(level, saved[entity]["before"])]
-        if not waiting:
-            return
-        for entity, value in _values(connection, waiting).items():
+                   or saved[entity]["set"] != min(level(entity), saved[entity]["before"])]
+        for entity, value in (_values(connection, waiting) if waiting else {}).items():
             entry = saved.get(entity)
             if entry is not None and abs(value - entry["set"]) >= _SAME:
                 continue  # someone chose another volume tonight: leave theirs
             before = value if entry is None else entry["before"]
-            target = min(level, before)
+            target = min(level(entity), before)
             if value == target:
                 continue
             try:
@@ -86,11 +90,13 @@ def due(connection, *, now=None, path=None):
                 continue
             saved[entity] = {"before": before, "set": target}
             _save(path, saved)
+    # Quiet hours are over, or this kiosk has been switched to "leave alone" during them.
+    finished = [entity for entity in saved if not quiet or not level(entity)]
+    if not finished:
         return
-    if not saved:
-        return
-    current = _values(connection, list(saved))
-    for entity, entry in list(saved.items()):
+    current = _values(connection, finished)
+    for entity in finished:
+        entry = saved[entity]
         if entity not in current:
             continue  # offline: put it back when it answers
         if abs(current[entity] - entry["set"]) < _SAME:
