@@ -19,7 +19,7 @@ from declan.ha import ha_reads
 
 LOGGER = logging.getLogger(__name__)
 TIMEOUT = 8
-MAX_RESULTS = 10
+MAX_RESULTS = 50          # the most paprika.search_recipes returns at a time
 BROWSE_PAGE = 50          # paprika.search_recipes returns at most 50 at a time
 BROWSE_MAX = 3000         # recipes listed on the Recipe page's browser
 BROWSE_SECONDS = 120      # the list is reused this long (Back to the list is instant)
@@ -57,7 +57,7 @@ def _call(connection, action, data):
     return _response(reply)
 
 
-def search(connection, *, query="", ingredients=(), max_minutes=None, favourites=False, limit=5):
+def search(connection, *, query="", ingredients=(), max_minutes=None, favourites=False, min_rating=0, limit=5):
     """(matching recipe summaries, total matches, library ready) from paprika.search_recipes."""
     data = {"query": query[:200], "limit": max(1, min(int(limit), MAX_RESULTS))}
     if ingredients:
@@ -66,6 +66,8 @@ def search(connection, *, query="", ingredients=(), max_minutes=None, favourites
         data["max_total_minutes"] = int(max_minutes)
     if favourites:
         data["favourites_only"] = True
+    if min_rating:
+        data["min_rating"] = int(min_rating)
     response = _call(connection, "search_recipes", data)
     recipes = [row for row in response.get("recipes") or () if _valid(row)]
     total = response.get("total_matches")

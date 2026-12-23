@@ -4,6 +4,8 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **"What should we cook tonight?" includes your top-rated recipes.** Declan now suggests from recipes with Paprika's heart or 4 stars and up, not just hearts, and from up to 50 of each instead of the first 10, so the ideas vary more. With fewer than 3 of those, he picks from the whole book as before.
+
 - **Recipes: find your starred ones, and strike ingredients through.**
   - The Recipe page's **Favourites** tick box only showed recipes with Paprika's heart, so ones with a star rating but no heart were missing. A list replaces it: **Favourite or starred**, **♥ Favourites**, **★★★★★ only**, **★★★★ and up** and **★★★ and up**, each with how many there are. Highest rated come first.
   - While cooking, tap an ingredient to strike it through, and again to bring it back. It stays through Next, Back and a page reload, and clears when the recipe is closed. Each screen keeps its own.
