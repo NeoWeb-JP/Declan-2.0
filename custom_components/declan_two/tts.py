@@ -19,7 +19,7 @@ from .voice_cache import VoiceCache
 from .voice_cache_location import select_cache_directory
 from .voice_defaults import DEFAULT_PROVIDER
 from .guest_mode_policy import DEFAULT_GUEST_MODE_ENTITY, guest_safe
-from .household_view import guest_tone
+from .household_view import guest_tone, quiet_settings
 from .voice_catalog_fallback import category_alternatives, load_catalogue
 from .voice_provider import generate_from_existing_tts
 from .voice_text import spoken_text
@@ -75,6 +75,7 @@ class DeclanVoiceManager(TextToSpeechEntity):
         from datetime import datetime
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+        start, end, level = quiet_settings(self.hass)
         zone_name = getattr(getattr(self.hass, "config", None), "time_zone", None)
         try:
             now = datetime.now(ZoneInfo(zone_name)) if zone_name else datetime.now().astimezone()
@@ -82,15 +83,15 @@ class DeclanVoiceManager(TextToSpeechEntity):
             # If the household clock cannot be trusted, keep speech quiet
             # rather than accidentally playing it at daytime amplitude.
             _LOGGER.warning("Invalid Home Assistant timezone; attenuating speech")
-            now = datetime.now().astimezone().replace(hour=23, minute=0)
-        if not quiet_hours(now):
+            now = datetime.now().astimezone().replace(hour=int(start[:2]), minute=int(start[3:]))
+        if not quiet_hours(now, (start, end)):
             return result
         from homeassistant.components.ffmpeg import get_ffmpeg_manager
         from .phrase_library import normalise_audio
 
         extension, audio = result
         pcm = await normalise_audio(extension, audio, get_ffmpeg_manager(self.hass).binary)
-        return "wav", attenuate_wav(pcm, now=now)
+        return "wav", attenuate_wav(pcm, now=now, window=(start, end), level=level)
 
     async def async_get_tts_audio(self, message, language, options):
         config = self._entry.options

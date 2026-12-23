@@ -22,7 +22,7 @@ Rules:
 - Suspended while Guest mode is on (or can't be read) and while nobody is
   home (every ``person`` is away). A suspended announcement is dropped, not
   said later.
-- Timed events are never announced in quiet hours (23:00 to 07:00).
+- Timed events are never announced in quiet hours (Settings).
 - Said as a line of sass, then the facts straight: "Heads up. Dentist at
   10:30, in 15 minutes."
 - Each announcement is said once. If Declan was down, an event already started

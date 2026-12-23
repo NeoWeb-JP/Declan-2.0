@@ -7,7 +7,7 @@ downstairs floor in Home Assistant) through assist_satellite.announce, starting
 with where it came from: "Message from the lounge: dinner's ready."
 
 - "Everyone" skips the satellite that heard the request.
-- During quiet hours (23:00-07:00) Declan won't announce in other rooms.
+- During quiet hours (Settings) Declan won't announce in other rooms.
 - A satellite that can't be reached is reported, never hidden.
 Two-way replies are FUT-34.
 """

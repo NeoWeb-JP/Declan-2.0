@@ -208,6 +208,15 @@ class ViewAndPanelTests(unittest.IsolatedAsyncioTestCase):
                                       "sources": sources}
         await module.refresh(hass, entry)
         self.assertEqual(module.guest_tone(hass), "home")
+        self.assertEqual(module.quiet_settings(hass), ("23:00", "07:00", 20))
+        response.json.return_value["settings"].update(quiet_start="22:00", quiet_end="08:00", quiet_voice=40)
+        # Declan starts after Home Assistant: the first read fails, the next one works.
+        reads = [MagicMock(status=503), response]
+        context.__aenter__ = AsyncMock(side_effect=reads)
+        with patch.object(module.asyncio, "sleep", AsyncMock()) as sleep:
+            await module.refresh_until_read(hass, entry)
+        self.assertEqual(sleep.await_count, 1)
+        self.assertEqual(module.quiet_settings(hass), ("22:00", "08:00", 40))
 
     def test_panel_and_integration_are_wired(self):
         js = (ROOT / "custom_components/declan_two/frontend/panel.js").read_text()

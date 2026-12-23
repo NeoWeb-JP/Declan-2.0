@@ -98,7 +98,8 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
             except OSError:
                 handler.send_json(503, {"error": "Could not save that."})
             return
-        if isinstance(body, dict) and len(body) == 1 and set(body) <= {"save_theme", "theme_satellite", "theme_delay", "try_theme"}:
+        if isinstance(body, dict) and len(body) == 1 and set(body) <= {
+                "save_theme", "save_joint_theme", "theme_satellite", "theme_delay", "try_theme"}:
             # FUT-46: entrance themes in Settings -> Household.
             from declan.ha import entrance_themes
             value = next(iter(body.values()))
@@ -107,6 +108,10 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                     value = value if isinstance(value, dict) else {}
                     handler.send_json(200, {"saved": True, "theme": entrance_themes.save_theme(
                         value.get("person"), value.get("media_id"), value.get("enabled"))})
+                elif "save_joint_theme" in body:
+                    value = value if isinstance(value, dict) else {}
+                    handler.send_json(200, {"saved": True, "joint": entrance_themes.save_joint(
+                        value.get("media_id"), value.get("enabled"))})
                 elif "theme_satellite" in body:
                     handler.send_json(200, {"saved": True, "satellite": entrance_themes.save_satellite(value)})
                 elif "theme_delay" in body:

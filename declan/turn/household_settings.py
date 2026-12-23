@@ -41,9 +41,18 @@ entities; reminder_notify lists the notify services that also get reminders on
 phones; default_country is the two-letter country used when a place name is
 ambiguous.
 
-quiet_volume: from 23:00 to 07:00 each Kiosk Satellite's Assistant volume is
-turned down to this percentage and put back at 07:00 (declan.ha.quiet_volume).
-0, the default, leaves the volume alone.
+quiet_start / quiet_end: quiet hours, as HH:MM in house time (23:00 to 07:00 by
+default). They may cross midnight; the same time twice means no quiet hours.
+Declan doesn't announce, use the intercom, or play entrance themes in them, and
+speaks more quietly.
+
+quiet_volume: in quiet hours each Kiosk Satellite's Assistant volume is turned
+down to this percentage and put back afterwards (declan.ha.quiet_volume). 0,
+the default, leaves the volume alone.
+
+quiet_voice: in quiet hours the integration plays Declan's own speech at this
+percentage of its usual loudness (20 by default), on top of quiet_volume. Never
+0, so an overnight safety announcement can always be heard.
 
 A value saved in Settings wins, then the environment variable, then the default.
 """
@@ -59,6 +68,8 @@ ENVIRONMENT = {"guest_tone": "DECLAN_GUEST_TONE", "shelve_days": "DECLAN_SHELVE_
                "fresh_lines": "DECLAN_FRESH_LINES", "christmas": "DECLAN_CHRISTMAS_MODE",
                "wifi_name": "DECLAN_WIFI_NAME", "wifi_password": "DECLAN_WIFI_PASSWORD",
                "shopping_list": "DECLAN_SHOPPING_LIST", "quiet_volume": "DECLAN_QUIET_VOLUME",
+               "quiet_start": "DECLAN_QUIET_START", "quiet_end": "DECLAN_QUIET_END",
+               "quiet_voice": "DECLAN_QUIET_VOICE",
                "weather_entity": "DECLAN_WEATHER_ENTITY", "indoor_entity": "DECLAN_INDOOR_TEMPERATURE_ENTITY",
                "reminder_notify": "DECLAN_REMINDER_NOTIFY", "default_country": "DECLAN_DEFAULT_COUNTRY"}  # nosec B105 - variable names
 # Kept in Declan's saved server settings (declan.core.configuration), not in the JSON file.
@@ -71,11 +82,13 @@ SERVER = {"resident_one_name": ("DECLAN_RESIDENT_ONE_NAME", ""),
           "visitors_entity": ("DECLAN_VISITORS_ENTITY", "input_boolean.visitors_present")}
 DEFAULTS: dict[str, object] = {"guest_tone": "home", "shelve_days": 3, "fresh_lines": True,
                                "christmas": "auto", "wifi_name": "", "wifi_password": "", "shopping_list": "",
-                               "quiet_volume": 0,
+                               "quiet_volume": 0, "quiet_start": "23:00", "quiet_end": "07:00", "quiet_voice": 20,
                                "weather_entity": "weather.forecast_home", "indoor_entity": "climate.home",
                                "reminder_notify": "", "default_country": "GB",
                                **{key: default for key, (_, default) in SERVER.items()}}  # nosec B105 - empty default
 HOME = ("weather_entity", "indoor_entity", "reminder_notify", "default_country")
+_CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
+MIN_QUIET_VOICE = 5
 _WIFI_TEXT = re.compile(r"[ -~]{0,63}")
 _TODO_ENTITY = re.compile(r"(?:todo\.[a-z0-9_]{1,100})?")
 _HOME = {"weather_entity": re.compile(r"weather\.[a-z0-9_]{1,100}"),
@@ -97,6 +110,10 @@ def _valid(key, value):
         return type(value) is bool
     if key == "quiet_volume":
         return type(value) is int and 0 <= value <= 100
+    if key == "quiet_voice":
+        return type(value) is int and MIN_QUIET_VOICE <= value <= 100
+    if key in {"quiet_start", "quiet_end"}:
+        return isinstance(value, str) and bool(_CLOCK.fullmatch(value))
     if key == "christmas":
         return isinstance(value, str) and value in CHRISTMAS
     if key in {"wifi_name", "wifi_password"}:
@@ -123,9 +140,9 @@ def _from_environment(key):
         value = os.environ.get(ENVIRONMENT[key], "").strip() if key == "shopping_list" else os.environ.get(ENVIRONMENT[key], "")
         return value if value and _valid(key, value) else None
     raw = os.environ.get(ENVIRONMENT[key], "").strip().lower()
-    if key in {"guest_tone", "christmas"}:
+    if key in {"guest_tone", "christmas", "quiet_start", "quiet_end"}:
         return raw if _valid(key, raw) else None
-    if key in {"shelve_days", "quiet_volume"}:
+    if key in {"shelve_days", "quiet_volume", "quiet_voice"}:
         try:
             number = int(raw)
         except ValueError:
@@ -171,7 +188,8 @@ def save(payload, path=None):
     if (not isinstance(payload, dict) or "guest_tone" not in payload or not set(payload) <= set(DEFAULTS)
             or not all(_valid(key, value) for key, value in payload.items())):
         raise ValueError("Choose a guest tone (home or polite), shelve days from 0 to 30, fresh lines on or off, "
-                         "Christmas mode auto, on or off, a quiet hours volume from 0 to 100, a Wi-Fi name and password of up to 63 plain characters, "
+                         "Christmas mode auto, on or off, quiet hours as HH:MM, a quiet hours volume from 0 to 100, "
+                         "a quiet hours voice level from 5 to 100, a Wi-Fi name and password of up to 63 plain characters, "
                          "a shopping list that is a Home Assistant to-do entity (todo.…) or empty, names of "
                          "letters, spaces, apostrophes and hyphens (up to 8 pets of each kind, separated by "
                          "commas), and Home Assistant entities of the right kind.")
@@ -211,6 +229,12 @@ def shelve_days(path=None):
 def quiet_volume(path=None):
     """Percent for the kiosks' Assistant volume in quiet hours; 0 leaves it alone."""
     return listing(path, server=False)["settings"]["quiet_volume"]
+
+
+def quiet_window(path=None):
+    """(start, end) of quiet hours as HH:MM."""
+    settings = listing(path, server=False)["settings"]
+    return settings["quiet_start"], settings["quiet_end"]
 
 
 def fresh_lines(path=None):

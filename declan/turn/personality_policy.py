@@ -8,7 +8,7 @@ from declan.ha import household_language
 from declan.ai.action_evidence_buffer import evidence_value
 from declan.core.execution_results import Outcome, parse_outcome
 from declan.turn.routine_action_evidence import RoutineActionStatus
-from declan.turn.household_settings import guest_lines
+from declan.turn.household_settings import guest_lines, quiet_window
 from declan.turn.line_freshness import topic_for
 
 ROTATION = ResponseRotationState(window=3, namespace="policy")
@@ -271,9 +271,12 @@ def response_guest_mode(guest_mode, visitor_present):
 
 
 def quiet_hours(now=None):
-    """23:00 inclusive through 07:00 exclusive, in local house time."""
+    """From the quiet start (inclusive) to the end (exclusive) in Settings, in local house time."""
     clock = (now or datetime.now().astimezone()).time()
-    return clock >= time(23) or clock < time(7)
+    start, end = (time.fromisoformat(value) for value in quiet_window())
+    if start <= end:
+        return start <= clock < end  # the same time twice: no quiet hours
+    return clock >= start or clock < end
 
 
 def speech_volume(normal_volume, *, now=None):

@@ -1,4 +1,5 @@
 """Admin-only household settings proxy (personality sliders, FUT-60, FUT-61, FUT-42, FUT-44, FUT-46, FUT-31, FUT-29, FUT-32, FUT-89, FUT-90). Never expose backend tokens to the panel."""
+import asyncio
 import re
 
 import aiohttp
@@ -23,7 +24,9 @@ PATTERNS = {
     "reminder_notify": re.compile(r"(?:notify\.[a-z0-9_]{1,80}(?:,notify\.[a-z0-9_]{1,80}){0,9})?"),
     "default_country": re.compile(r"(?:[A-Z]{2})?"),
 }
-KEYS = REQUIRED | frozenset(PATTERNS) | {"quiet_volume"}
+QUIET = frozenset({"quiet_volume", "quiet_start", "quiet_end", "quiet_voice"})
+KEYS = REQUIRED | frozenset(PATTERNS) | QUIET
+_CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 SOURCES = frozenset({"saved", "environment", "default"})
 # hass.data key holding the last guest tone read from the backend, for the TTS
 # catalogue fallback. Missing means "home", the owner's default.
@@ -44,6 +47,10 @@ def valid_settings(settings, *, complete=True):
             and ("fresh_lines" not in settings or type(settings["fresh_lines"]) is bool)
             and ("quiet_volume" not in settings
                  or (type(settings["quiet_volume"]) is int and 0 <= settings["quiet_volume"] <= 100))
+            and ("quiet_voice" not in settings
+                 or (type(settings["quiet_voice"]) is int and 5 <= settings["quiet_voice"] <= 100))
+            and all(key not in settings or (isinstance(settings[key], str) and bool(_CLOCK.fullmatch(settings[key])))
+                    for key in ("quiet_start", "quiet_end"))
             and ("christmas" not in settings or settings["christmas"] in {"auto", "on", "off"})
             and all(name not in settings or (isinstance(settings[name], str) and len(settings[name]) <= 63
                                              and all(" " <= ch <= "~" for ch in settings[name]))
@@ -125,9 +132,18 @@ def valid_usuals(value):
                     and isinstance(row.get("person", ""), str) for row in value))
 
 
+THEME_KEYS = frozenset({"save_theme", "save_joint_theme", "theme_satellite", "theme_delay", "try_theme"})
+
+
+def _valid_joint(value):
+    return (isinstance(value, dict) and set(value) == {"media_id", "enabled"}
+            and isinstance(value["media_id"], str) and len(value["media_id"]) <= 300
+            and type(value["enabled"]) is bool)
+
+
 def valid_theme_change(body):
-    """FUT-46: {"save_theme": {person, media_id, enabled}}, {"theme_satellite": str}, {"theme_delay": seconds}
-    or {"try_theme": person}."""
+    """FUT-46: {"save_theme": {person, media_id, enabled}}, {"theme_satellite": str}, {"theme_delay": seconds},
+    {"save_joint_theme": {media_id, enabled}} or {"try_theme": person or "joint"}."""
     if not isinstance(body, dict) or len(body) != 1:
         return False
     if "theme_satellite" in body:
@@ -136,7 +152,10 @@ def valid_theme_change(body):
     if "theme_delay" in body:
         return type(body["theme_delay"]) is int and 0 <= body["theme_delay"] <= 300
     if "try_theme" in body:
-        return isinstance(body["try_theme"], str) and bool(re.fullmatch(r"person\.[a-z0-9_]{1,80}", body["try_theme"]))
+        return isinstance(body["try_theme"], str) and bool(
+            re.fullmatch(r"joint|person\.[a-z0-9_]{1,80}", body["try_theme"]))
+    if "save_joint_theme" in body:
+        return _valid_joint(body["save_joint_theme"])
     target = body.get("save_theme")
     return (isinstance(target, dict) and set(target) == {"person", "media_id", "enabled"}
             and isinstance(target["person"], str) and bool(re.fullmatch(r"person\.[a-z0-9_]{1,80}", target["person"]))
@@ -148,7 +167,8 @@ def valid_themes(value):
     if value is None:
         return True
     return (isinstance(value, dict) and isinstance(value.get("satellite"), str)
-            and (type(value.get("delay", 20)) is int)
+            and (type(value.get("delay", 40)) is int)
+            and ("joint" not in value or _valid_joint(value["joint"]))
             and isinstance(value.get("people"), list) and len(value["people"]) <= 50
             and all(isinstance(row, dict) and isinstance(row.get("person"), str) and isinstance(row.get("name"), str)
                     and isinstance(row.get("media_id"), str) and type(row.get("enabled")) is bool
@@ -467,20 +487,38 @@ def guest_tone(hass):
     return tone if tone in CHOICES["guest_tone"] else "home"
 
 
+def quiet_settings(hass):
+    """(start, end, voice level in percent) of quiet hours, as last read from the backend."""
+    stored = getattr(hass, "data", {}).get(DATA_KEY, {})
+    stored = stored if isinstance(stored, dict) else {}
+    return stored.get("quiet_start", "23:00"), stored.get("quiet_end", "07:00"), stored.get("quiet_voice", 20)
+
+
+async def refresh_until_read(hass, entry, waits=(30, 120, 600)):
+    """At startup, keep trying for a while: after a power cut Home Assistant can be up before Declan."""
+    for wait in waits:
+        if await refresh(hass, entry):
+            return
+        await asyncio.sleep(wait)
+    await refresh(hass, entry)
+
+
 async def refresh(hass, entry):
-    """Best effort at startup: read the backend's household settings into hass.data."""
+    """Best effort: read the backend's household settings into hass.data. True when that worked."""
     try:
         session = async_get_clientsession(hass)
         async with session.get(entry.data["url"] + "/api/settings/household",
                                headers={"Authorization": f"Bearer {entry.data['token']}"},
                                timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as response:
             if response.status != 200:
-                return
+                return False
             data = await response.json(content_type="application/json")
     except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, AttributeError):
-        return
+        return False
     if isinstance(data, dict) and valid_settings(data.get("settings")):
         remember(hass, data["settings"])
+        return True
+    return False
 
 
 class DeclanHouseholdView(HomeAssistantView):
@@ -554,10 +592,10 @@ class DeclanHouseholdView(HomeAssistantView):
                         raise ValueError("Invalid response")
                     return web.json_response({"saved": True, "house_info": data["house_info"]},
                                              headers={"Cache-Control": "no-store"})
-                if body is not None and set(body) & {"save_theme", "theme_satellite", "try_theme"}:
+                if body is not None and set(body) & THEME_KEYS:
                     if not isinstance(data, dict) or not (data.get("saved") is True or data.get("played") is True):
                         raise ValueError("Invalid response")
-                    reply = {key: data[key] for key in ("saved", "played", "satellite", "theme") if key in data}
+                    reply = {key: data[key] for key in ("saved", "played", "satellite", "theme", "delay", "joint") if key in data}
                     return web.json_response(reply, headers={"Cache-Control": "no-store"})
                 if body is not None and set(body) & HEATING_KEYS:
                     if (not isinstance(data, dict) or data.get("saved") is not True or data.get("heating") is None

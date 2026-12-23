@@ -2,7 +2,7 @@ announce:
   name: Announce through Declan
   description: >-
     Speak an unsolicited message through Declan's voice manager.
-    Between 23:00 and 07:00 only safety-critical categories are permitted,
+    In quiet hours (Settings, 23:00 to 07:00 by default) only safety-critical categories are permitted,
     and the destination must be in Declan's approved overnight speakers.
     Use this service instead of direct TTS in Declan-managed automations.
   fields:
@@ -43,7 +43,7 @@ welcome:
     Declan welcomes the people who just got home, in his own voice, with a fresh
     line that follows the personality sliders (no fixed text). Call it from your
     arrival automation once you're sure someone is really home. Skipped during
-    quiet hours (23:00 to 07:00).
+    quiet hours (Settings, 23:00 to 07:00 by default).
   fields:
     people:
       name: Who got home

@@ -2,11 +2,15 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from typing import ClassVar
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from declan.ha import entrance_themes as themes
 
 CLIP = "media-source://media_source/local/themes/jaco.mp3"
+EDD = "media-source://media_source/local/themes/edd.mp3"
+TOGETHER = "media-source://media_source/local/themes/together.mp3"
 T0 = 1_800_000_000.0
 
 
@@ -114,12 +118,12 @@ class EntranceThemeTests(unittest.TestCase):
         self.assertEqual(len(self.ha.played()), 1)
         self.assertEqual(self.due(arrived + 30), [])  # once only
 
-    def test_default_wait_is_20_seconds(self):
+    def test_default_wait_is_40_seconds(self):
         self.setup_jaco()
         with closing_settings() as db:
             db.execute("DELETE FROM settings WHERE key = 'delay'")
-        self.assertEqual(themes.delay(), 20)
-        self.assertEqual(themes.listing()["delay"], 20)
+        self.assertEqual(themes.delay(), 40)
+        self.assertEqual(themes.listing()["delay"], 40)
 
     def test_leaving_again_or_music_starting_during_the_wait_drops_it(self):
         self.setup_jaco()
@@ -137,6 +141,79 @@ class EntranceThemeTests(unittest.TestCase):
         self.ha.busy = False
         self.assertEqual(self.due(arrived + 30), [])  # dropped, not played later
         self.assertEqual(self.ha.played(), [])
+
+    def both_out(self, joint=True):
+        self.setup_jaco()
+        themes.save_theme("person.edd", EDD, True)
+        themes.save_joint(TOGETHER, joint)
+        themes.save_delay(40)
+        self.ha.people.update({"person.jaco": "not_home", "person.edd": "not_home"})
+        self.due(T0 + 60)
+        return T0 + 60 + 30 * 60  # when the first phone gets home
+
+    def arrive(self, person, now, **kwargs):
+        self.ha.people[person] = "home"
+        return self.due(now, **kwargs)
+
+    def clips(self):
+        return [data["media_id"] for data in self.ha.played()]
+
+    def test_both_home_within_the_wait_play_the_joint_theme_once(self):
+        first = self.both_out()
+        self.assertEqual(self.arrive("person.jaco", first), [])
+        self.assertEqual(self.arrive("person.edd", first + 35), [])
+        self.assertEqual(self.due(first + 40), ["joint"])
+        self.assertEqual(self.due(first + 80), [])  # Edd's own wait ends: already used
+        self.assertEqual(self.clips(), [TOGETHER])
+
+    def test_both_phones_at_the_same_moment(self):
+        first = self.both_out()
+        self.ha.people["person.edd"] = "home"
+        self.arrive("person.jaco", first)
+        self.assertEqual(self.due(first + 40), ["joint"])
+
+    def test_only_one_or_the_second_too_late_plays_their_own(self):
+        first = self.both_out()
+        self.arrive("person.jaco", first)
+        self.assertEqual(self.due(first + 40), ["person.jaco"])
+        self.assertEqual(self.arrive("person.edd", first + 45), [])
+        self.assertEqual(self.due(first + 85), ["person.edd"])
+        self.assertEqual(self.clips(), [CLIP, EDD])
+
+    def test_joint_off_or_one_left_again_falls_back(self):
+        first = self.both_out(joint=False)
+        self.arrive("person.jaco", first)
+        self.arrive("person.edd", first + 10)
+        self.assertEqual(self.due(first + 40), ["person.jaco"])
+        self.assertEqual(self.due(first + 50), ["person.edd"])
+
+    def test_second_person_leaving_during_the_wait_is_not_together(self):
+        first = self.both_out()
+        self.arrive("person.jaco", first)
+        self.arrive("person.edd", first + 10)
+        self.ha.people["person.edd"] = "not_home"
+        self.assertEqual(self.due(first + 40), ["person.jaco"])
+
+    def test_blocked_joint_theme_is_dropped_for_both(self):
+        first = self.both_out()
+        self.arrive("person.jaco", first)
+        self.arrive("person.edd", first + 10)
+        self.assertEqual(self.due(first + 40, quiet=True), [])
+        self.assertEqual(self.due(first + 60), [])
+        self.assertEqual(self.clips(), [])
+
+    def test_joint_settings(self):
+        self.assertEqual(themes.listing()["joint"], {"media_id": "", "enabled": False})
+        for media_id, enabled in (("", True), ("https://example.com/x.mp3", False), (TOGETHER, "yes"), (None, False)):
+            with self.subTest(media_id=media_id), self.assertRaises(ValueError):
+                themes.save_joint(media_id, enabled)
+        themes.save_satellite("assist_satellite.hallway")
+        with self.assertRaises(ValueError):
+            themes.try_theme("joint", self.ha)
+        themes.save_joint(TOGETHER, False)
+        self.assertEqual(themes.listing()["joint"], {"media_id": TOGETHER, "enabled": False})
+        themes.try_theme("joint", self.ha)
+        self.assertEqual(self.clips(), [TOGETHER])
 
     def test_wait_validation(self):
         for bad in (-1, 301, 2.5, "20", True, None):
@@ -215,6 +292,66 @@ class HouseholdProxyThemeTests(unittest.TestCase):
         self.assertTrue(view.valid_themes({"satellite": "", "delay": 20, "people": [
             {"person": "person.jaco", "name": "Jaco", "media_id": "", "enabled": False, "home": True, "played_at": None}]}))
         self.assertFalse(view.valid_themes({"satellite": "", "people": [{"person": "person.jaco"}]}))
+        joint = {"media_id": TOGETHER, "enabled": True}
+        self.assertTrue(view.valid_theme_change({"save_joint_theme": joint}))
+        self.assertTrue(view.valid_theme_change({"try_theme": "joint"}))
+        for bad in (None, {"media_id": TOGETHER}, {**joint, "enabled": 1}, {**joint, "person": "person.jaco"}):
+            self.assertFalse(view.valid_theme_change({"save_joint_theme": bad}))
+        self.assertTrue(view.valid_themes({"satellite": "", "delay": 40, "joint": joint, "people": []}))
+        self.assertFalse(view.valid_themes({"satellite": "", "delay": 40, "joint": None, "people": []}))
+
+
+class ThemeSaveThroughBothHalvesTests(unittest.IsolatedAsyncioTestCase):
+    """Every theme change the panel can send, through the integration's view to the real backend and back.
+
+    The wait used to save in the backend, but the view didn't know its reply, so Settings said it had failed.
+    """
+
+    async def test_every_save_comes_back_as_saved(self):
+        from declan.voice import settings_voice_post
+        from tests.test_household_settings import load_view
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.object(themes, "PATH", folder / "themes.sqlite3"))
+        themes.due(FakeHA(), now=T0, quiet=False, guest_entity="input_boolean.guest_mode")
+        module, session = load_view()
+
+        def backend(url, *, json, **kwargs):
+            sent = []
+            handler = SimpleNamespace(path="/api/settings/household",
+                                      send_json=lambda status, data: sent.append((status, data)))
+            settings_voice_post.dispatch(handler, json, **dict.fromkeys((
+                "spotify_save", "ai_replace_key", "ai_save", "ai_configured", "music", "spotify_playlists",
+                "playlist_handler", "opener_factory", "preview", "apply")))
+            context = MagicMock()
+            context.__aenter__ = AsyncMock(return_value=MagicMock(status=sent[0][0],
+                                                                  json=AsyncMock(return_value=sent[0][1])))
+            context.__aexit__ = AsyncMock(return_value=False)
+            return context
+        session.post.side_effect = backend
+        entry = SimpleNamespace(data={"url": "http://declan", "token": "t" * 40})
+        hass = SimpleNamespace(data={}, config_entries=SimpleNamespace(async_entries=lambda domain: [entry]))
+
+        class Request(dict):
+            app: ClassVar[dict] = {"hass": hass}
+            content_length = 40
+            content_type = "application/json"
+            body: object = None
+
+            async def json(self):
+                return self.body
+        joint = {"media_id": TOGETHER, "enabled": True}
+        jaco = {"person": "person.jaco", "media_id": CLIP, "enabled": True}
+        for body, reply in (({"theme_delay": 40}, {"saved": True, "delay": 40}),
+                            ({"theme_satellite": "assist_satellite.hallway"},
+                             {"saved": True, "satellite": "assist_satellite.hallway"}),
+                            ({"save_theme": jaco}, {"saved": True, "theme": jaco}),
+                            ({"save_joint_theme": joint}, {"saved": True, "joint": joint})):
+            with self.subTest(body=body):
+                request = Request(hass_user=SimpleNamespace(is_admin=True))
+                request.body = body
+                result = await module.DeclanHouseholdView().post(request)
+                self.assertEqual((result["status"], result["payload"]), (200, reply))
+        self.assertEqual(themes.delay(), 40)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,10 @@ Declan's standalone backend reads its runtime configuration from its deployment 
 | `DECLAN_COMMAND_STYLE` | Also in Settings → Voice & learning; a value saved there wins. `any` (default), `question`, `my_bru` or `either`. Satellite (HA Assist) turns in another style are ignored silently, with no reply, no follow-up and no action. Control words, yes/no, real questions and replies to Declan's own prompts always pass | Leave unset |
 | `DECLAN_GUEST_TONE` | Also in Settings → Household; a value saved there wins. `home` (default): guests and visitors hear the household's own lines. `polite`: the separate guest line set (FUT-60) | Leave unset |
 | `DECLAN_SHELVE_DAYS` | Also in Settings → Household. Days a used sass line, roast or response rests before it can be said again; `0` turns resting off; default `3`, maximum `30` (FUT-61) | Leave unset |
-| `DECLAN_QUIET_VOLUME` | Also in Settings → Household. Percent for each Kiosk Satellite's Assistant volume from 23:00 to 07:00, put back at 07:00; `0` (default) leaves it alone | Leave unset |
+| `DECLAN_QUIET_VOLUME` | Also in Settings → Household. Percent for each Kiosk Satellite's Assistant volume in quiet hours, put back afterwards; `0` (default) leaves it alone | Leave unset |
+| `DECLAN_QUIET_START` | Also in Settings → Household. When quiet hours start, as `HH:MM`; default `23:00` | Leave unset |
+| `DECLAN_QUIET_END` | Also in Settings → Household. When quiet hours end, as `HH:MM`; default `07:00`. The same as the start means none | Leave unset |
+| `DECLAN_QUIET_VOICE` | Also in Settings → Household. How loud Declan's voice is in quiet hours, as a percentage of normal, `5` to `100`; default `20` | Leave unset |
 | `DECLAN_KIOSK_TIMERS` | `off` keeps every timer in Declan instead of on the Kiosk Satellite that heard it; default on | Leave unset |
 | `DECLAN_FRESH_LINES` | Also in Settings → Household. Write new lines in the background when a category runs low; on unless `0`, `false`, `no` or `off` (FUT-61) | Leave unset |
 | `DECLAN_FRESH_LINES_BUDGET_USD` | Monthly limit for writing new lines, on top of the main AI ledger; default `1.00`, capped at `20` (FUT-61) | Leave unset |
@@ -113,6 +116,9 @@ describe runtime behaviour, not merely the presence of an inventory entry.
 | DECLAN_GUEST_TONE | Used only when Settings → Household has no saved tone (`.data/household-settings.json`). `home` unless `polite` (case-insensitive, trimmed) | With `home`, Guest Mode and visitors use the household's line set; `polite` restores the separate guest lines. Guest Mode authority is unaffected | `tests/test_household_settings.py` |
 | DECLAN_SHELVE_DAYS | Used only when nothing is saved in Settings → Household. Whole number `0`–`30`; anything else means 3 | A said line isn't picked again for this many days; `0` turns resting off | `tests/test_line_freshness.py` |
 | DECLAN_QUIET_VOLUME | Used only when nothing is saved in Settings → Household. Whole number `0`–`100`; anything else means 0 | The kiosks' Assistant volume in quiet hours; `0` leaves it alone | `tests/test_quiet_volume.py` |
+| DECLAN_QUIET_START | Used only when nothing is saved in Settings → Household. `HH:MM`; anything else means `23:00` | Start of quiet hours, which may cross midnight | `tests/test_quiet_volume.py` |
+| DECLAN_QUIET_END | Used only when nothing is saved in Settings → Household. `HH:MM`; anything else means `07:00` | End of quiet hours; the same as the start means none | `tests/test_quiet_volume.py` |
+| DECLAN_QUIET_VOICE | Used only when nothing is saved in Settings → Household. Whole number `5`–`100`; anything else means 20 | The integration plays Declan's speech at this level in quiet hours | `tests/test_quiet_volume.py` |
 | DECLAN_KIOSK_TIMERS | `0`, `off`, `false` or `no` switch it off; anything else means on | Timers go on the Kiosk Satellite that heard them | `tests/test_kiosk_timers.py` |
 | DECLAN_FRESH_LINES | Used only when nothing is saved in Settings → Household. On unless `0`, `false`, `no` or `off` | When a category has fewer than three rested lines, one background request writes new lines | `tests/test_line_freshness.py` |
 | DECLAN_FRESH_LINES_BUDGET_USD | Defaults to `1.00` when unset or invalid; capped at `20` | Generation stops for the month once this is spent; each request also reserves and settles through the main AI ledger | `tests/test_line_freshness.py` |
