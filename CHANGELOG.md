@@ -4,11 +4,21 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Quiet hours: weekends, rooms and by voice.** All in Settings → Household → Quiet hours and volume.
+  - **Weekend nights** can have different times. They apply to the nights starting on Friday and Saturday.
+  - **Rooms with their own volume:** tick a kiosk to give it its own quiet-hours level. The rest use the shared one.
+  - **By voice:** "quiet time now" (two hours in the day, until morning in the evening), "quiet time for 2 hours", "quiet time until 9", "end quiet time", "no quiet hours tonight", "quiet hours back to normal" and "when are quiet hours?". A change by voice ends by itself.
+  - **Mornings follow quiet hours.** The morning greeting and all-day calendar events start at 07:00, or when quiet hours end if that's later. Bin night and tomorrow's events aren't said during quiet time either.
+  - **New sensor for automations:** `binary_sensor.declan_2_0_quiet_hours` is on while it's quiet, weekend hours and voice changes included. The EV charging reminders use it now instead of a fixed 23:00 to 07:00.
+- **Guest welcome (FUT-88).** When Guest mode comes on, Declan tells the guests once what to say to him, the name of the guest Wi-Fi and tonight's quiet hours. He gives the password only when someone asks. In quiet hours, or with nobody home, he waits for up to 12 hours. Switch it off, or press **Say it now**, in Settings → Household.
+- **Choose theme clips from a list.** Press **Choose** beside a clip in Entrance themes to pick it from Home Assistant's Media, instead of pasting its ID. File names with spaces and accents work now.
+- **The settings export includes the Household page and entrance themes.** Quiet hours, volumes, the guest welcome, clips and the wait are saved and put back by an import. The Wi-Fi password is left out, like other passwords. An older Declan can't import the new file.
+- **Manual steps for all of these:** update Declan and the Declan 2.0 integration together, restart Home Assistant, then apply **EV charging reminders** on the HA Audit page.
+
 - **A joint entrance theme.** Settings → Household → Entrance themes has a **Joint theme** clip. If you both get home within the wait, it plays once instead of your own themes; if only one phone connects in that time, that person's theme plays as before. Both people's own themes need to be on. It follows the same rules: not in quiet hours, Guest mode or over music.
 - **Entrance themes wait 40 seconds by default** (it was 20). A wait you've saved is kept.
 - **Fixed: "Wait before playing" said it couldn't save.** Declan did save it, but the integration didn't recognise his reply and showed an error.
 - **Quiet hours and volume in Settings → Household.** Choose when quiet hours start and end (they were fixed at 23:00 to 07:00), how loud Declan's voice is in them (it was fixed at 20%), and the satellite volume, which has moved here. Announcements, the intercom, dinner, renewals, welcomes and entrance themes all follow the new times. Changing the satellite volume during the night applies within a minute.
-  - Not changed: the morning greeting and all-day calendar events still start at 07:00, and the EV charging reminders automation in Home Assistant keeps its own 23:00 to 07:00.
   - After a power cut, the integration keeps trying for a few minutes to read these settings if Declan starts after Home Assistant.
   - **Manual steps:** update Declan and the Declan 2.0 integration together, then restart Home Assistant.
 

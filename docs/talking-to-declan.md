@@ -54,6 +54,10 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "What's the usual?", "what are the usuals?", "forget the usual for the lounge in the evening"
 - Also in Settings → Household → The usual. Guests can ask for it but not change it.
 
+**Quiet time:** "quiet time now", "quiet time for 2 hours", "quiet time until 9", "end quiet time", "no quiet hours tonight", "quiet hours back to normal", "when are quiet hours?". The usual hours, weekend nights and volumes are in Settings → Household → Quiet hours and volume.
+
+**Guest welcome** (nothing to say): when Guest mode comes on, Declan tells the guests once how to talk to him, the Wi-Fi's name and tonight's quiet hours. Switch it off in Settings → Household.
+
 **Entrance themes** (nothing to say): when someone gets home, their clip plays once on the entrance satellite, 40 seconds later by default so they're out of the car (change it under Wait before playing). If two people with themes get home within that wait, the joint theme plays instead of theirs, if it's on. Set the satellite, each person's clip and the joint one in Settings → Household → Entrance themes. Not during quiet hours, Guest mode or while music is playing in that room.
 
 **How's Declan?**

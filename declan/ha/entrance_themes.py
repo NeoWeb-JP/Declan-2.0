@@ -40,7 +40,7 @@ JOINT = "joint"  # what due() and try_theme() call the joint theme, where a pers
 MAX_DELAY = 300
 PERSON = re.compile(r"person\.[a-z0-9_]{1,80}")
 SATELLITE = re.compile(r"assist_satellite\.[a-z0-9_]{1,80}")
-MEDIA = re.compile(r"media-source://[\x21-\x7e]{1,280}")
+MEDIA = re.compile(r"media-source://[^\x00-\x1f\x7f]{1,280}")  # file names can have spaces and accents
 _UNKNOWN = frozenset({"unknown", "unavailable", ""})
 
 _TEMPLATE = (
@@ -160,6 +160,59 @@ def listing(*, path=None):
             "people": people}
 
 
+def backup(*, path=None):
+    """The satellite, wait, joint theme and everyone's clips, for the settings export. {} when nothing's saved."""
+    if not Path(PATH if path is None else path).exists():
+        return {}
+    with closing(_connect(path)) as db:
+        saved = dict(db.execute("SELECT key, value FROM settings"))
+        people = [{"person": row["person"], "name": row["name"], "media_id": row["media_id"],
+                   "enabled": bool(row["enabled"])}
+                  for row in db.execute("SELECT * FROM people WHERE media_id != '' ORDER BY person")]
+    if not saved and not people:
+        return {}
+    return {"satellite": saved.get("satellite"), "delay": delay(path=path), "joint": joint(path=path), "people": people}
+
+
+def valid_backup(values):
+    if not isinstance(values, dict) or set(values) != {"satellite", "delay", "joint", "people"}:
+        return False
+    satellite_id, wait, together, people = (values[key] for key in ("satellite", "delay", "joint", "people"))
+    if not (satellite_id is None or satellite_id == "" or (isinstance(satellite_id, str) and SATELLITE.fullmatch(satellite_id))):
+        return False
+    if type(wait) is not int or not 0 <= wait <= MAX_DELAY or not isinstance(together, dict) \
+            or set(together) != {"media_id", "enabled"} or not isinstance(people, list) or len(people) > 50:
+        return False
+    try:
+        _clip(together["media_id"], together["enabled"])
+        for row in people:
+            if (not isinstance(row, dict) or set(row) != {"person", "name", "media_id", "enabled"}
+                    or not isinstance(row["person"], str) or not PERSON.fullmatch(row["person"])
+                    or not isinstance(row["name"], str) or len(row["name"]) > 80):
+                return False
+            _clip(row["media_id"], row["enabled"])
+    except ValueError:
+        return False
+    return True
+
+
+def restore(values, *, path=None):
+    """Put a backup back in one go. People it doesn't mention keep theirs switched off, clip and all."""
+    if not valid_backup(values):
+        raise ValueError("Invalid entrance themes.")
+    with closing(_connect(path)) as db, db:
+        db.execute("DELETE FROM settings")
+        rows = [("delay", str(values["delay"])), ("joint_media", values["joint"]["media_id"]),
+                ("joint_enabled", str(int(values["joint"]["enabled"])))]
+        if values["satellite"] is not None:
+            rows.append(("satellite", values["satellite"]))
+        db.executemany("INSERT INTO settings VALUES (?, ?)", rows)
+        db.execute("UPDATE people SET enabled = 0")
+        db.executemany("INSERT INTO people (person, name, media_id, enabled) VALUES (:person, :name, :media_id, :enabled) "
+                       "ON CONFLICT(person) DO UPDATE SET media_id = excluded.media_id, enabled = excluded.enabled",
+                       values["people"])
+
+
 def _play(ha, entrance, media_id):
     ha("/api/services/assist_satellite/announce",
        {"entity_id": entrance, "media_id": media_id, "preannounce": False})
@@ -234,7 +287,7 @@ def due(ha, *, now=None, quiet=None, guest_entity=None, path=None):
                 continue
             if state != "home":
                 # Leaving again before the theme was due drops it.
-                if previous == "home":
+                if previous in {"home", None}:  # None: added by a settings import, not seen until now
                     db.execute("UPDATE people SET state = ?, left_at = ?, pending_at = NULL WHERE person = ?",
                                (state, now, person))
                 else:

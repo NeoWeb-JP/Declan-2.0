@@ -82,6 +82,22 @@ class QuietVolumeTests(unittest.TestCase):
         self.run_at(NIGHT)
         self.assertEqual(self.ha.values["number.kitchen_assistant_volume"], 70.0)
 
+    def test_a_room_with_its_own_level(self):
+        rooms = {"number.bedroom_assistant_volume": 5, "number.kitchen_assistant_volume": 0}
+        self.enterContext(patch.object(household_settings, "quiet_rooms", side_effect=lambda: dict(rooms)))
+        self.run_at(NIGHT)
+        self.assertEqual(self.ha.sets, [("number.bedroom_assistant_volume", 5)])  # the kitchen is left alone
+        rooms["number.kitchen_assistant_volume"] = 30
+        self.level.return_value = 0  # nobody else is turned down, but these two still are
+        self.run_at(NIGHT)
+        self.assertEqual(self.ha.values["number.kitchen_assistant_volume"], 30)
+        rooms["number.bedroom_assistant_volume"] = 0  # left alone from now on: put back during the night
+        self.run_at(NIGHT)
+        self.assertEqual(self.ha.values["number.bedroom_assistant_volume"], 15.0)
+        self.assertEqual(self.ha.values["number.kitchen_assistant_volume"], 30)
+        self.run_at(MORNING)
+        self.assertEqual(self.ha.values["number.kitchen_assistant_volume"], 70.0)
+
     def test_changing_the_level_during_the_night_applies(self):
         self.run_at(NIGHT)
         self.level.return_value = 40
@@ -120,7 +136,8 @@ class QuietVolumeSettingTests(unittest.TestCase):
         with TemporaryDirectory() as folder, patch.object(household_settings, "PATH", Path(folder) / "h.json"):
             def window(start, end):
                 household_settings.save({"guest_tone": "home", "quiet_start": start, "quiet_end": end})
-            self.assertEqual(household_settings.quiet_window(), ("23:00", "07:00"))
+            self.assertTrue(personality_policy.quiet_hours(at(23)))
+            self.assertFalse(personality_policy.quiet_hours(at(7)))
             window("21:30", "08:15")
             for when, quiet in ((at(21, 29), False), (at(21, 30), True), (at(2), True), (at(8, 14), True),
                                 (at(8, 15), False)):
@@ -130,8 +147,11 @@ class QuietVolumeSettingTests(unittest.TestCase):
             self.assertTrue(personality_policy.quiet_hours(at(1)))
             window("07:00", "07:00")
             self.assertFalse(any(personality_policy.quiet_hours(at(hour)) for hour in range(24)))
-            for bad in ({"quiet_start": "24:00"}, {"quiet_end": "7:00"}, {"quiet_start": ""}, {"quiet_voice": 0},
-                        {"quiet_voice": 101}, {"quiet_voice": "20"}):
+            refused: tuple[dict[str, object], ...] = ({"quiet_start": "24:00"}, {"quiet_end": "7:00"}, {"quiet_start": ""}, {"quiet_voice": 0},
+                        {"quiet_voice": 101}, {"quiet_voice": "20"}, {"quiet_weekend": 1}, {"quiet_weekend_end": "9"},
+                        {"quiet_rooms": {"light.kitchen": 10}}, {"quiet_rooms": []},
+                        {"quiet_rooms": {"number.kitchen_assistant_volume": 101}})
+            for bad in refused:
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     household_settings.save({"guest_tone": "home", **bad})
             with patch.dict("os.environ", {"DECLAN_QUIET_START": "22:00", "DECLAN_QUIET_VOICE": "35"}):

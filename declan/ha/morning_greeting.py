@@ -10,7 +10,8 @@ the weather, and asks whether to put some music on everywhere. "Yes" (or
   -> Enable face recognition). Only a recognised face counts, so a guest or
   the dog walking past doesn't start it. Recognising a face is never
   authorisation: the greeting only reads and offers music.
-- Once a day per person, between 07:00 and 12:00 (FUT-07). Jaco seen in the
+- Once a day per person, between 07:00 (or the end of quiet hours, if that's
+  later) and 12:00 (FUT-07). Jaco seen in the
   kitchen at 07:10 gets his good morning; Edd seen in the lounge at 08:30 gets
   his own. Everyone in view together shares one greeting. A missed morning
   isn't made up later.
@@ -42,7 +43,7 @@ from pathlib import Path
 from declan.ha import briefing, house_info, satellites
 
 PATH = Path(__file__).resolve().parents[2] / ".data" / "morning-greeting.sqlite3"
-START, END = day_time(7), day_time(12)
+END = day_time(12)
 OFFER_SECONDS = 3 * 60
 _OFFLINE = frozenset({"unavailable", "unknown", "none", ""})
 _TEMPLATE = (
@@ -239,7 +240,9 @@ def due(connection, *, now=None, choose=None, path=None):
         return ""
     clock = None if now is None else now.timestamp()  # tests pass a fixed clock
     now = now or datetime.now().astimezone()
-    if not START <= now.time() < END:
+    from declan.turn import quiet_time
+    starts = quiet_time.morning(now)
+    if starts is None or not starts <= now or now.time() >= END or quiet_time.is_quiet(now):
         return ""
     day = now.date().isoformat()
     with closing(_connect(path)) as db:

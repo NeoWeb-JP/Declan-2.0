@@ -76,6 +76,26 @@ class SensorTests(unittest.IsolatedAsyncioTestCase):
                 # The last good contact is kept, so you can see when he went down.
                 self.assertIsNotNone(self.sensor._attr_extra_state_attributes["last_seen"])
 
+    async def test_quiet_state_is_shared_for_speech_and_the_quiet_sensor(self):
+        from tests.test_quiet_speech import module as quiet_speech
+        hass = self.sensor.hass = SimpleNamespace(data={})
+        self.answer(payload={"server_version": "2.21.0"})  # an older Declan
+        await self.sensor.async_update()
+        self.assertIsNone(quiet_speech.known_quiet(hass))
+        self.answer(payload={"server_version": "2.21.0", "quiet": {"on": True, "changes_at": 2_000_000_000.0}})
+        await self.sensor.async_update()
+        read = hass.data[quiet_speech.STATE_KEY]["read_at"]
+        self.assertIs(quiet_speech.known_quiet(hass), True)
+        hass.data[quiet_speech.STATE_KEY]["changes_at"] = read + 60
+        self.assertIs(quiet_speech.known_quiet(hass, read + 59), True)
+        self.assertIs(quiet_speech.known_quiet(hass, read + 60), False)  # on the minute, not at the next check
+        self.assertIsNone(quiet_speech.known_quiet(hass, read + 3600))  # Declan's been gone too long to say
+        self.answer(payload={"quiet": {"on": "yes", "changes_at": None}})
+        await self.sensor.async_update()
+        self.assertEqual(hass.data[quiet_speech.STATE_KEY]["read_at"], read)
+        sensor = self.module.DeclanQuietSensor(hass, SimpleNamespace(entry_id="abc", data={}))
+        self.assertEqual((sensor._attr_name, sensor._attr_unique_id), ("Declan 2.0 Quiet Hours", "abc_quiet_hours"))
+
     def test_identity(self):
         self.assertEqual(self.sensor._attr_unique_id, "abc_running")
         self.assertEqual(self.sensor._attr_name, "Declan 2.0 Running")

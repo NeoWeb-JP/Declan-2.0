@@ -351,6 +351,16 @@ class DeclanTwoNativePanel extends HTMLElement {
         .quiet-form output { min-width:9ch; }
         .quiet-times { display:flex; flex-wrap:wrap; gap:14px; }
         .quiet-form [hidden] { display:none; }
+        .quiet-form .household-toggle { display:flex; align-items:center; gap:10px; }
+        .quiet-rooms { display:grid; gap:10px; min-width:0; margin:0; padding:10px 12px; border:1px solid rgba(145,227,255,.18); border-radius:10px; }
+        .quiet-rooms legend { color:#c7e6f3; font-weight:650; padding:0 6px; }
+        .quiet-rooms-list { display:grid; gap:10px; min-width:0; }
+        .clip-picker { grid-column:1 / -1; display:grid; gap:8px; min-width:0; padding:10px; border:1px solid rgba(145,227,255,.18); border-radius:10px; }
+        .clip-picker[hidden] { display:none; }
+        .clip-picker ul { list-style:none; display:grid; gap:6px; max-height:280px; overflow:auto; margin:0; padding:0; }
+        .clip-picker li button { width:100%; min-height:44px; text-align:left; overflow-wrap:anywhere; }
+        .clip-picker-actions { display:flex; flex-wrap:wrap; gap:8px; }
+        .clip-picker-actions button { min-height:44px; }
         .household-form input[type=number] { max-width:8rem; min-height:40px; }
         .renewals-form, .renewals-connect-form { display:grid; gap:10px; min-width:0; margin:10px 0; }
         .renewals-form label, .renewals-connect-form label { display:grid; gap:7px; min-width:0; color:#c7e6f3; font-weight:600; }
@@ -670,11 +680,20 @@ class DeclanTwoNativePanel extends HTMLElement {
                       <label>From<input name="quiet_start" type="time" required></label>
                       <label>Until<input name="quiet_end" type="time" required></label>
                     </div>
-                    <p class="muted quiet-times-field">Set both to the same time for no quiet hours. The morning greeting and all-day calendar events keep their own 07:00 start.</p>
+                    <p class="muted quiet-times-field">Set both to the same time for no quiet hours. The morning greeting and all-day calendar events start at 07:00, or when quiet hours end if that's later. By voice: "quiet time now", "quiet time for 2 hours", "end quiet time", "no quiet hours tonight", "when are quiet hours?".</p>
+                    <label class="household-toggle quiet-weekend-field"><input type="checkbox" name="quiet_weekend"> Different times on Friday and Saturday nights</label>
+                    <div class="quiet-times quiet-weekend-times">
+                      <label>Weekend from<input name="quiet_weekend_start" type="time" required></label>
+                      <label>Weekend until<input name="quiet_weekend_end" type="time" required></label>
+                    </div>
                     <label class="quiet-times-field">Declan's voice<span class="personality-row"><input name="quiet_voice" type="range" min="5" max="100" step="5"><output></output></span></label>
                     <p class="muted quiet-times-field">How loud his voice is in quiet hours, compared with the daytime.</p>
                     <label>Satellite volume<span class="personality-row"><input name="quiet_volume" type="range" min="0" max="100" step="5"><output></output></span></label>
                     <p class="muted">Each Kiosk Satellite's Assistant volume (voice, announcements, chimes and timers; not the music) goes down to this in quiet hours, then back to what it was. If someone changes it during the night, theirs is kept. The two add up: if Declan is too quiet, turn his voice up first.</p>
+                    <fieldset class="quiet-rooms" name="quiet_rooms"><legend>Rooms with their own volume</legend>
+                      <p class="muted">Tick a room to give it its own level. The others use the satellite volume above.</p>
+                      <div class="quiet-rooms-list"></div>
+                    </fieldset>
                     <button type="submit">Save quiet hours</button>
                   </form>
                   <p class="quiet-status muted" role="status" aria-live="polite"></p>
@@ -685,6 +704,11 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <option value="polite">Polite guest lines</option>
                   </select></label>
                   <p class="muted">Applies while Guest Mode is on or visitors are present. It only changes Declan's wording: sensitive routines still ask for confirmation and private answers stay private.</p>
+                  <div class="guest-welcome-field">
+                    <label class="household-toggle"><input type="checkbox" name="guest_welcome"> Welcome guests when Guest Mode comes on</label>
+                    <p class="muted">Once, on the satellites where people are: what to say to Declan, the name of the guest Wi-Fi (the password only when someone asks) and tonight's quiet hours. If it's quiet hours or nobody's home, he waits until it isn't, for up to 12 hours.</p>
+                    <button type="button" class="guest-welcome-now">Say it now</button>
+                  </div>
                   <label>Rest used lines for (days)<input name="shelve_days" type="number" min="0" max="30" step="1" inputmode="numeric"></label>
                   <p class="muted">Once Declan has said a sass line, roast or response, he won't use it again for this many days. 0 turns this off.</p>
                   <label class="household-toggle"><input type="checkbox" name="fresh_lines"> Write new lines when a category runs low</label>
@@ -767,7 +791,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <div class="fresh-lines-list usuals-list" aria-label="The usual"></div>
                 </details>
                 <details class="themes"><summary>Entrance themes</summary>
-                  <p class="muted">When someone gets home (their phone, from Home Assistant's People), their clip plays once on the entrance satellite. Upload a short clip (about 10 seconds) to Home Assistant's Media, then paste its media-source:// ID, e.g. media-source://media_source/local/themes/jaco.mp3. It waits after the phone gets home, so you're out of the car first. Never during quiet hours, in Guest mode, or while music is playing in that room.</p>
+                  <p class="muted">When someone gets home (their phone, from Home Assistant's People), their clip plays once on the entrance satellite. Upload a short clip (about 10 seconds) to Home Assistant's Media, then press Choose and pick it. It waits after the phone gets home, so you're out of the car first. Never during quiet hours, in Guest mode, or while music is playing in that room.</p>
                   <form class="theme-satellite-form">
                     <label>Entrance satellite<input name="satellite" type="text" maxlength="100" autocomplete="off" placeholder="assist_satellite.hallway"></label>
                     <button type="submit">Save satellite</button>
@@ -1027,6 +1051,8 @@ class DeclanTwoNativePanel extends HTMLElement {
         event.preventDefault(); void this.saveQuiet();
       });
       this.bindPanelEvent('.quiet-form', 'input', () => { this.showQuietLevels(); });
+      this.bindPanelEvent('.guest-welcome-now', 'click', () => { void this.sayGuestWelcome(); });
+      this.addClipPicker(this.shadowRoot.querySelector('.joint-theme-form'), this.shadowRoot.querySelector('.joint-theme-try'));
       this.bindPanelEvent('.joint-theme-form', 'submit', event => {
         event.preventDefault(); void this.saveJointTheme();
       });
@@ -2987,6 +3013,10 @@ class DeclanTwoNativePanel extends HTMLElement {
       form.elements.namedItem('wifi_name').value = response.settings.wifi_name || '';
       form.elements.namedItem('wifi_password').value = response.settings.wifi_password || '';
       form.elements.namedItem('shopping_list').value = response.settings.shopping_list || '';
+      // An older Declan has no guest welcome: hide it and don't send it.
+      this._guestWelcome = typeof response.settings.guest_welcome === 'boolean';
+      this.shadowRoot.querySelector('.guest-welcome-field').hidden = !this._guestWelcome;
+      form.elements.namedItem('guest_welcome').checked = response.settings.guest_welcome === true;
       this.renderQuiet(response.settings);
       // An older Declan doesn't report these yet; only send back the ones it knows.
       this._householdExtras = HOUSEHOLD_EXTRAS.filter(([key]) => typeof response.settings[key] === 'string');
@@ -3024,22 +3054,69 @@ class DeclanTwoNativePanel extends HTMLElement {
   renderQuiet(settings) {
     const form = this.shadowRoot.querySelector('.quiet-form');
     // An older Declan has fixed hours, or no quiet volume at all: show and send only what it knows.
-    this._quietKeys = ['quiet_volume', 'quiet_start', 'quiet_end', 'quiet_voice'].filter(key => settings[key] !== undefined);
+    this._quietKeys = ['quiet_volume', 'quiet_start', 'quiet_end', 'quiet_voice', 'quiet_weekend', 'quiet_weekend_start',
+      'quiet_weekend_end', 'quiet_rooms'].filter(key => settings[key] !== undefined);
     this._quietTone = settings.guest_tone;
     this.shadowRoot.querySelector('.quiet-hours').hidden = !this._quietKeys.includes('quiet_volume');
     for (const element of form.querySelectorAll('.quiet-times-field')) element.hidden = !this._quietKeys.includes('quiet_start');
-    for (const input of form.querySelectorAll('input')) {
+    form.querySelector('.quiet-weekend-field').hidden = !this._quietKeys.includes('quiet_weekend');
+    this.renderQuietRooms(settings.quiet_rooms);
+    for (const input of form.querySelectorAll('input[name]')) {
       input.disabled = !this._quietKeys.includes(input.name);
+      if (input.disabled) continue;
+      if (input.type === 'checkbox') { input.checked = settings[input.name] === true; continue; }
       // Someone may have saved a volume like 33 before this was a slider: keep it exact.
       if (input.type === 'range' && Number(settings[input.name]) % 5) input.step = '1';
+      input.value = String(settings[input.name]);
     }
-    for (const key of this._quietKeys) form.elements.namedItem(key).value = String(settings[key]);
     this.showQuietLevels();
   }
 
+  kioskVolumes() {
+    // Each Kiosk Satellite's Assistant volume, named by its room.
+    const hass = this._hass || {};
+    return Object.keys(hass.states || {}).filter(entity => /^number\.[a-z0-9_]{1,100}_assistant_volume$/.test(entity)).map(entity => {
+      const entry = hass.entities?.[entity];
+      const area = hass.areas?.[entry?.area_id || hass.devices?.[entry?.device_id]?.area_id];
+      const name = area?.name || (hass.states[entity].attributes?.friendly_name || entity).replace(/ ?assistant volume$/i, '');
+      return {entity, name};
+    }).sort((one, two) => one.name.localeCompare(two.name));
+  }
+
+  renderQuietRooms(rooms) {
+    const box = this.shadowRoot.querySelector('.quiet-rooms');
+    const list = this.shadowRoot.querySelector('.quiet-rooms-list');
+    list.replaceChildren();
+    const kiosks = rooms ? this.kioskVolumes() : [];
+    // A kiosk that's missing from Home Assistant just now keeps its saved level.
+    for (const entity of Object.keys(rooms || {})) {
+      if (!kiosks.some(kiosk => kiosk.entity === entity)) kiosks.push({entity, name: `${entity} (not found)`});
+    }
+    box.hidden = !kiosks.length;
+    for (const kiosk of kiosks) {
+      const row = document.createElement('div'); row.className = 'quiet-room'; row.dataset.entity = kiosk.entity;
+      const label = document.createElement('label'); label.className = 'household-toggle';
+      const own = document.createElement('input'); own.type = 'checkbox'; own.checked = rooms[kiosk.entity] !== undefined;
+      label.append(own, ` ${kiosk.name}`);
+      const level = document.createElement('span'); level.className = 'personality-row';
+      const slider = document.createElement('input'); slider.type = 'range'; slider.min = '0'; slider.max = '100';
+      const value = rooms[kiosk.entity] ?? 10;
+      slider.step = value % 5 ? '1' : '5'; slider.value = String(value);
+      slider.setAttribute('aria-label', `${kiosk.name} volume in quiet hours`);
+      level.append(slider, document.createElement('output'));
+      row.append(label, level); list.append(row);
+    }
+  }
+
   showQuietLevels() {
-    for (const input of this.shadowRoot.querySelectorAll('.quiet-form input[type=range]')) {
-      const text = input.name === 'quiet_volume' && input.value === '0' ? 'Unchanged' : `${input.value}%`;
+    const form = this.shadowRoot.querySelector('.quiet-form');
+    form.querySelector('.quiet-weekend-times').hidden = !form.elements.namedItem('quiet_weekend').checked
+      || !this._quietKeys?.includes('quiet_weekend');
+    for (const row of form.querySelectorAll('.quiet-room')) {
+      row.querySelector('.personality-row').hidden = !row.querySelector('input[type=checkbox]').checked;
+    }
+    for (const input of form.querySelectorAll('input[type=range]')) {
+      const text = input.name !== 'quiet_voice' && input.value === '0' ? 'Unchanged' : `${input.value}%`;
       input.nextElementSibling.textContent = text;
       input.setAttribute('aria-valuetext', text);
     }
@@ -3051,17 +3128,88 @@ class DeclanTwoNativePanel extends HTMLElement {
     if (!this._householdLoaded) { status.textContent = 'Load settings before saving.'; return; }
     const settings = {guest_tone: this._quietTone};
     for (const key of this._quietKeys) {
+      if (key === 'quiet_rooms') {
+        settings[key] = Object.fromEntries([...form.querySelectorAll('.quiet-room')]
+          .filter(row => row.querySelector('input[type=checkbox]').checked)
+          .map(row => [row.dataset.entity, Number(row.querySelector('input[type=range]').value)]));
+        continue;
+      }
       const input = form.elements.namedItem(key);
-      settings[key] = input.type === 'range' ? Number(input.value) : input.value.slice(0, 5);
+      settings[key] = input.type === 'range' ? Number(input.value) : input.type === 'checkbox' ? input.checked : input.value.slice(0, 5);
     }
     status.textContent = 'Saving…';
     try {
       const response = await this._hass.callApi('POST', 'declan_two/household', {settings});
       this.renderQuiet(response.settings);
-      const {quiet_start: start, quiet_end: end} = response.settings;
-      status.textContent = !start ? 'Saved.' : start === end ? 'Saved. There are no quiet hours.'
-        : `Saved. Quiet hours are ${start} to ${end}.`;
+      const saved = response.settings;
+      const hours = (start, end) => start === end ? 'none' : `${start} to ${end}`;
+      status.textContent = !saved.quiet_start ? 'Saved.' : `Saved. Quiet hours: ${hours(saved.quiet_start, saved.quiet_end)}`
+        + (saved.quiet_weekend ? `; Friday and Saturday nights: ${hours(saved.quiet_weekend_start, saved.quiet_weekend_end)}.` : '.');
     } catch { status.textContent = 'Could not save the quiet hours. Try again.'; }
+  }
+
+  async sayGuestWelcome() {
+    const status = this.shadowRoot.querySelector('.household-status');
+    status.textContent = 'Saying the guest welcome…';
+    try {
+      const response = await this._hass.callApi('POST', 'declan_two/household', {say_guest_welcome: true});
+      status.textContent = `Said: ${response.said}`;
+    } catch { status.textContent = 'Could not say it. Check that a satellite is online.'; }
+  }
+
+  addClipPicker(form, before) {
+    // "Choose" beside a clip box: browse Home Assistant's Media instead of pasting a media-source:// ID.
+    if (form.querySelector('.clip-picker')) return;
+    const input = form.querySelector('input[type=text]');
+    const open = document.createElement('button'); open.type = 'button'; open.className = 'clip-choose'; open.textContent = 'Choose';
+    open.setAttribute('aria-expanded', 'false');
+    const picker = document.createElement('div'); picker.className = 'clip-picker'; picker.hidden = true;
+    const status = document.createElement('p'); status.className = 'muted'; status.setAttribute('role', 'status');
+    const list = document.createElement('ul');
+    const actions = document.createElement('div'); actions.className = 'clip-picker-actions';
+    const back = document.createElement('button'); back.type = 'button'; back.textContent = 'Back';
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Close';
+    actions.append(back, close); picker.append(status, list, actions);
+    form.insertBefore(open, before); form.append(picker);
+    const trail = [];
+    const show = visible => { picker.hidden = !visible; open.setAttribute('aria-expanded', String(visible)); };
+    const browse = async folder => {
+      list.replaceChildren(); back.hidden = trail.length < 2;
+      status.textContent = 'Loading…';
+      let children;
+      try {
+        const found = await this._hass.callWS({type: 'media_source/browse_media', media_content_id: folder.id});
+        if (trail[trail.length - 1] !== folder) return;
+        children = (found.children || []).filter(child => child.can_expand || /^audio\//.test(child.media_content_type || ''));
+      } catch {
+        status.textContent = "Could not read Home Assistant's Media. You can still paste the clip's ID.";
+        return;
+      }
+      status.textContent = children.length ? folder.title : `${folder.title}: no sound files here. Upload clips in Home Assistant → Media.`;
+      for (const child of children) {
+        const item = document.createElement('li');
+        const choose = document.createElement('button'); choose.type = 'button';
+        choose.textContent = child.can_expand ? `${child.title} ›` : child.title;
+        choose.addEventListener('click', () => {
+          if (child.can_expand) {
+            const next = {id: child.media_content_id, title: child.title};
+            trail.push(next); void browse(next);
+            return;
+          }
+          input.value = child.media_content_id; show(false); open.focus();
+          this.shadowRoot.querySelector('.themes-status').textContent = `Chose ${child.title}. Press Save to keep it.`;
+        });
+        item.append(choose); list.append(item);
+      }
+    };
+    open.addEventListener('click', () => {
+      if (!picker.hidden) { show(false); return; }
+      show(true);
+      const root = {id: 'media-source://media_source', title: 'Media'};
+      trail.splice(0, trail.length, root); void browse(root);
+    });
+    back.addEventListener('click', () => { trail.pop(); void browse(trail[trail.length - 1]); });
+    close.addEventListener('click', () => { show(false); open.focus(); });
   }
 
   async saveHousehold() {
@@ -3086,7 +3234,8 @@ class DeclanTwoNativePanel extends HTMLElement {
         christmas: form.elements.namedItem('christmas').value,
         wifi_name: form.elements.namedItem('wifi_name').value.trim(),
         wifi_password: form.elements.namedItem('wifi_password').value,
-        shopping_list: shoppingList, ...extras}});
+        shopping_list: shoppingList,
+        ...(this._guestWelcome ? {guest_welcome: form.elements.namedItem('guest_welcome').checked} : {}), ...extras}});
       await this.loadHousehold();
       form.elements.namedItem('guest_tone').value = response.settings.guest_tone;
       status.textContent = 'Saved. It applies to Declan\'s next reply.';
@@ -3293,6 +3442,7 @@ class DeclanTwoNativePanel extends HTMLElement {
       });
       test.addEventListener('click', () => { void this.tryTheme(row.person, `${row.name}'s theme`); });
       item.append(name, on, media, save, test);
+      this.addClipPicker(item, test);
       list.append(item);
     }
   }

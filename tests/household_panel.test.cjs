@@ -18,7 +18,7 @@ function panel(t, settings, themes) {
     if (method === 'POST') { sent.push(plain(body)); Object.assign(state, body.settings); return body.settings ? listing() : {saved:true}; }
     return listing();
   }};
-  return {element, sent, root:element.shadowRoot};
+  return {element, sent, state, root:element.shadowRoot, document:dom.window.document};
 }
 const QUIET = {quiet_volume:30, quiet_start:'23:00', quiet_end:'07:00', quiet_voice:20};
 
@@ -64,4 +64,73 @@ test('the joint theme and the wait save', async t => {
   await element.saveThemeDelay();
   assert.match(root.querySelector('.themes-status').textContent, /0 to 300/);
   assert.deepEqual(sent, [{save_joint_theme:{media_id:CLIP, enabled:true}}, {try_theme:'joint'}, {theme_delay:40}]);
+});
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('weekend hours and rooms with their own volume', async t => {
+  const {element, sent, root, document} = panel(t, {...QUIET, quiet_weekend:false, quiet_weekend_start:'00:00', quiet_weekend_end:'09:00',
+    quiet_rooms:{'number.old_assistant_volume':12}}, {satellite:'', delay:40, joint:{media_id:'', enabled:false}, people:[]});
+  document.body.append(element);
+  Object.assign(element._hass, {states:{'number.k1_assistant_volume':{attributes:{friendly_name:'K1 Assistant volume'}},
+    'number.k2_assistant_volume':{attributes:{friendly_name:'Study Assistant volume'}}, 'number.other':{attributes:{}}},
+    entities:{'number.k1_assistant_volume':{device_id:'d1'}}, devices:{d1:{area_id:'kitchen'}}, areas:{kitchen:{name:'Kitchen'}}});
+  await element.loadHousehold();
+  const rows = [...root.querySelectorAll('.quiet-room')];
+  assert.deepEqual(rows.map(row => row.querySelector('label').textContent.trim()), ['Kitchen', 'Study', 'number.old_assistant_volume (not found)']);
+  assert.ok(rows[0].querySelector('.personality-row').hidden);
+  const weekend = root.querySelector('.quiet-form').elements.namedItem('quiet_weekend');
+  assert.ok(root.querySelector('.quiet-weekend-times').hidden);
+  weekend.checked = true;
+  rows[0].querySelector('input[type=checkbox]').checked = true;
+  rows[0].querySelector('input[type=range]').value = '5';
+  element.showQuietLevels();
+  assert.ok(!root.querySelector('.quiet-weekend-times').hidden);
+  assert.ok(!rows[0].querySelector('.personality-row').hidden);
+  await element.saveQuiet();
+  assert.equal(sent[0].settings.quiet_weekend, true);
+  assert.deepEqual(sent[0].settings.quiet_rooms, {'number.k1_assistant_volume':5, 'number.old_assistant_volume':12});
+  assert.match(root.querySelector('.quiet-status').textContent, /Friday and Saturday nights: 00:00 to 09:00/);
+});
+
+test('guest welcome saves with the household settings and can be said now', async t => {
+  const {element, sent, root} = panel(t, {...QUIET, guest_welcome:true}, {satellite:'', delay:40, people:[]});
+  await element.loadHousehold();
+  const box = root.querySelector('.household-form').elements.namedItem('guest_welcome');
+  assert.ok(box.checked);
+  box.checked = false;
+  await element.saveHousehold();
+  assert.equal(sent[0].settings.guest_welcome, false);
+  await element.sayGuestWelcome();
+  assert.deepEqual(sent[1], {say_guest_welcome:true});
+});
+
+test('a clip can be chosen from Home Assistant media', async t => {
+  const person = {person:'person.a', name:'A', media_id:'', enabled:false, home:true};
+  const {element, sent, root, document} = panel(t, QUIET, {satellite:'', delay:40, joint:{media_id:'', enabled:false}, people:[person]});
+  document.body.append(element);
+  const asked = [];
+  element._hass.callWS = async message => {
+    asked.push(message.media_content_id);
+    if (message.media_content_id === 'media-source://media_source') return {children:[
+      {title:'themes', can_expand:true, media_content_id:'media-source://media_source/local/themes', media_content_type:''},
+      {title:'photo.jpg', can_expand:false, media_content_id:'x', media_content_type:'image/jpeg'}]};
+    return {children:[{title:'together.mp3', can_expand:false, media_content_id:CLIP, media_content_type:'audio/mpeg'}]};
+  };
+  await element.loadHousehold();
+  assert.equal(root.querySelectorAll('.clip-choose').length, 2);
+  const row = root.querySelector('.theme-row');
+  const names = () => [...row.querySelectorAll('.clip-picker li button')].map(button => button.textContent);
+  row.querySelector('.clip-choose').click(); await flush();
+  assert.deepEqual(names(), ['themes ›']);
+  row.querySelector('.clip-picker li button').click(); await flush();
+  assert.deepEqual(names(), ['together.mp3']);
+  row.querySelector('.clip-picker li button').click(); await flush();
+  assert.equal(row.querySelector('input[type=text]').value, CLIP);
+  assert.ok(row.querySelector('.clip-picker').hidden);
+  assert.deepEqual(sent, []);
+  element._hass.callWS = async () => { throw new Error('no'); };
+  row.querySelector('.clip-choose').click(); await flush();
+  assert.match(row.querySelector('.clip-picker').textContent, /still paste/);
+  assert.equal(asked.length, 2);
 });

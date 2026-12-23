@@ -523,6 +523,32 @@
         "expect": "Quieter than in the daytime, at the levels in Settings → Household → Quiet hours and volume"
       },
       {
+        "id": "quiet-voice",
+        "area": "Quiet hours",
+        "do": "In the evening: \"Quiet time now\", then \"when are quiet hours?\", then \"end quiet time\"",
+        "expect": "He says until when each time. The kiosks turn down, then back up, within about a minute",
+        "note": "binary_sensor.declan_2_0_quiet_hours goes on and off in Home Assistant too"
+      },
+      {
+        "id": "quiet-rooms",
+        "area": "Quiet hours",
+        "do": "Give one room its own volume in Settings, then start quiet time",
+        "expect": "That room goes to its own level, the others to the shared one"
+      },
+      {
+        "id": "quiet-weekend",
+        "area": "Quiet hours",
+        "do": "With weekend times on, compare a Friday or Saturday night and the morning after",
+        "expect": "Quiet at the weekend times, and no morning greeting until they end"
+      },
+      {
+        "id": "guest-welcome",
+        "area": "Guests",
+        "do": "Turn Guest mode on, outside quiet hours",
+        "expect": "Within about 15 seconds: what to say to him, the Wi-Fi's name and the quiet hours, once",
+        "note": "Not again within 6 hours. Say it now in Settings → Household repeats it"
+      },
+      {
         "id": "quiet-intercom",
         "area": "Quiet hours",
         "do": "In quiet hours: \"Tell the kitchen testing\"",

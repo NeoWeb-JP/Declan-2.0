@@ -18,6 +18,7 @@ from .music_settings_view import DeclanMusicSettingsView
 from .command_style_view import DeclanCommandStyleView
 from .chat_settings_view import DeclanChatSettingsView
 from .household_view import DeclanHouseholdView, quiet_settings, refresh_until_read as refresh_household
+from .quiet_speech import known_quiet
 from .ai_locations_view import DeclanAILocationsView
 from .updates_view import DeclanUpdatesView
 from .microphone_view import DeclanMicrophoneView
@@ -150,8 +151,10 @@ async def async_setup_entry(hass, entry):
                 return
         else:
             clock = datetime.now().astimezone().time()
-        start, end = (time.fromisoformat(value) for value in quiet_settings(hass)[:2])
-        overnight = start <= clock < end if start <= end else clock >= start or clock < end
+        overnight = known_quiet(hass)
+        if overnight is None:
+            start, end = (time.fromisoformat(value) for value in quiet_settings(hass)[:2])
+            overnight = start <= clock < end if start <= end else clock >= start or clock < end
         allowed = {"security", "smoke", "carbon_monoxide", "critical_safety"}
         if overnight and kind not in allowed:
             _LOGGER.info("Suppressed noncritical overnight announcement: %s", kind)

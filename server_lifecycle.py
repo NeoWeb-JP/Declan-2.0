@@ -133,6 +133,14 @@ def main(*, description, argv, environ, history_store, timer_store, server_facto
                             logging.exception("Calendar announcements could not be checked.")
                     if calendar_ticks % 12 == 1:
                         background("calendar-announcements", check_calendar)
+                    def check_guests():
+                        try:
+                            from declan.ha import guest_welcome
+                            guest_welcome.due(ha_connect())
+                        except Exception:
+                            logging.exception("The guest welcome could not be checked.")
+                    if calendar_ticks % 3 == 2:
+                        background("guest-welcome", check_guests)  # FUT-88: about every 15 seconds
                     def check_renewals():
                         try:
                             from declan.ha import renewals

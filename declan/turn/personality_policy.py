@@ -2,13 +2,12 @@
 
 This module never performs household actions or changes command outcomes.
 """
-from datetime import datetime, time
 from declan.turn.response_rotation_state import ResponseRotationState
 from declan.ha import household_language
 from declan.ai.action_evidence_buffer import evidence_value
 from declan.core.execution_results import Outcome, parse_outcome
 from declan.turn.routine_action_evidence import RoutineActionStatus
-from declan.turn.household_settings import guest_lines, quiet_window
+from declan.turn.household_settings import guest_lines
 from declan.turn.line_freshness import topic_for
 
 ROTATION = ResponseRotationState(window=3, namespace="policy")
@@ -271,12 +270,9 @@ def response_guest_mode(guest_mode, visitor_present):
 
 
 def quiet_hours(now=None):
-    """From the quiet start (inclusive) to the end (exclusive) in Settings, in local house time."""
-    clock = (now or datetime.now().astimezone()).time()
-    start, end = (time.fromisoformat(value) for value in quiet_window())
-    if start <= end:
-        return start <= clock < end  # the same time twice: no quiet hours
-    return clock >= start or clock < end
+    """Quiet hours from Settings (weekend nights can differ), or "quiet time now" by voice."""
+    from declan.turn import quiet_time
+    return quiet_time.is_quiet(now)
 
 
 def speech_volume(normal_volume, *, now=None):
