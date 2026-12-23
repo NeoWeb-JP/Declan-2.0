@@ -127,7 +127,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 
 **Recipes** (from Paprika through Home Assistant; the recipe goes up on the Recipe page of the kiosk that heard you, else the kitchen's):
 - "Show me the banana bread recipe", "pull up the recipe for flapjacks on the lounge screen", "how do I make flapjacks?"
-- "What can I make with chicken and rice?", "find me a quick pasta recipe" (quick = 30 minutes), "any curry recipes under 45 minutes?", "what should we cook tonight?": up to three names, then "the second one" or say its name
+- "What can I make with chicken and rice?", "find me a quick pasta recipe" (quick = 30 minutes), "any curry recipes under 45 minutes?", "what should we cook tonight?" (from recipes with a heart or 4 stars and up): up to three names, then "the second one" or say its name
 - While cooking: "next step" (or just "next"), "previous step", "repeat that", "step 4", "start cooking", "read the ingredients", "how much flour?", "close the recipe". A step like "bake for 40 minutes" gets "Want a 40-minute timer?": say yes
 - "Add the banana bread ingredients to the shopping list", or "add the ingredients to the shopping list" while one is open (quantities are taken off; water, salt and pepper are skipped)
 - "What's for dinner tonight?", "what's for tea tomorrow?", "what's on the meal plan?" (Paprika's meal plan), then "yes" to put the recipe up; "show tonight's dinner"
