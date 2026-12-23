@@ -10,14 +10,20 @@ from array import array
 import sys
 
 
-def quiet_hours(now=None):
+WINDOW = ("23:00", "07:00")
+LEVEL = 20  # percent
+
+
+def quiet_hours(now=None, window=WINDOW):
+    """From the window's start to its end, which may cross midnight. The same time twice is never quiet."""
     clock = (now or datetime.now().astimezone()).time()
-    return clock >= time(23) or clock < time(7)
+    start, end = (time.fromisoformat(value) for value in window)
+    return start <= clock < end if start <= end else clock >= start or clock < end
 
 
-def attenuate_wav(audio, *, now=None):
-    """Scale 16-bit PCM speech samples to 20% during quiet hours."""
-    if not quiet_hours(now):
+def attenuate_wav(audio, *, now=None, window=WINDOW, level=LEVEL):
+    """Scale 16-bit PCM speech samples to the quiet hours level (percent)."""
+    if not quiet_hours(now, window):
         return audio
     with wave.open(BytesIO(audio), "rb") as source:
         params = source.getparams()
@@ -29,7 +35,7 @@ def attenuate_wav(audio, *, now=None):
     if sys.byteorder != "little":
         samples.byteswap()
     for index, value in enumerate(samples):
-        samples[index] = int(value * 0.2)
+        samples[index] = int(value * level / 100)
     if sys.byteorder != "little":
         samples.byteswap()
     result = BytesIO()

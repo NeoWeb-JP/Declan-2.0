@@ -1,15 +1,16 @@
 """Quieter satellites in quiet hours (Settings -> Household -> Quiet hours volume).
 
-From 23:00 to 07:00 Declan turns each Kiosk Satellite's **Assistant volume**
+In quiet hours (23:00 to 07:00 unless changed in Settings) Declan turns each Kiosk Satellite's **Assistant volume**
 (answers, announcements, chimes and timer sounds; music is left alone) down to
-the level set in Settings, and at 07:00 puts back what it was. 0 leaves the
+the level set in Settings, and afterwards puts back what it was. 0 leaves the
 volume alone.
 
 - Only turned down: a kiosk already at or below the level is left as it is.
 - What it was is saved to disk, so a restart overnight still restores it.
 - If someone changes the volume during the night, Declan leaves their choice
   in the morning instead of putting the old one back.
-- A kiosk that's offline at 23:00 is turned down when it comes back.
+- Changing the level during quiet hours applies within a minute.
+- A kiosk that's offline when they start is turned down when it comes back.
 """
 import json
 import logging
@@ -65,18 +66,25 @@ def due(connection, *, now=None, path=None):
     saved = _load(path)
     if level and personality_policy.quiet_hours(now):
         entities = [kiosk.assistant_volume for kiosk in kiosks.find(connection) if kiosk.assistant_volume]
-        waiting = [entity for entity in entities if entity not in saved]
+        # Not turned down yet, or turned down to a level that has since been changed in Settings.
+        waiting = [entity for entity in entities if entity not in saved
+                   or saved[entity]["set"] != min(level, saved[entity]["before"])]
         if not waiting:
             return
         for entity, value in _values(connection, waiting).items():
-            if value <= level:
+            entry = saved.get(entity)
+            if entry is not None and abs(value - entry["set"]) >= _SAME:
+                continue  # someone chose another volume tonight: leave theirs
+            before = value if entry is None else entry["before"]
+            target = min(level, before)
+            if value == target:
                 continue
             try:
-                _set(connection, entity, level)
+                _set(connection, entity, target)
             except (OSError, ValueError, TimeoutError) as error:
                 LOGGER.info("Couldn't turn %s down for quiet hours (%s)", entity, type(error).__name__)
                 continue
-            saved[entity] = {"before": value, "set": level}
+            saved[entity] = {"before": before, "set": target}
             _save(path, saved)
         return
     if not saved:

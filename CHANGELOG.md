@@ -4,6 +4,14 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **A joint entrance theme.** Settings → Household → Entrance themes has a **Joint theme** clip. If you both get home within the wait, it plays once instead of your own themes; if only one phone connects in that time, that person's theme plays as before. Both people's own themes need to be on. It follows the same rules: not in quiet hours, Guest mode or over music.
+- **Entrance themes wait 40 seconds by default** (it was 20). A wait you've saved is kept.
+- **Fixed: "Wait before playing" said it couldn't save.** Declan did save it, but the integration didn't recognise his reply and showed an error.
+- **Quiet hours and volume in Settings → Household.** Choose when quiet hours start and end (they were fixed at 23:00 to 07:00), how loud Declan's voice is in them (it was fixed at 20%), and the satellite volume, which has moved here. Announcements, the intercom, dinner, renewals, welcomes and entrance themes all follow the new times. Changing the satellite volume during the night applies within a minute.
+  - Not changed: the morning greeting and all-day calendar events still start at 07:00, and the EV charging reminders automation in Home Assistant keeps its own 23:00 to 07:00.
+  - After a power cut, the integration keeps trying for a few minutes to read these settings if Declan starts after Home Assistant.
+  - **Manual steps:** update Declan and the Declan 2.0 integration together, then restart Home Assistant.
+
 - **Recipes: find your starred ones, and strike ingredients through.**
   - The Recipe page's **Favourites** tick box only showed recipes with Paprika's heart, so ones with a star rating but no heart were missing. A list replaces it: **Favourite or starred**, **♥ Favourites**, **★★★★★ only**, **★★★★ and up** and **★★★ and up**, each with how many there are. Highest rated come first.
   - While cooking, tap an ingredient to strike it through, and again to bring it back. It stays through Next, Back and a page reload, and clears when the recipe is closed. Each screen keeps its own.

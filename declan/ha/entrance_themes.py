@@ -11,10 +11,13 @@ entrance satellite.
 - The theme is a short clip in Home Assistant's media (a media-source:// ID,
   e.g. media-source://media_source/local/themes/jaco.mp3) announced on the
   satellite, not Spotify, so the household's Spotify stream is untouched.
-- It waits a few seconds after the arrival (20 by default, 0 to 300 in
-  Settings), because a phone joins the home Wi-Fi before anyone is out of the
-  car. It is dropped if they leave again before then.
-- Never during quiet hours (23:00 to 07:00) or Guest mode, and not while music
+- It waits after the arrival (40 seconds by default, 0 to 300 in Settings),
+  because a phone joins the home Wi-Fi before anyone is out of the car. It is
+  dropped if they leave again before then.
+- Joint theme: if two or more people whose own themes are switched on get home
+  within that wait, the joint clip plays once instead of theirs. Otherwise, or
+  with the joint theme off, each person's own theme plays.
+- Never during quiet hours (Settings) or Guest mode, and not while music
   is playing in the entrance room, so playing music is never stopped or
   changed. These are checked when the theme is due, and a skipped arrival
   isn't played later.
@@ -32,7 +35,8 @@ from time import time
 PATH = Path(__file__).resolve().parents[2] / ".data" / "entrance-themes.sqlite3"
 MIN_AWAY_SECONDS = 10 * 60
 REPEAT_SECONDS = 30 * 60
-DEFAULT_DELAY = 20
+DEFAULT_DELAY = 40
+JOINT = "joint"  # what due() and try_theme() call the joint theme, where a person would be
 MAX_DELAY = 300
 PERSON = re.compile(r"person\.[a-z0-9_]{1,80}")
 SATELLITE = re.compile(r"assist_satellite\.[a-z0-9_]{1,80}")
@@ -86,7 +90,7 @@ def save_satellite(value, *, path=None):
 
 
 def delay(*, path=None):
-    """Seconds between an arrival and its theme: Settings, else 20."""
+    """Seconds between an arrival and its theme: Settings, else DEFAULT_DELAY."""
     if Path(PATH if path is None else path).exists():
         with closing(_connect(path)) as db:
             row = db.execute("SELECT value FROM settings WHERE key = 'delay'").fetchone()
@@ -104,15 +108,39 @@ def save_delay(value, *, path=None):
     return value
 
 
-def save_theme(person, media_id, enabled, *, path=None):
-    if not isinstance(person, str) or not PERSON.fullmatch(person):
-        raise ValueError("That isn't a Home Assistant person.")
+def _clip(media_id, enabled):
+    """A valid clip and on/off switch, or ValueError saying what's wrong."""
     media_id = media_id.strip() if isinstance(media_id, str) else None
     if media_id is None or (media_id and not MEDIA.fullmatch(media_id)):
         raise ValueError("Use a media-source:// clip from Home Assistant's Media, e.g. "
                          "media-source://media_source/local/themes/jaco.mp3.")
     if type(enabled) is not bool or (enabled and not media_id):
         raise ValueError("Choose a clip before switching the theme on.")
+    return media_id
+
+
+def joint(*, path=None):
+    """The clip for getting home together, and whether it's on."""
+    saved = {}
+    if Path(PATH if path is None else path).exists():
+        with closing(_connect(path)) as db:
+            saved = dict(db.execute("SELECT key, value FROM settings WHERE key IN ('joint_media', 'joint_enabled')"))
+    media_id = saved.get("joint_media", "")
+    return {"media_id": media_id, "enabled": bool(media_id) and saved.get("joint_enabled") == "1"}
+
+
+def save_joint(media_id, enabled, *, path=None):
+    media_id = _clip(media_id, enabled)
+    with closing(_connect(path)) as db, db:
+        db.executemany("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                       [("joint_media", media_id), ("joint_enabled", str(int(enabled)))])
+    return {"media_id": media_id, "enabled": enabled}
+
+
+def save_theme(person, media_id, enabled, *, path=None):
+    if not isinstance(person, str) or not PERSON.fullmatch(person):
+        raise ValueError("That isn't a Home Assistant person.")
+    media_id = _clip(media_id, enabled)
     with closing(_connect(path)) as db, db:
         changed = db.execute("UPDATE people SET media_id = ?, enabled = ? WHERE person = ?",
                              (media_id, int(enabled), person)).rowcount
@@ -128,7 +156,8 @@ def listing(*, path=None):
             people = [{"person": row["person"], "name": row["name"], "media_id": row["media_id"],
                        "enabled": bool(row["enabled"]), "home": row["state"] == "home", "played_at": row["played_at"]}
                       for row in db.execute("SELECT * FROM people ORDER BY name")]
-    return {"satellite": satellite(path=path), "delay": delay(path=path), "people": people}
+    return {"satellite": satellite(path=path), "delay": delay(path=path), "joint": joint(path=path),
+            "people": people}
 
 
 def _play(ha, entrance, media_id):
@@ -137,10 +166,16 @@ def _play(ha, entrance, media_id):
 
 
 def try_theme(person, ha, *, path=None):
-    """Settings' "Try it" button: play one person's clip now."""
+    """Settings' "Try it" button: play one person's clip, or the joint one, now."""
     entrance = satellite(path=path)
     if not entrance:
         raise ValueError("Choose the entrance satellite first.")
+    if person == JOINT:
+        media_id = joint(path=path)["media_id"]
+        if not media_id:
+            raise ValueError("There's no joint clip yet.")
+        _play(ha, entrance, media_id)
+        return
     with closing(_connect(path)) as db:
         row = db.execute("SELECT media_id FROM people WHERE person = ?", (person,)).fetchone()
     if row is None or not row[0]:
@@ -155,10 +190,11 @@ def due_with_opener(opener):
 
 
 def due(ha, *, now=None, quiet=None, guest_entity=None, path=None):
-    """Check who's home, and play a theme for each real arrival. Called every few seconds."""
+    """Check who's home, and play a theme for each real arrival, or the joint one. Called every few seconds."""
     now = time() if now is None else now
     entrance = satellite(path=path)
     wait = delay(path=path)
+    together = joint(path=path)
     if guest_entity is None:
         from declan.ha import household_entities
         try:
@@ -212,11 +248,18 @@ def due(ha, *, now=None, quiet=None, guest_entity=None, path=None):
                 continue
             # This arrival is used up whether it plays or not: it waits for the delay, then plays or is dropped.
             db.execute("UPDATE people SET played_at = ?, pending_at = ? WHERE person = ?", (now, now + wait, person))
-        for row in db.execute("SELECT person, media_id, state, enabled FROM people "
-                              "WHERE pending_at IS NOT NULL AND pending_at <= ?", (now,)).fetchall():
-            db.execute("UPDATE people SET pending_at = NULL WHERE person = ?", (row["person"],))
-            if not blocked and row["state"] == "home" and row["enabled"] and row["media_id"]:
-                played.append((row["person"], row["media_id"]))
+        waiting = [row for row in db.execute("SELECT person, media_id, state, enabled, pending_at FROM people "
+                                             "WHERE pending_at IS NOT NULL ORDER BY pending_at")]
+        due_now = [row for row in waiting if row["pending_at"] <= now]
+        ready = [row for row in waiting if row["state"] == "home" and row["enabled"] and row["media_id"]]
+        # Somebody's wait is up: anyone else still waiting got home within it, so they arrived together.
+        as_one = bool(due_now) and together["enabled"] and len(ready) > 1
+        used = waiting if as_one else due_now
+        db.executemany("UPDATE people SET pending_at = NULL WHERE person = ?", [(row["person"],) for row in used])
+        if as_one and not blocked:
+            played.append((JOINT, together["media_id"]))
+        elif not blocked:
+            played.extend((row["person"], row["media_id"]) for row in due_now if row in ready)
     for person, media_id in played:
         try:
             _play(ha, entrance, media_id)

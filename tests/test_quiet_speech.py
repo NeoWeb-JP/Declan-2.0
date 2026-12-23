@@ -55,6 +55,16 @@ class QuietSpeechTests(unittest.TestCase):
         self.assertEqual(samples(night), [2000, -2000, 400])
         self.assertEqual(samples(original), [10000, -10000, 2000])
 
+    def test_the_saved_window_and_level_are_used(self):
+        original = wav([10000, -10000])
+        evening = datetime(2026, 11, 15, 21, 30)
+        self.assertIs(attenuate_wav(original, now=evening), original)
+        self.assertEqual(samples(attenuate_wav(original, now=evening, window=("21:00", "08:00"), level=50)),
+                         [5000, -5000])
+        self.assertFalse(quiet_hours(datetime(2026, 11, 15, 23), ("07:00", "07:00")))
+        self.assertTrue(quiet_hours(datetime(2026, 11, 15, 2), ("01:00", "06:00")))
+        self.assertFalse(quiet_hours(datetime(2026, 11, 15, 23), ("01:00", "06:00")))
+
     def test_day_preserves_original_audio(self):
         original = wav([10000, -10000])
         self.assertIs(attenuate_wav(original, now=datetime(2026, 11, 15, 12)), original)

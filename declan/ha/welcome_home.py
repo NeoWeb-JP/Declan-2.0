@@ -13,7 +13,7 @@ himself, in his own voice, on the satellite it names:
   afternoon, evening, night) has its own, so a morning welcome sounds like a
   morning one.
 - ``dog`` adds a second line about the dog coming in too, from its own pool.
-- Never during quiet hours (23:00 to 07:00), like entrance themes. A skipped
+- Never during quiet hours (Settings), like entrance themes. A skipped
   welcome isn't said later.
 - The room's music dips while Declan speaks (FUT-10).
 """

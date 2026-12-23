@@ -452,7 +452,7 @@
         "id": "arrive-theme",
         "area": "Arriving home",
         "do": "Same trip, with Guest mode off and no music in the entrance room",
-        "expect": "Your theme plays once, about 20 seconds after your phone shows home",
+        "expect": "Your theme plays once, about 40 seconds after your phone shows home (or the wait you've set)",
         "note": "Won't repeat within 30 minutes",
         "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
       },
@@ -470,6 +470,14 @@
         "do": "Next trip: both of you come home together",
         "expect": "One welcome with both names",
         "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+      },
+      {
+        "id": "arrive-joint-theme",
+        "area": "Arriving home",
+        "do": "Same trip, with the joint theme on",
+        "expect": "The joint theme plays once, instead of your own two",
+        "note": "Both phones must show home within the wait you've set",
+        "if_it_fails": "If one person's own theme played, the second phone took longer than the wait: make Wait before playing longer."
       },
       {
         "id": "event-with-drive",
@@ -511,19 +519,19 @@
       {
         "id": "quiet-volume",
         "area": "Quiet hours",
-        "do": "After 23:00, ask something at a satellite",
-        "expect": "Quieter than in the daytime, if a quiet-hours volume is set"
+        "do": "In quiet hours, ask something at a satellite",
+        "expect": "Quieter than in the daytime, at the levels in Settings → Household → Quiet hours and volume"
       },
       {
         "id": "quiet-intercom",
         "area": "Quiet hours",
-        "do": "After 23:00: \"Tell the kitchen testing\"",
+        "do": "In quiet hours: \"Tell the kitchen testing\"",
         "expect": "Refuses"
       },
       {
         "id": "quiet-ends",
         "area": "Quiet hours",
-        "do": "After 07:00, ask something again",
+        "do": "After quiet hours end, ask something again",
         "expect": "Volume is back to normal"
       },
       {

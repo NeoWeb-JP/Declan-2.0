@@ -14,7 +14,9 @@ def start_dinner_result(connection, *, approved=False, policy, registry, choose_
     # Dinner is a non-safety announcement. Never dispatch it during
     # overnight quiet hours, even when explicitly requested.
     if not policy.overnight_announcement_allowed("dinner"):
-        return ExecutionResult("Dinner announcements are muted between 23:00 and 07:00.", Outcome.SKIPPED)
+        from declan.turn import household_settings
+        start, end = household_settings.quiet_window()
+        return ExecutionResult(f"Dinner announcements are muted between {start} and {end}.", Outcome.SKIPPED)
     if connection is None:
         return ExecutionResult("The Home Assistant connection isn't configured.", Outcome.NOT_CONFIGURED)
     try:

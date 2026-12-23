@@ -17,7 +17,7 @@ from .ai_settings_view import DeclanAISettingsView
 from .music_settings_view import DeclanMusicSettingsView
 from .command_style_view import DeclanCommandStyleView
 from .chat_settings_view import DeclanChatSettingsView
-from .household_view import DeclanHouseholdView, refresh as refresh_household
+from .household_view import DeclanHouseholdView, quiet_settings, refresh_until_read as refresh_household
 from .ai_locations_view import DeclanAILocationsView
 from .updates_view import DeclanUpdatesView
 from .microphone_view import DeclanMicrophoneView
@@ -115,7 +115,7 @@ async def _forward_assist_history(hass, entry, data):
 
 async def async_setup_entry(hass, entry):
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # Guest tone for the TTS catalogue fallback (FUT-60); best effort, defaults to Home.
+    # Guest tone for the TTS catalogue fallback (FUT-60) and quiet hours; best effort, defaults until read.
     hass.async_create_background_task(refresh_household(hass, entry), "declan_two household settings")
 
     # Central gate for unsolicited speech. Home Assistant automations can
@@ -150,7 +150,8 @@ async def async_setup_entry(hass, entry):
                 return
         else:
             clock = datetime.now().astimezone().time()
-        overnight = clock >= time(23) or clock < time(7)
+        start, end = (time.fromisoformat(value) for value in quiet_settings(hass)[:2])
+        overnight = start <= clock < end if start <= end else clock >= start or clock < end
         allowed = {"security", "smoke", "carbon_monoxide", "critical_safety"}
         if overnight and kind not in allowed:
             _LOGGER.info("Suppressed noncritical overnight announcement: %s", kind)

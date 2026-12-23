@@ -54,7 +54,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "What's the usual?", "what are the usuals?", "forget the usual for the lounge in the evening"
 - Also in Settings → Household → The usual. Guests can ask for it but not change it.
 
-**Entrance themes** (nothing to say): when someone gets home, their clip plays once on the entrance satellite, 20 seconds later by default so they're out of the car (change it under Wait before playing). Set the satellite and each person's clip in Settings → Household → Entrance themes. Not during quiet hours, Guest mode or while music is playing in that room.
+**Entrance themes** (nothing to say): when someone gets home, their clip plays once on the entrance satellite, 40 seconds later by default so they're out of the car (change it under Wait before playing). If two people with themes get home within that wait, the joint theme plays instead of theirs, if it's on. Set the satellite, each person's clip and the joint one in Settings → Household → Entrance themes. Not during quiet hours, Guest mode or while music is playing in that room.
 
 **How's Declan?**
 - "How are you, Declan?", "how's it going?", "status report"
@@ -108,7 +108,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - If music is already playing in another room, it's left alone and Declan says so. Lights already on are left alone too
 - The good morning includes one line about the car, if the car is set up (switch it off in Settings → Household → Car)
 
-**Intercom** (spoken on the satellites, starting "Message from the lounge: …"; not during quiet hours, 23:00 to 07:00):
+**Intercom** (spoken on the satellites, starting "Message from the lounge: …"; not during quiet hours, 23:00 to 07:00 unless changed in Settings → Household):
 - "Tell the kitchen dinner's ready", "tell the master bedroom that breakfast is ready"
 - "Announce to everyone: leaving in five minutes", "tell everyone the taxi is here"
 - "Announce upstairs: bedtime" (uses the floors set in Home Assistant)
