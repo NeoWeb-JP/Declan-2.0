@@ -10,6 +10,7 @@ from declan.ha import entrance_themes as themes
 
 CLIP = "media-source://media_source/local/themes/jaco.mp3"
 EDD = "media-source://media_source/local/themes/edd.mp3"
+SIAN = "media-source://media_source/local/themes/sian.mp3"
 TOGETHER = "media-source://media_source/local/themes/together.mp3"
 T0 = 1_800_000_000.0
 
@@ -131,8 +132,10 @@ class EntranceThemeTests(unittest.TestCase):
         self.leave_and_return()
         self.ha.people["person.jaco"] = "not_home"
         self.assertEqual(self.due(T0 + 60 + 30 * 60 + 15), [])
+        self.assertEqual(self.due(T0 + 60 + 30 * 60 + 75), [])  # a minute away: they've left
         self.ha.people["person.jaco"] = "home"
-        self.assertEqual(self.due(T0 + 60 + 30 * 60 + 40), [])  # 25 s away isn't an arrival
+        self.assertEqual(self.due(T0 + 60 + 30 * 60 + 80), [])
+        self.assertEqual(self.due(T0 + 60 + 30 * 60 + 200), [])
         self.assertEqual(self.ha.played(), [])
         arrived = T0 + 10_000 + 30 * 60
         self.leave_and_return(start=T0 + 10_000)
@@ -144,7 +147,8 @@ class EntranceThemeTests(unittest.TestCase):
 
     def both_out(self, joint=True):
         self.setup_jaco()
-        themes.save_theme("person.edd", EDD, True)
+        themes.save_theme("person.jaco", CLIP, True, True)
+        themes.save_theme("person.edd", EDD, True, True)
         themes.save_joint(TOGETHER, joint)
         themes.save_delay(40)
         self.ha.people.update({"person.jaco": "not_home", "person.edd": "not_home"})
@@ -185,7 +189,8 @@ class EntranceThemeTests(unittest.TestCase):
         self.arrive("person.jaco", first)
         self.arrive("person.edd", first + 10)
         self.assertEqual(self.due(first + 40), ["person.jaco"])
-        self.assertEqual(self.due(first + 50), ["person.edd"])
+        self.assertEqual(self.due(first + 50), [])  # Jaco's is still playing
+        self.assertEqual(self.due(first + 55), ["person.edd"])
 
     def test_second_person_leaving_during_the_wait_is_not_together(self):
         first = self.both_out()
@@ -202,6 +207,112 @@ class EntranceThemeTests(unittest.TestCase):
         self.assertEqual(self.due(first + 60), [])
         self.assertEqual(self.clips(), [])
 
+    def test_a_phone_that_loses_the_wifi_for_a_moment_keeps_its_theme(self):
+        self.setup_jaco()
+        themes.save_delay(40)
+        arrived = T0 + 60 + 30 * 60
+        self.leave_and_return()
+        self.ha.people["person.jaco"] = "not_home"
+        self.assertEqual(self.due(arrived + 30), [])
+        self.assertEqual(self.due(arrived + 45), [])  # due, but the phone isn't there
+        self.ha.people["person.jaco"] = "home"
+        self.assertEqual(self.due(arrived + 50), ["person.jaco"])
+        self.assertEqual(self.due(arrived + 100), [])
+
+    def sian_visits(self, **choices):
+        first = self.both_out()
+        self.ha.people["person.sian"] = "not_home"
+        self.due(T0 + 70)
+        themes.save_theme("person.sian", SIAN, True, **choices)
+        return first
+
+    def test_a_visitor_does_not_set_off_the_joint_theme(self):
+        first = self.sian_visits()
+        self.ha.people["person.sian"] = "home"
+        self.arrive("person.jaco", first)
+        self.assertEqual(self.due(first + 40), ["person.jaco"])
+        self.ha.busy = True  # the player says "playing" because of Jaco's clip
+        self.assertEqual(self.due(first + 45), [])
+        self.assertEqual(self.due(first + 56), [])
+        self.ha.busy = False
+        self.assertEqual(self.due(first + 60), ["person.sian"])
+        self.assertEqual(self.clips(), [CLIP, SIAN])
+
+    def test_a_visitor_with_both_of_us_gets_hers_after_the_joint_theme(self):
+        first = self.sian_visits()
+        self.ha.people.update({"person.sian": "home", "person.edd": "home"})
+        self.arrive("person.jaco", first)
+        self.assertEqual(self.due(first + 40), ["joint"])
+        self.assertEqual(self.due(first + 55), ["person.sian"])
+        self.assertEqual(self.due(first + 90), [])
+        self.assertEqual(self.clips(), [TOGETHER, SIAN])
+
+    def test_guest_mode_only_plays_for_people_allowed_in_it(self):
+        first = self.sian_visits(guest=True)
+        self.ha.guest = "on"
+        self.ha.people.update({"person.sian": "home", "person.edd": "home"})
+        self.arrive("person.jaco", first)
+        self.assertEqual(self.due(first + 40), ["person.sian"])
+        notes = {row["name"]: row["note"] for row in themes.listing()["people"]}
+        self.assertIn("Guest mode", notes["Jaco"])
+        self.assertEqual(notes["Sian"], "Played.")
+        self.assertEqual(self.due(first + 100), [])
+
+    def test_the_last_arrival_says_why_nothing_played(self):
+        self.setup_jaco()
+
+        def note():
+            return next(row["note"] for row in themes.listing()["people"] if row["name"] == "Jaco")
+        self.assertEqual(note(), "")
+        self.leave_and_return(away_for=5 * 60)
+        self.assertIn("less than 10 minutes", note())
+        self.leave_and_return(start=T0 + 10_000, quiet=True)
+        self.assertIn("quiet hours", note())
+        self.leave_and_return(away_for=11 * 60, start=T0 + 11_900)
+        self.assertIn("30 minutes", note())
+        self.ha.busy = True
+        self.leave_and_return(start=T0 + 20_000)
+        self.assertIn("music", note())
+        self.ha.busy = False
+        with patch.object(themes, "_play", side_effect=ValueError):
+            self.leave_and_return(start=T0 + 30_000)
+        self.assertIn("couldn't play", note())
+        with patch.object(themes, "_play"):
+            self.leave_and_return(start=T0 + 40_000)
+        self.assertEqual(note(), "Played.")
+
+    def test_a_long_clip_still_counts_as_played(self):
+        def slow(api, data=None):
+            raise TimeoutError
+        self.setup_jaco()
+        themes.try_theme("person.jaco", slow)
+
+    def test_a_longer_wait_saved_before_goes_back_to_the_default(self):
+        self.setup_jaco()
+        with closing_settings() as db:
+            db.execute("UPDATE settings SET value = '300' WHERE key = 'delay'")
+        self.assertEqual(themes.delay(), 40)
+        old = themes.backup()
+        old["delay"] = 300
+        old["people"] = [{key: row[key] for key in ("person", "name", "media_id", "enabled")} for row in old["people"]]
+        themes.restore(old)
+        self.assertEqual(themes.delay(), 40)
+        self.assertTrue(next(row for row in themes.listing()["people"] if row["name"] == "Jaco")["together"])
+
+    def test_upgrade_keeps_the_joint_theme_for_people_who_had_clips(self):
+        import sqlite3
+        db = sqlite3.connect(themes.PATH)
+        db.execute("CREATE TABLE people (person TEXT PRIMARY KEY, name TEXT NOT NULL, media_id TEXT NOT NULL DEFAULT '', "
+                   "enabled INTEGER NOT NULL DEFAULT 0, state TEXT, left_at REAL, played_at REAL, pending_at REAL)")
+        db.executemany("INSERT INTO people (person, name, media_id) VALUES (?, ?, ?)",
+                       [("person.jaco", "Jaco", CLIP), ("person.sian", "Sian", "")])
+        db.commit()
+        db.close()
+        for _ in range(2):  # it's kept, not redone
+            people = themes.listing()["people"]
+            self.assertEqual([row["together"] for row in people], [True, False])
+            self.assertEqual([row["guest"] for row in people], [False, False])
+
     def test_joint_settings(self):
         self.assertEqual(themes.listing()["joint"], {"media_id": "", "enabled": False})
         for media_id, enabled in (("", True), ("https://example.com/x.mp3", False), (TOGETHER, "yes"), (None, False)):
@@ -216,7 +327,7 @@ class EntranceThemeTests(unittest.TestCase):
         self.assertEqual(self.clips(), [TOGETHER])
 
     def test_wait_validation(self):
-        for bad in (-1, 301, 2.5, "20", True, None):
+        for bad in (-1, 121, 2.5, "20", True, None):
             with self.assertRaises(ValueError):
                 themes.save_delay(bad)
         self.assertEqual(themes.save_delay(45), 45)
@@ -281,13 +392,17 @@ class HouseholdProxyThemeTests(unittest.TestCase):
         self.assertTrue(view.valid_theme_change({"theme_satellite": "assist_satellite.hallway"}))
         self.assertTrue(view.valid_theme_change({"try_theme": "person.jaco"}))
         self.assertTrue(view.valid_theme_change({"theme_delay": 0}))
-        self.assertTrue(view.valid_theme_change({"theme_delay": 300}))
-        self.assertFalse(view.valid_theme_change({"theme_delay": 301}))
+        self.assertTrue(view.valid_theme_change({"theme_delay": 120}))
+        self.assertFalse(view.valid_theme_change({"theme_delay": 121}))
         self.assertFalse(view.valid_theme_change({"theme_delay": "20"}))
         self.assertFalse(view.valid_theme_change({"theme_delay": True}))
         self.assertFalse(view.valid_theme_change({"theme_satellite": "media_player.x"}))
         self.assertFalse(view.valid_theme_change({"save_theme": {"person": "light.x", "media_id": CLIP, "enabled": True}}))
         self.assertFalse(view.valid_theme_change({"save_theme": {"person": "person.jaco", "media_id": CLIP, "enabled": "yes"}}))
+        extras = {"person": "person.sian", "media_id": CLIP, "enabled": True, "together": False, "guest": True}
+        self.assertTrue(view.valid_theme_change({"save_theme": extras}))
+        self.assertFalse(view.valid_theme_change({"save_theme": {**extras, "guest": 1}}))
+        self.assertFalse(view.valid_theme_change({"save_theme": {**extras, "other": True}}))
         self.assertTrue(view.valid_themes(None))
         self.assertTrue(view.valid_themes({"satellite": "", "delay": 20, "people": [
             {"person": "person.jaco", "name": "Jaco", "media_id": "", "enabled": False, "home": True, "played_at": None}]}))

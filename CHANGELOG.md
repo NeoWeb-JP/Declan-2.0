@@ -4,6 +4,14 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Entrance themes for visitors.** Each person has two new tick boxes in Settings → Household → Entrance themes. **Also in Guest mode** plays their theme when Guest mode is on. **Joint theme** chooses who shares it: people who already have a clip are ticked, and new people aren't, so a visitor arriving with you gets their own theme.
+  - Themes due together play one after the other. The second one used to be refused while the first was playing.
+  - **See why a theme didn't play.** The line under each name says what happened at their last arrival, such as Guest mode, quiet hours, music, or out for less than 10 minutes.
+  - **The longest wait is 120 seconds** (it was 300). A longer wait saved before goes back to 40.
+  - A phone that drops off the Wi-Fi for less than a minute no longer loses its theme.
+  - **Fixed:** "Try it" could say it failed while a clip longer than 7 seconds was playing.
+  - **Manual steps:** update Declan and the Declan 2.0 integration together, then restart Home Assistant.
+
 - **The heating by voice (FUT-90).** "Boost the heating", "stop the boost", "hold the heating at 21", "turn the heating up", "put the heating back on schedule", "is the heating on?" and "when does the heating come on?". It uses the same Hive script as the buttons in Settings, and Declan checks it worked before saying so. By voice he only holds 10 to 25 degrees. In Guest mode people can ask about the heating and boost it, but not hold a temperature.
 - **Fixed: importing a settings file bigger than 8 KB always failed.** Declan refused it even though the page allowed 128 KB. The limit is now 256 KB.
 - **The settings export covers more pages:** personality sliders, "the usual", the car and briefing page, the heating schedule, media players, the playlists you've chosen or blocked, and blocked artists. If an import fails part way, everything goes back, and the undo file covers these pages too. Still left out: passwords and keys, the shopping list, the pantry, and the AI, music behaviour and command style settings.

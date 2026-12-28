@@ -107,7 +107,8 @@ def dispatch(handler, body, *, spotify_save, ai_replace_key, ai_save,
                 if "save_theme" in body:
                     value = value if isinstance(value, dict) else {}
                     handler.send_json(200, {"saved": True, "theme": entrance_themes.save_theme(
-                        value.get("person"), value.get("media_id"), value.get("enabled"))})
+                        value.get("person"), value.get("media_id"), value.get("enabled"),
+                        value.get("together"), value.get("guest"))})
                 elif "save_joint_theme" in body:
                     value = value if isinstance(value, dict) else {}
                     handler.send_json(200, {"saved": True, "joint": entrance_themes.save_joint(

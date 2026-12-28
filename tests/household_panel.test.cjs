@@ -62,8 +62,24 @@ test('the joint theme and the wait save', async t => {
   await element.saveThemeDelay();
   wait.value = '';
   await element.saveThemeDelay();
-  assert.match(root.querySelector('.themes-status').textContent, /0 to 300/);
+  assert.match(root.querySelector('.themes-status').textContent, /0 to 120/);
   assert.deepEqual(sent, [{save_joint_theme:{media_id:CLIP, enabled:true}}, {try_theme:'joint'}, {theme_delay:40}]);
+});
+
+test('a person can skip the joint theme, play in Guest mode, and shows the last arrival', async t => {
+  const person = {person:'person.sian', name:'Sian', media_id:CLIP, enabled:true, home:false, played_at:null};
+  const {element, sent, root} = panel(t, QUIET, {satellite:'', delay:40, joint:{media_id:'', enabled:false}, people:[
+    {...person, together:true, guest:false, note:"Didn't play: it was quiet hours.", note_at:1800000000}, person]});
+  await element.loadHousehold();
+  const [row, older] = root.querySelectorAll('.theme-row');
+  assert.match(row.querySelector('.theme-last').textContent, /^Last arrival \(.+\): Didn't play: it was quiet hours\.$/);
+  assert.equal(older.querySelector('.theme-last'), null);
+  assert.equal(older.querySelector('[name=guest]'), null);
+  row.querySelector('[name=together]').checked = false; row.querySelector('[name=guest]').checked = true;
+  for (const form of [row, older]) form.dispatchEvent(new (root.ownerDocument.defaultView.Event)('submit', {cancelable:true}));
+  await flush();
+  const base = {person:'person.sian', media_id:CLIP, enabled:true};
+  assert.deepEqual(sent, [{save_theme:{...base, together:false, guest:true}}, {save_theme:base}]);
 });
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));

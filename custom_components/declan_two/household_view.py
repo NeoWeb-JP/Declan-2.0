@@ -179,7 +179,8 @@ def _valid_joint(value):
 
 
 def valid_theme_change(body):
-    """FUT-46: {"save_theme": {person, media_id, enabled}}, {"theme_satellite": str}, {"theme_delay": seconds},
+    """FUT-46: {"save_theme": {person, media_id, enabled, and optionally together and guest}},
+    {"theme_satellite": str}, {"theme_delay": seconds},
     {"save_joint_theme": {media_id, enabled}} or {"try_theme": person or "joint"}."""
     if not isinstance(body, dict) or len(body) != 1:
         return False
@@ -187,14 +188,15 @@ def valid_theme_change(body):
         value = body["theme_satellite"]
         return isinstance(value, str) and (value == "" or bool(re.fullmatch(r"assist_satellite\.[a-z0-9_]{1,80}", value)))
     if "theme_delay" in body:
-        return type(body["theme_delay"]) is int and 0 <= body["theme_delay"] <= 300
+        return type(body["theme_delay"]) is int and 0 <= body["theme_delay"] <= 120
     if "try_theme" in body:
         return isinstance(body["try_theme"], str) and bool(
             re.fullmatch(r"joint|person\.[a-z0-9_]{1,80}", body["try_theme"]))
     if "save_joint_theme" in body:
         return _valid_joint(body["save_joint_theme"])
     target = body.get("save_theme")
-    return (isinstance(target, dict) and set(target) == {"person", "media_id", "enabled"}
+    return (isinstance(target, dict) and set(target) - {"together", "guest"} == {"person", "media_id", "enabled"}
+            and all(type(target.get(key, False)) is bool for key in ("together", "guest"))
             and isinstance(target["person"], str) and bool(re.fullmatch(r"person\.[a-z0-9_]{1,80}", target["person"]))
             and isinstance(target["media_id"], str) and len(target["media_id"]) <= 300
             and type(target["enabled"]) is bool)
