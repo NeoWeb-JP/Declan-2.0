@@ -429,6 +429,7 @@ class DeclanTwoNativePanel extends HTMLElement {
         .fresh-line small { display:block; color:#8fb3c4; }
         .fresh-line span { overflow-wrap:anywhere; }
         .fresh-line[hidden] { display:none; }
+        .theme-row .theme-last { grid-column:1 / -1; }
         .music-settings-form { display:grid; gap:12px; min-width:0; }
         .music-settings-form .music-toggle { display:flex; align-items:center; gap:10px; min-width:0; line-height:1.45; color:#c7e6f3; font-weight:650; }
         .music-settings-form input[type=checkbox] { width:18px; height:18px; flex:0 0 18px; margin:0; accent-color:#64c8e9; }
@@ -802,13 +803,13 @@ class DeclanTwoNativePanel extends HTMLElement {
                   <div class="fresh-lines-list usuals-list" aria-label="The usual"></div>
                 </details>
                 <details class="themes"><summary>Entrance themes</summary>
-                  <p class="muted">When someone gets home (their phone, from Home Assistant's People), their clip plays once on the entrance satellite. Upload a short clip (about 10 seconds) to Home Assistant's Media, then press Choose and pick it. It waits after the phone gets home, so you're out of the car first. Never during quiet hours, in Guest mode, or while music is playing in that room.</p>
+                  <p class="muted">When someone gets home (their phone, from Home Assistant's People), their clip plays once on the entrance satellite. Upload a short clip (about 10 seconds) to Home Assistant's Media, then press Choose and pick it. It waits after the phone gets home, so you're out of the car first. Never during quiet hours or while music is playing in that room. In Guest mode only the people ticked for it get theirs.</p>
                   <form class="theme-satellite-form">
                     <label>Entrance satellite<input name="satellite" type="text" maxlength="100" autocomplete="off" placeholder="assist_satellite.hallway"></label>
                     <button type="submit">Save satellite</button>
                   </form>
                   <form class="theme-delay-form">
-                    <label>Wait before playing (seconds)<input name="delay" type="number" min="0" max="300" step="1" inputmode="numeric"></label>
+                    <label>Wait before playing (seconds)<input name="delay" type="number" min="0" max="120" step="1" inputmode="numeric"></label>
                     <button type="submit">Save wait</button>
                   </form>
                   <form class="joint-theme-form fresh-line">
@@ -818,7 +819,7 @@ class DeclanTwoNativePanel extends HTMLElement {
                     <button type="submit">Save</button>
                     <button type="button" class="joint-theme-try">Try it</button>
                   </form>
-                  <p class="muted joint-theme-help">Plays once, instead of your own themes, when you both get home within the wait above. If only one phone connects in that time, that person's theme plays. Both people's own themes need to be on.</p>
+                  <p class="muted joint-theme-help">Plays once, instead of your own themes, when two or more people ticked <strong>Joint theme</strong> below get home within the wait above. If only one phone connects in that time, that person's theme plays. Their own themes need to be on.</p>
                   <p class="themes-status muted" role="status" aria-live="polite"></p>
                   <div class="fresh-lines-list themes-list" aria-label="Entrance themes"></div>
                 </details>
@@ -3503,6 +3504,16 @@ class DeclanTwoNativePanel extends HTMLElement {
       const on = document.createElement('label');
       const box = document.createElement('input'); box.type = 'checkbox'; box.checked = row.enabled;
       on.append(box, ' On');
+      // An older Declan doesn't have these two choices.
+      const choice = (key, label) => {
+        if (typeof row[key] !== 'boolean') return null;
+        const wrap = document.createElement('label');
+        const input = document.createElement('input'); input.type = 'checkbox'; input.name = key; input.checked = row[key];
+        wrap.append(input, ` ${label}`);
+        return {wrap, input};
+      };
+      const together = choice('together', 'Joint theme');
+      const guest = choice('guest', 'Also in Guest mode');
       const media = document.createElement('input'); media.type = 'text'; media.maxLength = 300;
       media.value = row.media_id; media.placeholder = 'media-source://media_source/local/themes/clip.mp3';
       media.setAttribute('aria-label', `${row.name}'s theme clip`);
@@ -3510,17 +3521,27 @@ class DeclanTwoNativePanel extends HTMLElement {
       const test = document.createElement('button'); test.type = 'button'; test.textContent = 'Try it';
       item.addEventListener('submit', async (event) => {
         event.preventDefault();
+        const theme = {person: row.person, media_id: media.value.trim(), enabled: box.checked};
+        if (together) theme.together = together.input.checked;
+        if (guest) theme.guest = guest.input.checked;
         try {
-          await this._hass.callApi('POST', 'declan_two/household',
-            {save_theme: {person: row.person, media_id: media.value.trim(), enabled: box.checked}});
+          await this._hass.callApi('POST', 'declan_two/household', {save_theme: theme});
           status.textContent = `Saved ${row.name}'s theme.`;
         } catch {
           status.textContent = `Could not save ${row.name}'s theme. Use a media-source:// clip, and add one before switching it on.`;
         }
       });
       test.addEventListener('click', () => { void this.tryTheme(row.person, `${row.name}'s theme`); });
-      item.append(name, on, media, save, test);
+      item.append(name, on);
+      for (const extra of [together, guest]) if (extra) item.append(extra.wrap);
+      item.append(media, save, test);
       this.addClipPicker(item, test);
+      if (row.note && Number.isFinite(row.note_at)) {
+        const last = document.createElement('small'); last.className = 'theme-last';
+        const when = new Date(row.note_at * 1000).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+        last.textContent = `Last arrival (${when}): ${row.note}`;
+        item.append(last);
+      }
       list.append(item);
     }
   }
@@ -4085,7 +4106,7 @@ class DeclanTwoNativePanel extends HTMLElement {
     const status = this.shadowRoot.querySelector('.themes-status');
     const entered = form.elements.namedItem('delay').value.trim();
     const seconds = Number(entered);
-    if (!entered || !Number.isInteger(seconds) || seconds < 0 || seconds > 300) { status.textContent = 'Use a whole number of seconds from 0 to 300.'; return; }
+    if (!entered || !Number.isInteger(seconds) || seconds < 0 || seconds > 120) { status.textContent = 'Use a whole number of seconds from 0 to 120.'; return; }
     try {
       await this._hass.callApi('POST', 'declan_two/household', {theme_delay: seconds});
       status.textContent = seconds ? `Themes will play ${seconds} seconds after someone gets home.` : 'Themes will play as soon as someone gets home.';

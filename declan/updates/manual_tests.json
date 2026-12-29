@@ -446,7 +446,7 @@
         "do": "One of you goes out for more than 10 minutes, then comes home between 07:00 and 23:00",
         "expect": "Welcome by name on the entrance satellite",
         "note": "Tests your arrival automation, the half the Actions test can't",
-        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the line under your name says what happened at your last arrival."
       },
       {
         "id": "arrive-theme",
@@ -454,7 +454,7 @@
         "do": "Same trip, with Guest mode off and no music in the entrance room",
         "expect": "Your theme plays once, about 40 seconds after your phone shows home (or the wait you've set)",
         "note": "Won't repeat within 30 minutes",
-        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the line under your name says what happened at your last arrival."
       },
       {
         "id": "arrive-overlap",
@@ -462,21 +462,21 @@
         "do": "Listen to the two together",
         "expect": "Welcome and theme don't cut each other off",
         "note": "Both use the satellite's announcement",
-        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the line under your name says what happened at your last arrival."
       },
       {
         "id": "arrive-together",
         "area": "Arriving home",
         "do": "Next trip: both of you come home together",
         "expect": "One welcome with both names",
-        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the arrival wasn't counted."
+        "if_it_fails": "For the welcome, open the trace of your arrival automation. For the theme, use Try it in Settings → Household → Entrance themes: if it plays there, the line under your name says what happened at your last arrival."
       },
       {
         "id": "arrive-joint-theme",
         "area": "Arriving home",
         "do": "Same trip, with the joint theme on",
         "expect": "The joint theme plays once, instead of your own two",
-        "note": "Both phones must show home within the wait you've set",
+        "note": "Both phones must show home within the wait you've set, and both of you need Joint theme ticked",
         "if_it_fails": "If one person's own theme played, the second phone took longer than the wait: make Wait before playing longer."
       },
       {

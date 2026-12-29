@@ -62,7 +62,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 
 **Guest welcome** (nothing to say, or "welcome our guests"): when Guest mode comes on, Declan tells the guests once how to talk to him, the Wi-Fi's name and tonight's quiet hours. Switch it off in Settings → Household.
 
-**Entrance themes** (nothing to say): when someone gets home, their clip plays once on the entrance satellite, 40 seconds later by default so they're out of the car (change it under Wait before playing). If two people with themes get home within that wait, the joint theme plays instead of theirs, if it's on. Set the satellite, each person's clip and the joint one in Settings → Household → Entrance themes. Not during quiet hours, Guest mode or while music is playing in that room.
+**Entrance themes** (nothing to say): when someone gets home, their clip plays once on the entrance satellite, 40 seconds later by default so they're out of the car (change it under Wait before playing). If two people ticked for the joint theme get home within that wait, it plays instead of theirs, if it's on. Set the satellite, each person's clip and the joint one in Settings → Household → Entrance themes. Not during quiet hours or while music is playing in that room, and in Guest mode only for people ticked **Also in Guest mode**. The line under each name says what happened at their last arrival.
 
 **How's Declan?**
 - "How are you, Declan?", "how's it going?", "status report"
