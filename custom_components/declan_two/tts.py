@@ -58,7 +58,7 @@ class DeclanVoiceManager(TextToSpeechEntity):
         self._cache = cache
         self._budget = budget
         self._phrases = PhraseLibrary(cache, self._normalise)
-        self._last_request = ("en", {})  # language and options of the last speech, so prepare() saves the same voice
+        self._last_request: tuple[str, dict] = ("en", {})  # language and options of the last speech, so prepare() saves the same voice
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
