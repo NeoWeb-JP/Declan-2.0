@@ -86,3 +86,17 @@ line:
       example: good_night
       selector:
         text:
+prepare:
+  name: Prepare speech
+  description: >-
+    Fetch and save Declan's speech for a message without playing it, so it
+    starts on time when you announce exactly the same words later.
+  fields:
+    message:
+      name: Message
+      description: The exact words you'll announce, maximum 1000 characters.
+      required: true
+      example: Ten. Nine. Eight. Seven. Six. Five. Four. Three. Two. One. Happy New Year!
+      selector:
+        text:
+          multiline: true

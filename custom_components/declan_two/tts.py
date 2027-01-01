@@ -13,7 +13,7 @@ from homeassistant.components.tts import TextToSpeechEntity
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
-from .phrase_library import PhraseLibrary, normalise_audio, phrase_parts
+from .phrase_library import PhraseLibrary, countdown_parts, normalise_audio, phrase_parts
 from .voice_budget import VoiceBudget
 from .voice_cache import VoiceCache
 from .voice_cache_location import select_cache_directory
@@ -58,9 +58,17 @@ class DeclanVoiceManager(TextToSpeechEntity):
         self._cache = cache
         self._budget = budget
         self._phrases = PhraseLibrary(cache, self._normalise)
+        self._last_request: tuple[str, dict] = ("en", {})  # language and options of the last speech, so prepare() saves the same voice
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.hass.data.setdefault("declan_two", {})["voice_manager"] = self  # for declan_two.prepare
 
     async def async_will_remove_from_hass(self):
         """Flush any buffered fallback accounting on a clean HA unload."""
+        shared = getattr(getattr(self, "hass", None), "data", {}).get("declan_two", {})
+        if shared.get("voice_manager") is self:
+            shared.pop("voice_manager")
         if not await self._budget.flush():
             _LOGGER.warning("Declan voice usage could not be saved on unload")
         await super().async_will_remove_from_hass()
@@ -96,7 +104,12 @@ class DeclanVoiceManager(TextToSpeechEntity):
         pcm = await normalise_audio(extension, audio, get_ffmpeg_manager(self.hass).binary)
         return "wav", attenuate_wav(pcm, quiet=True, level=level)
 
+    async def async_prepare(self, message):
+        """Save the speech for ``message`` without playing it."""
+        await self.async_get_tts_audio(message, *self._last_request)
+
     async def async_get_tts_audio(self, message, language, options):
+        self._last_request = (language, dict(options or {}))
         config = self._entry.options
         provider = config.get("primary_tts", DEFAULT_PROVIDER)
         if provider == self.entity_id or provider.startswith(_WRAPPERS):
@@ -125,6 +138,11 @@ class DeclanVoiceManager(TextToSpeechEntity):
         try:
             if not cache_enabled:
                 return await self._night_speech(await generate())
+            if countdown_parts(message):
+                try:
+                    return await self._night_speech(await self._phrases.countdown(message, identity, generate))
+                except (ValueError, OSError, TimeoutError):
+                    _LOGGER.warning("Countdown couldn't be put together; using whole-sentence TTS")
             if phrase_parts(message):
                 whole = await self._cache.find_cached_audio(text=message, **identity)
                 if whole:

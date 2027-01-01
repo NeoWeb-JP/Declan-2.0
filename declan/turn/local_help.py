@@ -20,6 +20,7 @@ TOPICS = (
     (("pantry", "cupboard"), 'Say "we\'ve got 6 tins of tomatoes", "we\'re out of rice" or "what\'s running low?".'),
     (("reminder", "reminders"), 'Say "remind me at six to put the bins out", "what reminders do I have?" or "cancel the bins reminder".'),
     (("timer", "timers", "alarm", "alarms"), 'Say "set a pasta timer for 8 minutes", "how long on the pasta?" or "stop".'),
+    (("countdown", "countdowns"), 'Say "count down from ten" or "count us down". I can start anywhere from 3 to 20.'),
     (("calendar", "diary", "announcements", "calendar announcements"), 'Say "what\'s on today?", "mute announcements tonight" or "are announcements muted?".'),
     (("quiet time", "quiet hours", "quiet mode"), 'Say "quiet time now", "quiet time until 9", "no quiet hours tonight" or "when are quiet hours?".'),
     (("heating", "thermostat"), 'Say "boost the heating", "hold the heating at 20", "put the heating back on schedule" or "when does the heating come on?".'),

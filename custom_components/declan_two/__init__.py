@@ -265,6 +265,21 @@ async def async_setup_entry(hass, entry):
             return {"text": ""}
         return {"text": text.strip()[:1000]}
 
+    async def prepare(call):
+        """Fetch the speech for a message now, so it starts without a wait when it's announced."""
+        message = call.data.get("message")
+        voice = hass.data.get("declan_two", {}).get("voice_manager")
+        if voice is None or not isinstance(message, str) or not 0 < len(message.strip()) <= 1000:
+            _LOGGER.warning("Nothing was prepared: Declan's voice is off, or the message is empty or too long")
+            return
+        try:
+            await voice.async_prepare(message.strip())
+        except Exception as error:  # noqa: BLE001 - preparing is optional; the announcement itself will try again
+            _LOGGER.warning("Declan couldn't prepare that speech (%s)", type(error).__name__)
+
+    hass.services.async_register("declan_two", "prepare", prepare)
+    entry.async_on_unload(lambda: hass.services.async_remove("declan_two", "prepare"))
+
     try:
         from homeassistant.core import SupportsResponse
         hass.services.async_register("declan_two", "welcome", welcome, supports_response=SupportsResponse.OPTIONAL)

@@ -596,6 +596,33 @@ class AssistBridgeTests(IsolatedAsyncioTestCase):
         unchanged = await flow.async_step_init(fields)
         self.assertEqual(unchanged["guest_mode_entity"], "input_boolean.house_sitters")
 
+    async def test_countdowns_use_the_clips_and_can_be_prepared(self):
+        tts = import_module("custom_components.declan_two.tts")
+        self.entry.options = {"primary_tts": "tts.example"}
+        entity = tts.DeclanVoiceManager(self.entry, SimpleNamespace(), SimpleNamespace())
+        entity.entity_id = "tts.declan_2_0_voice_manager"
+        entity._phrases = SimpleNamespace(countdown=AsyncMock(return_value=("wav", b"clip")))
+        entity._night_speech = AsyncMock(side_effect=lambda result: result)
+        message = "Three. Two. One. Go!"
+        self.assertEqual(await entity.async_get_tts_audio(message, "en-GB", {"voice": "declan"}), ("wav", b"clip"))
+        await entity.async_prepare(message)  # the same language and options, so the same saved clips
+        first, second = entity._phrases.countdown.await_args_list
+        self.assertEqual(first.args[:2], second.args[:2])
+        self.assertEqual(second.args[1]["language"], "en-GB")
+
+    async def test_prepare_action_never_raises(self):
+        voice = SimpleNamespace(async_prepare=AsyncMock(side_effect=[None, RuntimeError]))
+        hass = SimpleNamespace(config_entries=SimpleNamespace(async_forward_entry_setups=AsyncMock()),
+                               data={}, services=SimpleNamespace(async_register=Mock(), async_remove=Mock()),
+                               async_create_background_task=lambda work, name, **kwargs: work.close())
+        self.assertTrue(await self.component.async_setup_entry(hass, self.entry))
+        prepare = {call.args[1]: call.args[2] for call in hass.services.async_register.call_args_list}["prepare"]
+        await prepare(SimpleNamespace(data={"message": "Hello"}))  # Declan's voice is off
+        hass.data["declan_two"]["voice_manager"] = voice
+        for message in (" Hello ", "Hello", "", None, "x" * 1001):
+            await prepare(SimpleNamespace(data={"message": message}))
+        self.assertEqual([call.args for call in voice.async_prepare.await_args_list], [("Hello",), ("Hello",)])
+
     async def test_tts_entity_flushes_fallback_usage_on_unload(self):
         platform = import_module("custom_components.declan_two.tts")
         budget = Mock(flush=AsyncMock(return_value=True))

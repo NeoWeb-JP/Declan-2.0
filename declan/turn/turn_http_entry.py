@@ -85,6 +85,8 @@ def handle_post(handler, *, services):
     welcome_request = help_request is None and guest_welcome.match(effective_message)
     from declan.turn import quiet_time
     quiet_request = quiet_time.match(effective_message) if help_request is None else None
+    from declan.turn import countdown
+    countdown_request = countdown.match(effective_message) if help_request is None else None
     trivia_request = (_trivia_match(effective_message)
                       if help_request is None and christmas_request is None and report_request is None
                       and list_request is None else None)
@@ -121,6 +123,9 @@ def handle_post(handler, *, services):
     elif quiet_request is not None:
         # "Quiet time now", "no quiet hours tonight", "when are quiet hours?"
         dispatch_result = _quiet_time(quiet_request)
+    elif countdown_request is not None:
+        # "Count down from ten": the integration speaks it in real seconds.
+        dispatch_result = _countdown(countdown_request)
     elif christmas_request is not None:
         dispatch_result = _christmas(christmas_request)
     elif list_request is not None:
@@ -474,6 +479,12 @@ def _quiet_time(request):
         LOGGER.warning("Quiet time failed (%s)", type(error).__name__)
         return conversation_entry._result_factory("I couldn't change quiet time just now.", Outcome.FAILED)
     return conversation_entry._result_factory(reply, Outcome.CHAT_ANSWER if request[0] == "status" else Outcome.CONFIRMED)
+
+
+def _countdown(number):
+    from declan.core.execution_results import Outcome
+    from declan.turn import conversation_entry, countdown
+    return conversation_entry._result_factory(countdown.answer(number), Outcome.CHAT_ANSWER)
 
 
 def _christmas(request):
