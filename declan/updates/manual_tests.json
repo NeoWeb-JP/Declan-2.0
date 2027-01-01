@@ -428,6 +428,18 @@
         "note": "Christmas mode runs 1 December to 2 January"
       },
       {
+        "id": "countdown",
+        "area": "Countdown",
+        "do": "\"Declan, count down from ten\", with a stopwatch",
+        "expect": "One number a second, ten seconds from \"Ten\" to the line after \"One\". The first time takes a few seconds to start"
+      },
+      {
+        "id": "new-year-rehearsal",
+        "area": "Countdown",
+        "do": "In Home Assistant, open Declan - New Year Countdown and choose Run actions",
+        "expect": "Within about two minutes: a warning, a ten second countdown straight into Happy New Year, then Auld Lang Syne everywhere. Then say \"quiet hours back to normal\" if it was quiet time"
+      },
+      {
         "id": "panel-settings",
         "area": "Panel",
         "do": "Open every Settings section and History on your phone",

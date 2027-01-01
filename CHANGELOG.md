@@ -4,6 +4,11 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Countdowns in real seconds.** "Declan, count down from ten" (anything from 3 to 20, or just "count us down") says one number every second, then a line of his own. Each number is its own saved clip, placed exactly a second after the last. They cost voice credits once.
+- **New Year countdown.** A new automation, **Declan - New Year Countdown**: a warning just before midnight on 31 December, ten seconds counted down, "Happy New Year" on midnight, then Auld Lang Syne everywhere. It replaces the one pasted in by hand, which counted too fast and finished early. **Run actions** rehearses it.
+- **New action `declan_two.prepare`** fetches Declan's speech ahead of time, so an announcement starts without a wait.
+- **Manual steps:** update Declan and the Declan 2.0 integration together, restart Home Assistant, then apply **Declan - New Year Countdown** on the HA Audit page.
+
 - **Entrance themes for visitors.** Each person has two new tick boxes in Settings → Household → Entrance themes. **Also in Guest mode** plays their theme when Guest mode is on. **Joint theme** chooses who shares it: people who already have a clip are ticked, and new people aren't, so a visitor arriving with you gets their own theme.
   - Themes due together play one after the other. The second one used to be refused while the first was playing.
   - **See why a theme didn't play.** The line under each name says what happened at their last arrival, such as Guest mode, quiet hours, music, or out for less than 10 minutes.

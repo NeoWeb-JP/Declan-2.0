@@ -29,6 +29,22 @@ def phrase_parts(message: str) -> list[str] | None:
     return None
 
 
+_NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+            "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty")
+
+
+def countdown_parts(message: str) -> tuple[list[str], str] | None:
+    """(["Ten", ... "One"], what follows) for a message that counts down to one from three or more, else None."""
+    words = re.match(r"(?:(?:" + "|".join(_NUMBERS) + r")\b[\s.,!…-]*)+", message, re.IGNORECASE)
+    if not words:
+        return None
+    numbers = re.findall(r"[a-z]+", words[0], re.IGNORECASE)
+    expected = list(reversed(_NUMBERS[:len(numbers)]))
+    if len(numbers) < 3 or [word.casefold() for word in numbers] != expected:
+        return None
+    return numbers, message[words.end():].strip()
+
+
 def pcm_wave(pcm: bytes) -> bytes:
     if not pcm or len(pcm) % 2:
         raise ValueError("Invalid PCM audio")
@@ -112,6 +128,44 @@ def join_clips(clips: list[bytes], gap_ms: int = 20) -> bytes:
     if len(pcm) > RATE*MAX_SECONDS*2:
         raise ValueError("Combined response is too long")
     return pcm_wave(pcm)
+
+
+def _speech(audio: bytes) -> array:
+    """The samples from where the voice is first heard to where it stops.
+
+    Measured against the clip's own loudness, so breaths and hiss before a
+    word don't push it off the beat.
+    """
+    samples = array("h", read_pcm(audio))
+    if sys.byteorder != "little":
+        samples.byteswap()
+    size = RATE // 100
+    levels = [sum(map(abs, samples[at:at + size])) / size for at in range(0, len(samples), size)]
+    loudest = max(levels)
+    if loudest < 1:
+        raise ValueError("Speech clip contains only silence")
+    heard = [index for index, level in enumerate(levels) if level >= loudest * 0.05]
+    return samples[heard[0] * size:(heard[-1] + 4) * size]
+
+
+def countdown_clip(numbers: list[bytes], finish: bytes | None = None) -> bytes:
+    """One WAV with each number starting exactly a second after the last, then ``finish`` on zero."""
+    track = array("h", bytes(len(numbers) * RATE * 2))
+    fade = RATE // 20
+    for second, audio in enumerate(numbers):
+        word = _speech(audio)
+        if len(word) > RATE:  # never run into the next number
+            word = word[:RATE]
+            for index in range(fade):
+                word[RATE - 1 - index] = word[RATE - 1 - index] * index // fade
+        track[second * RATE:second * RATE + len(word)] = word
+    if finish is not None:
+        track.extend(_speech(finish))
+    if len(track) > RATE * MAX_SECONDS:
+        raise ValueError("Countdown is too long")
+    if sys.byteorder != "little":
+        track.byteswap()
+    return pcm_wave(track.tobytes())
 
 
 class PhraseLibrary:
@@ -237,9 +291,21 @@ class PhraseLibrary:
         )
         return extension, audio, hit, generated
 
+    async def countdown(self, message, identity, generate):
+        """A countdown in real seconds (one voice request would rattle through it), or None for other messages.
 
+        Only the clips are saved: the numbers are the same every time, and what follows them usually isn't.
+        """
+        found = countdown_parts(message)
+        if found is None:
+            return None
+        numbers, finish = found
+        slots = asyncio.Semaphore(3)  # voice providers limit simultaneous requests
 
-
-
-
-
+        async def fetch(text):
+            async with slots:
+                return (await self.clip(text, identity, generate))[1]
+        clips = await asyncio.gather(*(fetch(number + "!") for number in numbers),
+                                     *([fetch(finish)] if finish else []))
+        count = len(numbers)
+        return "wav", await asyncio.to_thread(countdown_clip, clips[:count], clips[count] if finish else None)

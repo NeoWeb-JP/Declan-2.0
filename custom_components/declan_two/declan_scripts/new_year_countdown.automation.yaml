@@ -1,0 +1,115 @@
+# New Year countdown: a warning, ten seconds counted down to midnight, then Auld Lang Syne.
+#
+# The countdown and "Happy New Year" are one recording, with a number exactly
+# every second, so it can't finish early. Everything is fetched at 23:57, so
+# nothing waits for the voice provider at midnight.
+# "Run actions" in Home Assistant is a rehearsal: the same thing, starting now.
+id: declan_new_year_countdown
+alias: Declan - New Year Countdown
+description: A sassy warning, a real ten second countdown to midnight and Auld Lang Syne. Run actions to rehearse.
+mode: single
+triggers:
+- trigger: time
+  at: '23:57:00'
+conditions:
+- condition: template
+  value_template: '{{ now().month == 12 and now().day == 31 }}'
+actions:
+- variables:
+    # Seconds a satellite takes to start speaking. Raise it if he says "Happy New Year" late.
+    start_lag: 1
+    real: '{{ trigger is defined and trigger.platform | default('''', true) == ''time'' }}'
+    was_quiet: '{{ not is_state(''binary_sensor.declan_2_0_quiet_hours'', ''off'') }}'
+    midnight: >-
+      {{ as_timestamp(today_at('00:00') + timedelta(days=1)) if real
+         else as_timestamp(now()) + (150 if was_quiet else 75) }}
+- alias: Normal volume for midnight
+  if:
+  - condition: template
+    value_template: '{{ was_quiet }}'
+  then:
+  - action: conversation.process
+    data:
+      agent_id: conversation.declan_2_0
+      text: No quiet hours tonight
+    continue_on_error: true
+- alias: A fresh warning from Declan
+  action: declan_two.line
+  data:
+    context: new_year_warning
+  response_variable: warning_line
+  continue_on_error: true
+- alias: A fresh line for midnight
+  action: declan_two.line
+  data:
+    context: new_year
+  response_variable: midnight_line
+  continue_on_error: true
+- variables:
+    warning: >-
+      {{ (warning_line | default({}, true)).get('text', '')
+         or "It's nearly midnight, so grab your drinks and get in here." }}
+    countdown: >-
+      {{ ('Ten. Nine. Eight. Seven. Six. Five. Four. Three. Two. One. Happy New Year! '
+          ~ (midnight_line | default({}, true)).get('text', '')) | trim }}
+- alias: Fetch the countdown now
+  action: declan_two.prepare
+  data:
+    message: '{{ countdown }}'
+  continue_on_error: true
+- alias: Fetch the warning now
+  action: declan_two.prepare
+  data:
+    message: '{{ warning }}'
+  continue_on_error: true
+- delay:
+    seconds: '{{ [0, midnight - 40 - as_timestamp(now())] | max }}'
+- variables:
+    satellites: >-
+      {% set ns = namespace(found=[]) %}
+      {% for satellite in states.assist_satellite %}
+        {% if satellite.state not in ['unavailable', 'unknown']
+              and (satellite.attributes.get('supported_features', 0) | int(0)) % 2 == 1 %}
+          {% set ns.found = ns.found + [satellite.entity_id] %}
+        {% endif %}
+      {% endfor %}
+      {{ ns.found }}
+- alias: The warning
+  action: assist_satellite.announce
+  target:
+    entity_id: '{{ satellites }}'
+  data:
+    message: '{{ warning }}'
+    preannounce: true
+  continue_on_error: true
+- alias: Check the countdown is ready (free when it already is)
+  action: declan_two.prepare
+  data:
+    message: '{{ countdown }}'
+  continue_on_error: true
+- delay:
+    seconds: '{{ [0, midnight - 10 - start_lag - as_timestamp(now())] | max }}'
+- alias: Ten to one, then Happy New Year on midnight
+  action: assist_satellite.announce
+  target:
+    entity_id: '{{ satellites }}'
+  data:
+    message: '{{ countdown }}'
+    preannounce: false
+  continue_on_error: true
+- alias: Auld Lang Syne everywhere
+  action: conversation.process
+  data:
+    agent_id: conversation.declan_2_0
+    text: Play Auld Lang Syne everywhere
+  continue_on_error: true
+- alias: Quiet hours back to normal after the real thing
+  if:
+  - condition: template
+    value_template: '{{ real and was_quiet }}'
+  then:
+  - action: conversation.process
+    data:
+      agent_id: conversation.declan_2_0
+      text: Quiet hours back to normal
+    continue_on_error: true

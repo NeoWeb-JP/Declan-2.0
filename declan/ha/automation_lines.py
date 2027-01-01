@@ -143,6 +143,15 @@ CONTEXTS = {
     "ev_target_reached": ("The car has reached its charging target.", "the car has finished charging", (
         "Lekker when a plan comes together.",
         "Somewhere, Eskom is taking notes.")),
+    "new_year_warning": ("Oi, you lot! It's nearly midnight, so grab your drinks and get in here.",
+                         "rounding up a party just before the New Year countdown", (
+        "If your glass is empty, that's a you problem, boet.",
+        "Find someone worth kissing. Lower your standards if you must.",
+        "I'll do the counting. We've all seen your maths.")),
+    "new_year": ("", "straight after shouting Happy New Year at midnight", (
+        "New year, same me. You lot could use the upgrade.",
+        "Cheers, you beautiful bunch of idiots.",
+        "Resolutions open now. I give them till Tuesday.")),
     "security_status": ("", "after a security briefing", (
         "{pet_dog} is head of security, {pet_cat} is head of intelligence, and I'm the only one reading the reports.",
         "I trust the furry management team will approve the minutes.")),
