@@ -535,6 +535,18 @@
         "expect": "Quieter than in the daytime, at the levels in Settings → Household → Quiet hours and volume"
       },
       {
+        "id": "heating-satellite",
+        "area": "Heating",
+        "do": "Turn the heating up a degree on a satellite, wait two minutes, then \"put the heating back on schedule\"",
+        "expect": "It stays where you put it, and Settings → Household → Heating says held until the next schedule change. Then it goes back"
+      },
+      {
+        "id": "heating-timed-boost",
+        "area": "Heating",
+        "do": "\"Boost the heating for 45 minutes\", then \"stop the boost\"",
+        "expect": "He says the right finish time, and the Hive app shows a 45 minute boost. Then it stops"
+      },
+      {
         "id": "heating-voice",
         "area": "Heating",
         "do": "\"Is the heating on?\", \"boost the heating\", \"stop the boost\", then \"hold the heating at 20\" and \"put the heating back on schedule\"",

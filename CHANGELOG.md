@@ -4,6 +4,11 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
+- **Heating changes made on the satellites stick.** A new automation, **Heating - Keep changes made on the satellites**: turning the Hive up or down on a satellite, in Home Assistant, in the Hive app or on the thermostat holds that temperature until the next schedule change, an hour at least. Hive heating control used to put the scheduled temperature back within a minute. "Put the heating back on schedule" ends it early. It holds 15 to 25 degrees, the range of your override helper. Turning the Hive off still gets undone by the script.
+- **Boost for as long as you like:** "boost the heating for 45 minutes" or "for 2 hours" (5 minutes to 6 hours). Without a time it's still 30 minutes. Guests can have up to half an hour.
+- **"Set the heating temp to 21"** and "set the temperature to 21" work too.
+- **Manual steps:** update Declan and the Declan 2.0 integration together, restart Home Assistant, then apply **Heating - Keep changes made on the satellites** on the HA Audit page.
+
 - **Countdowns in real seconds.** "Declan, count down from ten" (anything from 3 to 20, or just "count us down") says one number every second, then a line of his own. Each number is its own saved clip, placed exactly a second after the last. They cost voice credits once.
 - **New Year countdown.** A new automation, **Declan - New Year Countdown**: a warning just before midnight on 31 December, ten seconds counted down, "Happy New Year" on midnight, then Auld Lang Syne everywhere. It replaces the one pasted in by hand, which counted too fast and finished early. **Run actions** rehearses it.
 - **New action `declan_two.prepare`** fetches Declan's speech ahead of time, so an announcement starts without a wait.

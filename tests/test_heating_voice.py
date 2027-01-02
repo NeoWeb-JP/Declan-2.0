@@ -1,6 +1,6 @@
 """FUT-90: the heating by voice, through the same script as the Settings buttons."""
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -32,6 +32,13 @@ class FakeScript:
             raise self.error
         if path.endswith("input_number/set_value"):
             self.requested = data["value"]
+            return []
+        if "/services/timer/" in path or "/services/hive/" in path:
+            self.commands.append((path.rsplit("/", 1)[1], data.get("duration") or data.get("time_period")))
+            if path.endswith("timer/start") and self.works:
+                hours, minutes, _ = map(int, data["duration"].split(":"))
+                until = NOW + timedelta(hours=hours, minutes=minutes)
+                self.status.update(boost="active", boost_until=until.isoformat())
             return []
         command = data["command"]
         self.commands.append((command, self.requested) if command == "hold" else command)
@@ -81,6 +88,27 @@ class HeatingVoiceTests(unittest.TestCase):
         self.assertIn("on boost until 12:30", self.say("is the heating on").reply)
         self.assertEqual(self.say("stop the boost").reply, "Boost's off.")
         self.assertEqual(self.ha.commands, [("hold", 21.0), ("hold", 20.0), "resume", ("hold", 22.0), "boost", "stop_boost"])
+
+    def test_boost_for_a_time(self):
+        for words, minutes in (("20 minutes", 20), ("an hour", 60), ("half an hour", 30), ("an hour and a half", 90),
+                               ("two and a half hours", 150), ("1.5 hours please", 90), ("1 hour 15 minutes", 75),
+                               ("a couple of hours", 120), ("an hour and 15 minutes", 75)):
+            self.assertEqual(heating_voice.match(f"Boost the heating for {words}"), ("boost", minutes), words)
+        self.assertIsNone(heating_voice.match("boost the heating for Edd"))
+        self.assertEqual(self.say("boost the heating for 2 hours").reply, "Heating's on boost until 14:00.")
+        self.assertEqual(self.ha.commands, [("start", "02:00:00"), ("boost_heating_on", "02:00:00")])
+        self.assertIs(self.say("boost the heating for 9 hours").outcome, Outcome.UNRESOLVED)
+        self.assertIs(self.say("boost the heating for 1 hour", guest=True).outcome, Outcome.UNRESOLVED)
+        self.assertEqual(len(self.ha.commands), 2)
+        self.ha.works = False  # still on the first boost
+        self.assertIs(self.say("boost the heating for 20 minutes").outcome, Outcome.UNVERIFIED)
+
+    def test_set_the_temperature(self):
+        for phrase in ("set the heating temp to 21", "set heating temperature to 21 degrees", "set the temperature to 21",
+                       "change the heating to 21"):
+            self.assertEqual(heating_voice.match(phrase), ("hold", 21.0), phrase)
+        self.ha.status["requested_min"] = 15
+        self.assertIn("15 to 25", self.say("set the heating to 12").reply)
 
     def test_misheard_temperatures_do_nothing(self):
         for phrase in ("hold the heating at 9", "set the heating to 30", "turn the heating up by 9 degrees"):
