@@ -147,6 +147,7 @@ def _target(state):
 
 
 def _reply(text, outcome):
+    # A refusal is REJECTED, not UNRESOLVED: UNRESOLVED hands the phrase to the AI, which then answers instead.
     return ExecutionResult(text, outcome)
 
 
@@ -163,14 +164,14 @@ def result(request, connection, *, guest=False, now=None):
             return _reply("I can't read the heating right now.", Outcome.UNAVAILABLE)
         return _reply(_describe(state, now), Outcome.CHAT_ANSWER)
     if guest and kind not in {"boost", "stop_boost"}:
-        return _reply("Guests don't touch the thermostat, boet. I can boost it for half an hour if you ask.", Outcome.UNRESOLVED)
+        return _reply("Guest mode's on, and guests don't touch the thermostat, boet. I can boost it for half an hour.", Outcome.REJECTED)
     payload = {"command": kind}
     if kind == "boost" and len(request) > 1:
         minutes = request[1]
         if guest and minutes > GUEST_BOOST:
-            return _reply("Guests get half an hour of boost at a time, boet.", Outcome.UNRESOLVED)
+            return _reply("Guest mode's on, and guests get half an hour of boost at a time, boet.", Outcome.REJECTED)
         if not heating.MIN_BOOST <= minutes <= heating.MAX_BOOST:
-            return _reply(f"I can boost it for {heating.MIN_BOOST} minutes to {heating.MAX_BOOST // 60} hours.", Outcome.UNRESOLVED)
+            return _reply(f"I can boost it for {heating.MIN_BOOST} minutes to {heating.MAX_BOOST // 60} hours.", Outcome.REJECTED)
         payload["minutes"] = minutes
     if kind in {"hold", "nudge"}:
         if kind == "hold":
@@ -187,7 +188,7 @@ def result(request, connection, *, guest=False, now=None):
         lowest = max(LOWEST, before["requested_min"]) if before else LOWEST
         highest = min(HIGHEST, before["requested_max"]) if before else HIGHEST
         if not lowest <= wanted <= highest:
-            return _reply(f"By voice I only do {lowest:g} to {highest:g} degrees.", Outcome.UNRESOLVED)
+            return _reply(f"By voice I only do {lowest:g} to {highest:g} degrees.", Outcome.REJECTED)
         payload = {"command": "hold", "temperature": wanted}
     try:
         heating.control(connection, payload)
