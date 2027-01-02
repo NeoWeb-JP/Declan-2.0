@@ -126,6 +126,20 @@ class HeatingTests(unittest.TestCase):
         with self.assertRaises(OSError):
             heating.control(None, {"command": "boost"})
 
+    def test_a_refused_timed_boost_lets_the_script_carry_on(self):
+        calls = []
+
+        def refuse(connection, path, data=None, *, timeout=8):
+            calls.append(path.removeprefix("/api/services/"))
+            if "hive" in path:
+                raise OSError("400")
+        with patch("declan.ha.ha_reads.call", new=refuse), self.assertRaises(OSError):
+            heating.control(CONNECTION, {"command": "boost", "minutes": 45})
+        self.assertEqual(calls, ["timer/start", "hive/boost_heating_on", "timer/cancel"])
+        for minutes in (0, 400, 20.5, True, "20"):
+            with self.assertRaises(ValueError):
+                heating.control(CONNECTION, {"command": "boost", "minutes": minutes})
+
     def test_status_reads_the_hive_hold_boost_and_script(self):
         listing = heating.listing(CONNECTION)
         status = listing["status"]

@@ -23,7 +23,7 @@ TOPICS = (
     (("countdown", "countdowns"), 'Say "count down from ten" or "count us down". I can start anywhere from 3 to 20.'),
     (("calendar", "diary", "announcements", "calendar announcements"), 'Say "what\'s on today?", "mute announcements tonight" or "are announcements muted?".'),
     (("quiet time", "quiet hours", "quiet mode"), 'Say "quiet time now", "quiet time until 9", "no quiet hours tonight" or "when are quiet hours?".'),
-    (("heating", "thermostat"), 'Say "boost the heating", "hold the heating at 20", "put the heating back on schedule" or "when does the heating come on?".'),
+    (("heating", "thermostat"), 'Say "boost the heating for an hour", "set the heating to 20", "put the heating back on schedule" or "when does the heating come on?".'),
     (("music", "speakers", "spotify"), 'Say "play some music", "play jazz in the kitchen", "louder", "what song is this?" or "stop the music in 30 minutes".'),
     (("light", "lights", "lamps"), 'Say "lights on", "kitchen lights to 30%" or "which lights are in here?".'),
     (("guests", "guest mode", "guest"), 'Say "welcome our guests", or "what\'s the Wi-Fi password?".'),

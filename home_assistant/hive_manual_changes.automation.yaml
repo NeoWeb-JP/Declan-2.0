@@ -1,0 +1,79 @@
+id: declan_hive_manual_changes
+alias: Heating - Keep changes made on the satellites
+description: Turning the Hive up or down on a satellite, in Home Assistant, in the Hive app or on the
+  thermostat holds that temperature until the next schedule change (an hour at least). Without this, Hive
+  heating control puts the scheduled temperature back within a minute.
+triggers:
+- trigger: state
+  entity_id: climate.home
+  attribute: temperature
+conditions:
+- alias: A real change of temperature, not a boost starting or ending
+  condition: template
+  value_template: |-
+    {{ trigger.from_state is not none and trigger.to_state is not none
+       and trigger.to_state.state in ['heat', 'auto']
+       and is_number(trigger.from_state.attributes.get('temperature'))
+       and is_number(trigger.to_state.attributes.get('temperature'))
+       and 'boost' not in (trigger.from_state.attributes.get('preset_mode') | string | lower)
+       and 'boost' not in (trigger.to_state.attributes.get('preset_mode') | string | lower)
+       and not is_state('timer.hive_boost_guard', 'active') }}
+- alias: Not made by the Hive script itself
+  condition: template
+  value_template: |-
+    {% set script = states.script.hive_heating_control %}
+    {{ script is none or script.context.id != trigger.to_state.context.id }}
+- alias: Not what the script wants already
+  condition: template
+  value_template: |-
+    {% set new = trigger.to_state.attributes.temperature | float %}
+    {% set wanted = [states('input_number.hive_held_temperature')] if is_state('timer.hive_manual_hold', 'active')
+       else [states('sensor.hive_schedule_temperature'), states('sensor.declan_heating_schedule')] %}
+    {{ new not in (wanted | select('is_number') | map('float') | list) }}
+- alias: Made by someone in Home Assistant, or not just the Hive catching up after a schedule, hold or boost change
+  condition: template
+  value_template: |-
+    {% set recent = now() - timedelta(minutes=3) %}
+    {% set ns = namespace(settled=true) %}
+    {% for item in [states.sensor.hive_schedule_temperature, states.sensor.declan_heating_schedule,
+                    states.timer.hive_manual_hold, states.input_number.hive_held_temperature,
+                    states.timer.hive_boost_guard] if item is not none and item.last_changed > recent %}
+      {% set ns.settled = false %}
+    {% endfor %}
+    {{ trigger.to_state.context.user_id is not none or ns.settled }}
+actions:
+- alias: Let several taps in a row finish
+  delay: 1
+- variables:
+    low: '{{ state_attr(''input_number.hive_requested_temperature'', ''min'') | float(15) }}'
+    high: '{{ state_attr(''input_number.hive_requested_temperature'', ''max'') | float(25) }}'
+    temperature: '{{ [[trigger.to_state.attributes.temperature | float, low] | max, high] | min }}'
+    minutes: |-
+      {% set declan = states.sensor.declan_heating_schedule %}
+      {% set fresh = declan is not none and (now() - declan.last_updated).total_seconds() < 300 %}
+      {% set changes = [declan.attributes.get('until')] if fresh
+         else [state_attr('schedule.hive_comfort_schedule', 'next_event'),
+               state_attr('schedule.hive_workday_schedule', 'next_event')] %}
+      {% set ns = namespace(minutes=1440) %}
+      {% for change in changes if change %}
+        {% set at = as_datetime(change, none) %}
+        {% if at is not none and as_local(at) > now() %}
+          {% set ns.minutes = [ns.minutes, ((as_local(at) - now()).total_seconds() / 60) | round(0, 'ceil') | int] | min %}
+        {% endif %}
+      {% endfor %}
+      {{ [ns.minutes, 60] | max }}
+- action: input_number.set_value
+  target:
+    entity_id: input_number.hive_requested_temperature
+  data:
+    value: '{{ temperature }}'
+- action: script.hive_heating_control
+  data:
+    command: hold
+- alias: The script holds for an hour; keep it until the next schedule change
+  action: timer.start
+  target:
+    entity_id: timer.hive_manual_hold
+  data:
+    duration: '{{ ''%02d:%02d:00'' | format(minutes | int // 60, minutes | int % 60) }}'
+mode: restart

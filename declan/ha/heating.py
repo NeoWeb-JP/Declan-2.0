@@ -21,7 +21,12 @@ of that. He is the visual controller for it, and the place the schedule is edite
   from Home Assistant's own schedule if Declan is down or his schedule is
   switched off. That is a one-off change to the script (``SCRIPT_CHANGE``);
   Settings says whether it's been made.
-- Declan never sets the Hive himself: the script stays the only thing that does.
+- The script stays the only thing that sets the Hive's temperature. The one
+  exception is a boost for a chosen time: the script only does 30 minutes, so
+  Declan takes the same two steps himself (boost timer, then Hive boost).
+- A change made on a satellite, in the Hive app or on the thermostat isn't the
+  script's, so the script would undo it within a minute. The automation
+  ``hive_manual_changes.automation.yaml`` turns it into a hold instead.
 """
 from __future__ import annotations
 
@@ -54,6 +59,8 @@ HELD = "input_number.hive_held_temperature"
 HOLD_TIMER = "timer.hive_manual_hold"
 BOOST_TIMER = "timer.hive_boost_guard"
 COMMANDS = ("hold", "resume", "boost", "stop_boost")
+BOOST_TEMP = 22  # what the script boosts to
+MIN_BOOST, MAX_BOOST = 5, 360  # minutes
 
 # The one-off change to the script's "desired" variable (Settings shows it until it's made).
 SCRIPT_CHANGE = """  - variables:
@@ -282,8 +289,23 @@ def status(connection) -> dict[str, Any] | None:
     }
 
 
+def _timed_boost(connection, minutes: int) -> None:
+    """The script's boost steps with another length. The timer goes first: it keeps the script off the Hive."""
+    from declan.ha import ha_reads
+    length = f"{minutes // 60:02d}:{minutes % 60:02d}:00"
+    ha_reads.call(connection, "/api/services/timer/start", {"entity_id": BOOST_TIMER, "duration": length}, timeout=8)
+    try:
+        ha_reads.call(connection, "/api/services/hive/boost_heating_on",
+                      {"entity_id": CLIMATE, "time_period": length, "temperature": BOOST_TEMP}, timeout=8)
+    except TimeoutError:
+        raise  # it may still have worked, so leave the timer guarding it
+    except (OSError, ValueError):
+        ha_reads.call(connection, "/api/services/timer/cancel", {"entity_id": BOOST_TIMER}, timeout=8)
+        raise
+
+
 def control(connection, payload: Any) -> None:
-    """Run one of the script's commands. Hold first sets the requested temperature."""
+    """Run one of the script's commands. Hold first sets the requested temperature; boost can have ``minutes``."""
     if not isinstance(payload, dict) or payload.get("command") not in COMMANDS:
         raise ValueError("Pick hold, back to schedule, boost or stop boost.")
     command = payload["command"]
@@ -291,11 +313,18 @@ def control(connection, payload: Any) -> None:
         temperature = payload.get("temperature")
         if not _temperature(temperature) or set(payload) != {"command", "temperature"}:
             raise ValueError(f"Hold needs a temperature from {MIN_TEMP:g} to {MAX_TEMP:g}°C in half degrees.")
+    elif command == "boost" and "minutes" in payload:
+        minutes = payload["minutes"]
+        if type(minutes) is not int or not MIN_BOOST <= minutes <= MAX_BOOST or set(payload) != {"command", "minutes"}:
+            raise ValueError(f"Boost for {MIN_BOOST} minutes to {MAX_BOOST // 60} hours.")
     elif set(payload) != {"command"}:
         raise ValueError("Send just the command.")
     if connection is None:
         raise OSError("Home Assistant isn't connected.")
     from declan.ha import ha_reads
+    if "minutes" in payload:
+        _timed_boost(connection, payload["minutes"])
+        return
     if command == "hold":
         ha_reads.call(connection, "/api/services/input_number/set_value",
                       {"entity_id": REQUESTED, "value": float(payload["temperature"])}, timeout=8)
