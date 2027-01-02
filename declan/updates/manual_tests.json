@@ -551,7 +551,7 @@
         "area": "Heating",
         "do": "\"Is the heating on?\", \"boost the heating\", \"stop the boost\", then \"hold the heating at 20\" and \"put the heating back on schedule\"",
         "expect": "He says what it's doing each time, and the Hive app shows the same",
-        "note": "With Guest mode off. Finish on the schedule"
+        "note": "Works the same with Guest mode on. Finish on the schedule"
       },
       {
         "id": "calendar-mute-settings",

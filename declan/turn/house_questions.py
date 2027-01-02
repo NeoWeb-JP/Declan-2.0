@@ -40,11 +40,11 @@ def result(request, services, *, origin=None):
         connection = services.ha_device_connection()
     except (OSError, ValueError, TypeError, AttributeError):
         connection = None
-    if name in {"presence", "car", "briefing", "cameras", "renewals", "heating"}:
+    if name in {"presence", "car", "briefing", "cameras", "renewals"}:
         return module.result(payload, connection, guest=ha_reads.guest(services))
     if name == "satellites":
         return module.result(payload, connection, origin=origin)
-    if name == "washing":
+    if name in {"washing", "heating"}:
         return module.result(payload, connection)
     if name == "phone":
         return module.result(payload, connection)

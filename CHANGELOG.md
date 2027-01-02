@@ -4,10 +4,11 @@ This file records significant repository changes. Historical releases are availa
 
 ## Unreleased
 
-- **Fixed: the heating by voice in Guest mode.** Asking for a temperature with Guest mode on got a made-up answer from the AI ("I can't set the heating temperature directly from here"). Declan now says Guest mode is on. The same goes for a temperature or boost outside his range.
+- **Guests can change the heating by voice:** set a temperature, turn it up or down, boost it for any time, and put it back on schedule, the same as the household.
+- **Fixed:** when Declan refused a heating request, the AI made up an answer instead ("I can't set the heating temperature directly from here"). He now says what he can do, such as the temperatures he'll set.
 
 - **Heating changes made on the satellites stick.** A new automation, **Heating - Keep changes made on the satellites**: turning the Hive up or down on a satellite, in Home Assistant, in the Hive app or on the thermostat holds that temperature until the next schedule change, an hour at least. Hive heating control used to put the scheduled temperature back within a minute. "Put the heating back on schedule" ends it early. It holds 15 to 25 degrees, the range of your override helper. Turning the Hive off still gets undone by the script.
-- **Boost for as long as you like:** "boost the heating for 45 minutes" or "for 2 hours" (5 minutes to 6 hours). Without a time it's still 30 minutes. Guests can have up to half an hour.
+- **Boost for as long as you like:** "boost the heating for 45 minutes" or "for 2 hours" (5 minutes to 6 hours). Without a time it's still 30 minutes.
 - **"Set the heating temp to 21"** and "set the temperature to 21" work too.
 - **Manual steps:** update Declan and the Declan 2.0 integration together, restart Home Assistant, then apply **Heating - Keep changes made on the satellites** on the HA Audit page.
 
