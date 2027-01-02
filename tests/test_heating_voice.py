@@ -3,11 +3,12 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from declan.core.execution_results import Outcome
 from declan.ha import heating, heating_voice
-from declan.turn import house_questions
+from declan.turn import conversation_turn, house_questions, turn_http_entry
 from tests.test_heating import CONNECTION, SCHEDULE, STATUS
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)  # a Thursday
@@ -58,10 +59,10 @@ class HeatingVoiceTests(unittest.TestCase):
         self.ha = FakeScript()
         self.enterContext(patch("declan.ha.ha_reads.call", new=self.ha))
 
-    def say(self, phrase, guest=False):
+    def say(self, phrase):
         found = house_questions.match(phrase)
         assert found is not None and found[0] == "heating", phrase
-        return heating_voice.result(found[1], CONNECTION, guest=guest, now=NOW)
+        return heating_voice.result(found[1], CONNECTION, now=NOW)
 
     def test_phrases(self):
         for phrase, request in (("Boost the heating", ("boost",)), ("give the heating a boost please", ("boost",)),
@@ -97,8 +98,7 @@ class HeatingVoiceTests(unittest.TestCase):
         self.assertIsNone(heating_voice.match("boost the heating for Edd"))
         self.assertEqual(self.say("boost the heating for 2 hours").reply, "Heating's on boost until 14:00.")
         self.assertEqual(self.ha.commands, [("start", "02:00:00"), ("boost_heating_on", "02:00:00")])
-        self.assertIs(self.say("boost the heating for 9 hours").outcome, Outcome.UNRESOLVED)
-        self.assertIs(self.say("boost the heating for 1 hour", guest=True).outcome, Outcome.UNRESOLVED)
+        self.assertIs(self.say("boost the heating for 9 hours").outcome, Outcome.REJECTED)
         self.assertEqual(len(self.ha.commands), 2)
         self.ha.works = False  # still on the first boost
         self.assertIs(self.say("boost the heating for 20 minutes").outcome, Outcome.UNVERIFIED)
@@ -112,15 +112,24 @@ class HeatingVoiceTests(unittest.TestCase):
 
     def test_misheard_temperatures_do_nothing(self):
         for phrase in ("hold the heating at 9", "set the heating to 30", "turn the heating up by 9 degrees"):
-            self.assertIs(self.say(phrase).outcome, Outcome.UNRESOLVED)
+            self.assertIs(self.say(phrase).outcome, Outcome.REJECTED)
         self.assertEqual(self.ha.commands, [])
 
-    def test_guests_can_ask_and_boost_only(self):
-        for phrase in ("hold the heating at 21", "turn the heating up", "put the heating back on schedule"):
-            self.assertIs(self.say(phrase, guest=True).outcome, Outcome.UNRESOLVED)
+    def route(self, phrase, guest_mode):
+        services = SimpleNamespace(read_guest_mode=lambda: guest_mode, ha_device_connection=lambda: CONNECTION)
+        return turn_http_entry._house_question(house_questions.match(phrase), services, None)
+
+    def test_guests_can_change_the_heating_too(self):
+        for phrase in ("Set the heating temp to 18", "turn the heating up", "put the heating back on schedule", "boost the heating"):
+            self.assertIs(self.route(phrase, "on").outcome, Outcome.CONFIRMED, phrase)
+        self.assertEqual(self.ha.commands, [("hold", 18.0), ("hold", 19.0), "resume", "boost"])
+        self.route("boost the heating for 2 hours", "on")
+        self.assertEqual(self.ha.commands[-1], ("boost_heating_on", "02:00:00"))
+
+    def test_a_refusal_is_the_answer_not_a_question_for_the_ai(self):
+        for phrase in ("set the heating to 30", "boost the heating for 9 hours"):
+            self.assertFalse(conversation_turn.needs_agent(self.route(phrase, "off")))
         self.assertEqual(self.ha.commands, [])
-        self.assertIs(self.say("is the heating on", guest=True).outcome, Outcome.CHAT_ANSWER)
-        self.assertIs(self.say("boost the heating", guest=True).outcome, Outcome.CONFIRMED)
 
     def test_never_claims_what_it_cannot_see(self):
         self.ha.works = False

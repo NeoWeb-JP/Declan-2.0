@@ -9,8 +9,8 @@
 
 Changes go through the same Home Assistant script as the buttons, except a boost
 for a chosen time (see ``heating``). By voice he only holds 10 to 25 degrees: a
-misheard number shouldn't roast or freeze the house. Guests can ask, and can
-boost it for half an hour, but not hold a temperature or change the schedule.
+misheard number shouldn't roast or freeze the house. Guests can use
+all of it, the same as the household (owner, 2 Jan 2027).
 """
 import re
 from datetime import datetime, timedelta
@@ -20,7 +20,6 @@ from declan.ha import heating
 from declan.timers import timers
 
 LOWEST, HIGHEST = 10.0, 25.0
-GUEST_BOOST = 30  # minutes
 _LEAD = r"(?:(?:hey |ok |okay )?declan,? )?(?:(?:can|could|would|will) you |please )?"
 _TAIL = r"(?:,? please|,? thanks|,? thank you|,? declan)*"
 _IT = r"(?:the )?(?:heating|central heating|thermostat)(?: temperature| temp)?"
@@ -147,10 +146,11 @@ def _target(state):
 
 
 def _reply(text, outcome):
+    # A refusal is REJECTED, not UNRESOLVED: UNRESOLVED hands the phrase to the AI, which then answers instead.
     return ExecutionResult(text, outcome)
 
 
-def result(request, connection, *, guest=False, now=None):
+def result(request, connection, *, now=None):
     now = now or datetime.now().astimezone()
     kind = request[0]
     if connection is None:
@@ -162,15 +162,11 @@ def result(request, connection, *, guest=False, now=None):
         if state is None:
             return _reply("I can't read the heating right now.", Outcome.UNAVAILABLE)
         return _reply(_describe(state, now), Outcome.CHAT_ANSWER)
-    if guest and kind not in {"boost", "stop_boost"}:
-        return _reply("Guests don't touch the thermostat, boet. I can boost it for half an hour if you ask.", Outcome.UNRESOLVED)
     payload = {"command": kind}
     if kind == "boost" and len(request) > 1:
         minutes = request[1]
-        if guest and minutes > GUEST_BOOST:
-            return _reply("Guests get half an hour of boost at a time, boet.", Outcome.UNRESOLVED)
         if not heating.MIN_BOOST <= minutes <= heating.MAX_BOOST:
-            return _reply(f"I can boost it for {heating.MIN_BOOST} minutes to {heating.MAX_BOOST // 60} hours.", Outcome.UNRESOLVED)
+            return _reply(f"I can boost it for {heating.MIN_BOOST} minutes to {heating.MAX_BOOST // 60} hours.", Outcome.REJECTED)
         payload["minutes"] = minutes
     if kind in {"hold", "nudge"}:
         if kind == "hold":
@@ -187,7 +183,7 @@ def result(request, connection, *, guest=False, now=None):
         lowest = max(LOWEST, before["requested_min"]) if before else LOWEST
         highest = min(HIGHEST, before["requested_max"]) if before else HIGHEST
         if not lowest <= wanted <= highest:
-            return _reply(f"By voice I only do {lowest:g} to {highest:g} degrees.", Outcome.UNRESOLVED)
+            return _reply(f"By voice I only do {lowest:g} to {highest:g} degrees.", Outcome.REJECTED)
         payload = {"command": "hold", "temperature": wanted}
     try:
         heating.control(connection, payload)

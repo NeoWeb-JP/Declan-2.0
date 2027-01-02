@@ -54,7 +54,7 @@ Fair warning: Declan is rude and South African, guests included. If he doesn't u
 - "What's the usual?", "what are the usuals?", "forget the usual for the lounge in the evening"
 - Also in Settings → Household → The usual. Guests can ask for it but not change it.
 
-**Heating:** "boost the heating" (30 minutes), "boost the heating for 2 hours" (5 minutes to 6 hours), "stop the boost", "set the heating temp to 21", "hold the heating at 21", "turn the heating up", "put the heating back on schedule", "is the heating on?", "when does the heating come on?". Voice holds 10 to 25 degrees. In Guest mode: questions and boosts of up to half an hour only.
+**Heating:** "boost the heating" (30 minutes), "boost the heating for 2 hours" (5 minutes to 6 hours), "stop the boost", "set the heating temp to 21", "hold the heating at 21", "turn the heating up", "put the heating back on schedule", "is the heating on?", "when does the heating come on?". Voice holds 10 to 25 degrees. All of it works in Guest mode too.
 
 **Help with one thing:** "help with the shopping list" (or recipes, reminders, calendar, quiet time, heating, music, lights, timers, pantry, guests).
 
